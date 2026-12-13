@@ -83,6 +83,13 @@ Why replacement, not refusal:
 - `ServerboundEditBookPacket` violating `PayloadRules`: title over 16 chars, over 100 pages, a
   page over 8192 chars, or over 100 non-ASCII chars per page (the unicode book-dupe signature).
   Refused for the same reason.
+
+Sign and book refusals (including the 1-per-2-seconds sign hold) are never silent: the player
+sees one action-bar line via a lang key (`imperiumclient.enforcement.*_refused` / `sign_rate`),
+rate-limited to one notice per 5-second burst (`RefusalNoticeThrottle`) so a misbehaving mod
+resending refused packets cannot flood the overlay. The refusal itself is still a refusal —
+nothing extra reaches the server; the notice is purely local feedback, which is what makes
+"clicked save, nothing happened" distinguishable from a client bug.
 - `ServerboundCustomPayloadPacket` on a non-allowlisted plugin channel: refused outright, so mod
   fingerprints never reach the server's channel review.
 - Every other packet type: passed through untouched. Adding a new replace case requires amending

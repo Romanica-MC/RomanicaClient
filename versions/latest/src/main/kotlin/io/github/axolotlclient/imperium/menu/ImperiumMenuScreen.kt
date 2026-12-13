@@ -37,6 +37,8 @@ import io.github.axolotlclient.AxolotlClientConfigCommon
 import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.bridge.util.AxoI18n
 import io.github.axolotlclient.config.screen.ProfilesScreen
+import io.github.axolotlclient.imperium.AfkAcknowledgement
+import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
@@ -514,6 +516,21 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private fun isBlocked(entry: MenuEntry): Boolean {
 		val gateId = GATE_IDS[entry.id()] ?: return false
 		return ServerGating.tier(gateId) == ServerGating.Tier.LOCKED
+	}
+
+	/**
+	 * Card toggle with the rule-4 acknowledgement intercept: turning ON auto_fish /
+	 * auto_click on a server whose automation rules were never accepted opens the
+	 * "Read before enabling" dialog instead; accepting it runs the pending toggle.
+	 */
+	private fun toggleEntry(entry: MenuEntry) {
+		val gateId = GATE_IDS[entry.id()]
+		if (gateId != null && AfkAcknowledgement.requiresAcknowledgement(gateId) && !entry.enabled()
+			&& !AfkAcknowledgement.isAcknowledgedForCurrentServer()) {
+			AfkAcknowledgementScreen.show(this, Runnable { entry.toggle() })
+			return
+		}
+		entry.toggle()
 	}
 
 	private fun enabledCount(): Int = allEntries.count { it.enabled() }
@@ -1695,7 +1712,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT || onGear || !entry.hasToggle()) {
 				openSettings(i)
 			} else {
-				entry.toggle()
+				toggleEntry(entry)
 			}
 			return true
 		}
@@ -1803,11 +1820,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 					return true
 				}
 				if (mx >= actionX(x, 0) - 2 && mx < actionX(x, 0) + 12) {
-					if (!isBlocked(entry)) entry.toggle()
+					if (!isBlocked(entry)) toggleEntry(entry)
 					return true
 				}
 			}
-			if (!isBlocked(entry)) entry.toggle()
+			if (!isBlocked(entry)) toggleEntry(entry)
 			return true
 		}
 		return false
