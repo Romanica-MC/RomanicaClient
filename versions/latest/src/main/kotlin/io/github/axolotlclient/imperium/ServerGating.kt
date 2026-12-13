@@ -44,8 +44,8 @@ import net.minecraft.client.Minecraft
  * tooltip) while the gate is closed. It only clears a force-off it set itself — one applied
  * by the `block_mods` channel (ban_reason) survives a grant, as it should.
  *
- * QoL modules (auto_eat, auto_tool, auto_armor, auto_reconnect) are a different tier
- * family: they are **allowed by default** (singleplayer-style default ON, v1
+ * QoL modules (auto_eat, auto_tool, auto_armor, auto_reconnect, quick_phrases) are a
+ * different tier family: they are **allowed by default** (singleplayer-style default ON, v1
  * servers included) and only a server deny force-offs them — see [enforceQoL].
  */
 object ServerGating {
@@ -65,6 +65,9 @@ object ServerGating {
 
 	/** QoL tier id (W5): the quick-phrases keybind macros (chat-send path only). */
 	const val QUICK_PHRASES = "quick_phrases"
+
+	/** Every QoL id: allowed by default, blocked only on an explicit server deny. */
+	val QOL_IDS: Set<String> = setOf(AUTO_EAT, AUTO_TOOL, AUTO_ARMOR, AUTO_RECONNECT, QUICK_PHRASES)
 
 	/** Opt-in tier id (#10): other-player dots on the minimap; locked unless allowed. */
 	const val MINIMAP_PLAYERS = "minimap_players"
@@ -107,6 +110,19 @@ object ServerGating {
 	/** True when the current session permits the gated module (singleplayer or explicit grant). */
 	@JvmStatic
 	fun granted(moduleId: String): Boolean = tier(moduleId) == Tier.GRANTED
+
+	/**
+	 * Menu-card blocking state for [moduleId]. Gated ids block unless [tier] grants or
+	 * rate-limits them; QoL ids ([QOL_IDS]) block only on an explicit server deny — the same
+	 * rule [enforceQoL] applies to the modules themselves — never merely for lack of an allow.
+	 */
+	@JvmStatic
+	fun isBlockedForMenu(moduleId: String): Boolean =
+		if (moduleId in QOL_IDS) {
+			ImperiumClientSession.getInstance().isDenied(moduleId)
+		} else {
+			tier(moduleId) == Tier.LOCKED
+		}
 
 	/**
 	 * Applies the gate to a gated module's `enabled` option. Call every tick before
