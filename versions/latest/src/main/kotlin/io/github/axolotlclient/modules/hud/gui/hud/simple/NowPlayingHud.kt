@@ -64,6 +64,13 @@ class NowPlayingHud : TextHudEntry(80, 11, true) {
     private var scrollStartMs: Long = 0
     private var lastTitle: String? = null
 
+    // Memoized "m:ss / m:ss" readout: both second values change once a second, so the
+    // string (and its width probe) are rebuilt at most once per second, not every frame.
+    private var lastStampProgressSec = -1L
+    private var lastStampLengthSec = -1L
+    private var lastTimestamps: String? = null
+    private var lastTimestampsWidth = 0
+
     init {
         background = BooleanOption("background", false)
     }
@@ -89,14 +96,26 @@ class NowPlayingHud : TextHudEntry(80, 11, true) {
         var height = mc.font.lineHeight
         if (showProgressBar.get() && status.lengthMs() > 0) {
             val barWidth = max(40, textWidth)
-            drawTitle(graphics, title, x, y, barWidth, now)
+            drawTitle(graphics, title, textWidth, x, y, barWidth, now)
             val barY = y + mc.font.lineHeight + BAR_GAP
             if (displayTimestamp.get()) {
-                val timestamps = formatTime(status.progressMs(now)) + " / " + formatTime(status.lengthMs())
-                val stampWidth = mc.font.width(timestamps) + 4
+                val progressSec = status.progressMs(now) / 1000
+                val lengthSec = status.lengthMs() / 1000
+                val timestamps = if (progressSec == lastStampProgressSec &&
+                    lengthSec == lastStampLengthSec && lastTimestamps != null
+                ) {
+                    lastTimestamps!!
+                } else {
+                    (formatTime(status.progressMs(now)) + " / " + formatTime(status.lengthMs())).also { built ->
+                        lastTimestamps = built
+                        lastStampProgressSec = progressSec
+                        lastStampLengthSec = lengthSec
+                        lastTimestampsWidth = mc.font.width(built) + 4
+                    }
+                }
                 val stampX = x + barWidth + 2
-                graphics.`br$drawString`(timestamps, stampX, barY - 1, timerColor(), shadow.get())
-                width = max(width, stampX + stampWidth)
+                graphics.`br$drawString`(timestamps, stampX, barY - 1, BAR_FILL, shadow.get())
+                width = max(width, stampX + lastTimestampsWidth)
             }
             drawProgressBar(graphics, x, barY, barWidth, status, now)
             width = max(width, barWidth)
@@ -115,15 +134,13 @@ class NowPlayingHud : TextHudEntry(80, 11, true) {
         }
     }
 
-    private fun timerColor(): Int = 0xFFA8823F.toInt()
-
     /**
      * The title line: scrolling_track_name marquees a title that is wider than the bar —
      * clipped to the bar width, wrapping around after a blank gap, advancing at
-     * scrolling_speed pixels per second. A fitting title draws plain.
+     * scrolling_speed pixels per second. A fitting title draws plain. [textWidth] is the
+     * caller's already-computed title width (probing it twice per frame was wasted work).
      */
-    private fun drawTitle(graphics: AxoRenderContext, title: String, x: Int, y: Int, barWidth: Int, nowMs: Long) {
-        val textWidth = mc.font.width(title)
+    private fun drawTitle(graphics: AxoRenderContext, title: String, textWidth: Int, x: Int, y: Int, barWidth: Int, nowMs: Long) {
         if (!scrollingTrackName.get() || textWidth <= barWidth) {
             graphics.`br$drawString`(title, x, y, textColor.get().toInt(), shadow.get())
             return
@@ -203,9 +220,12 @@ class NowPlayingHud : TextHudEntry(80, 11, true) {
         /** Blank gap between marquee wraps, in pixels. */
         private const val SCROLL_GAP_PX = 20
 
+        /** Prebuilt two-digit second strings ("00".."59"): String.format per frame was pure waste. */
+        private val TWO_DIGIT: Array<String> = Array(60) { i -> if (i < 10) "0$i" else i.toString() }
+
         private fun formatTime(ms: Long): String {
             val totalSeconds = Math.floorDiv(ms, 1000L)
-            return (totalSeconds / 60).toString() + ":" + String.format("%02d", totalSeconds % 60)
+            return (totalSeconds / 60).toString() + ":" + TWO_DIGIT[Math.floorMod(totalSeconds, 60L).toInt()]
         }
     }
 }
