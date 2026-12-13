@@ -48,6 +48,7 @@ public class HudEditorGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		if (ImperiumGametestSubsets.ci()) return; // headless "ci" subset: this suite needs rendering
 		GametestBookkeeping.executed(getClass().getSimpleName());
+		romanicaHudDefaultsAreDistinct(context);
 		setTheme(context, MenuTheme.IMPERIUM);
 		double scale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 
@@ -80,6 +81,8 @@ public class HudEditorGameTest implements FabricClientGameTest {
 			selectAndNudge(context, scale);
 
 			dragWithGuides(context, scale);
+
+			dragWithAltSkipsSnap(context, scale);
 
 			contextMenu(context, scale);
 		}
@@ -210,6 +213,49 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 	}
 
+	/**
+	 * Holding Alt while dragging disables snapping (docs/design/README.md, "HUD editor"):
+	 * drag the element's centre to 3 px off the screen centre — inside the snap threshold —
+	 * and it must land off-centre, where the same drag without Alt snaps dead-on (covered by
+	 * dragWithGuides above).
+	 */
+	private void dragWithAltSkipsSnap(ClientGameTestContext context, double scale) {
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).selectedEntryId()) != null,
+			"the element should be selected before the Alt drag");
+		int[] start = fpsCenter(context);
+		int[] centre = context.computeOnClient(mc -> new int[]{
+			mc.getWindow().getGuiScaledWidth() / 2, mc.getWindow().getGuiScaledHeight() / 2
+		});
+		int[] target = new int[]{centre[0] + 3, centre[1]};
+		context.getInput().setCursorPos(start[0] * scale, start[1] * scale);
+		context.waitTicks(2); // the editor picks move/resize from the hovered element while rendering
+		context.getInput().holdAlt();
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(2);
+		context.getInput().setCursorPos(target[0] * scale, target[1] * scale);
+		context.waitTicks(3);
+		int[] landed = context.computeOnClient(mc -> {
+			var b = fpsHud().getTrueBounds();
+			return new int[]{b.x() + b.width() / 2, b.y() + b.height() / 2};
+		});
+		context.getInput().releaseAlt();
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(2);
+		check(landed[0] != centre[0],
+			"an Alt-drag 3px off centre must not snap onto the centre line, landed x=" + landed[0]);
+		check(Math.abs(landed[0] - target[0]) <= 4 && Math.abs(landed[1] - target[1]) <= 4,
+			"the Alt-drag should land at the raw cursor target, landed " + landed[0] + "," + landed[1]
+				+ " target " + target[0] + "," + target[1]);
+		context.takeScreenshot("hud-editor-v2-alt-drag");
+
+		// Undo the drag so the context-menu steps start from the parked position again.
+		undo(context);
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+	}
+
 	/** Context menu: anchor picker, reset, settings through the menu, done chip. */
 	private void contextMenu(ClientGameTestContext context, double scale) {
 		rightClickGui(context, scale, fpsCenter(context));
@@ -294,6 +340,29 @@ public class HudEditorGameTest implements FabricClientGameTest {
 			var b = fpsHud().getTrueBounds();
 			return new int[]{b.x() + b.width() / 2, b.y() + b.height() / 2};
 		});
+	}
+
+	/**
+	 * The eight Romanica-added HUDs must not all default to (0, 0): turning several on
+	 * used to stack them on the same pixel (nitpick pass 2, item 4).
+	 */
+	private static void romanicaHudDefaultsAreDistinct(ClientGameTestContext context) {
+		java.util.List<String> defaults = context.computeOnClient(mc -> {
+			String[] ids = {"legionhud", "boostshud", "cooldownshud", "entitycounthud",
+				"blockcoordinateshud", "breadcrumbshud", "waypointshud", "nowplayinghud"};
+			java.util.List<String> out = new java.util.ArrayList<>();
+			for (String id : ids) {
+				HudEntry entry = HudManager.getInstance().getEntries().stream()
+					.filter(e -> e.getId().toString().endsWith(id))
+					.findFirst().orElseThrow(() -> new AssertionError(id + " not registered"));
+				out.add(entry.getDefaultX() + "/" + entry.getDefaultY());
+			}
+			return out;
+		});
+		check(defaults.size() == 8, "expected eight Romanica HUD defaults, got " + defaults);
+		check(!defaults.contains("0.0/0.0"), "no Romanica HUD may default to (0, 0): " + defaults);
+		check(new java.util.HashSet<>(defaults).size() == defaults.size(),
+			"Romanica HUD default slots must all differ: " + defaults);
 	}
 
 	private static HudEntry fpsHud() {

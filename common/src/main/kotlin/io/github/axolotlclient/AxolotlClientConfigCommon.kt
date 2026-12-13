@@ -172,6 +172,17 @@ abstract class AxolotlClientConfigCommon {
         override fun toString(): String = "menu.theme." + super.toString().lowercase(Locale.ROOT)
     }
 
+    /**
+     * UI label font (docs/design/README.md, "Type and icons"): Barlow for client-drawn UI
+     * text, or the vanilla Minecraft font everywhere Barlow was used.
+     */
+    enum class UiFont {
+        IMPERIUM,
+        MINECRAFT;
+
+        override fun toString(): String = "menu.ui_font." + super.toString().lowercase(Locale.ROOT)
+    }
+
     // options
 
     @JvmField
@@ -394,7 +405,8 @@ abstract class AxolotlClientConfigCommon {
     enum class ChatTimestampFormat(private val pattern: String) {
         HH_MM("HH:mm"),
         HH_MM_SS("HH:mm:ss"),
-        HH_MM_12("h:mm a");
+        HH_MM_12("h:mm a"),
+        HH_MM_SS_12("h:mm:ss a");
 
         fun formatter(): DateTimeFormatter = DateTimeFormatter.ofPattern(pattern, Locale.ROOT)
 
@@ -409,6 +421,34 @@ abstract class AxolotlClientConfigCommon {
     val chatNameHighlight = BooleanOption("name_highlight", false)
     @JvmField
     val chatNamePing = BooleanOption("name_highlight_ping", true)
+
+    /** Selectable IGN-ping sounds (issue #8); mapped to SoundEvents in the latest module. */
+    enum class ChatPingSound {
+        PLING,
+        LEVELUP,
+        ORB,
+        CLICK;
+
+        override fun toString(): String = "name_ping_sound." + name.lowercase(Locale.ROOT)
+    }
+
+    @JvmField
+    val chatPingSound = EnumOption("name_ping_sound", ChatPingSound::class.java, ChatPingSound.PLING)
+    @JvmField
+    val chatPingVolume = FloatOption("name_ping_volume", 1.0f, 0.0f, 1.0f)
+
+    // chat_background (issue #8): when off, the per-line chat backdrop fill is skipped.
+    @JvmField
+    val chatBackground = BooleanOption("chat_background", true)
+    // chat_algebra (issue #8): "=2*(3+4)" in the chat box shows its result as a hint;
+    // Tab inserts it and the expression itself is never sent.
+    @JvmField
+    val chatAlgebra = BooleanOption("chat_algebra", false)
+    // chat_copy_menu (issue #8): right-click a chat line for the copy context menu.
+    @JvmField
+    val chatCopyMenu = BooleanOption("chat_copy_menu", true)
+    @JvmField
+    val chatScreenshotKey: AxoKeybinding
     @JvmField
     val chatHoverHighlight = BooleanOption("hover_highlight", false)
     @JvmField
@@ -423,7 +463,7 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val smoothChat = BooleanOption("smooth_chat", true)
     @JvmField
-    val smoothChatDuration = IntegerOption("smooth_chat_duration_ms", 120, 50, 400)
+    val smoothChatDuration = IntegerOption("smooth_chat_duration_ms", 200, 50, 400)
 
     // persistent_chat: the visible chat history is serialized on disconnect and restored on
     // the next join, so it survives relogs.
@@ -477,6 +517,8 @@ abstract class AxolotlClientConfigCommon {
     val lightOverlayCategory: OptionCategory = OptionCategory.create("lightLevelOverlay")
     @JvmField
     val performance: OptionCategory = OptionCategory.create("performance")
+    @JvmField
+    val highDetailTexturesCategory: OptionCategory = OptionCategory.create("highDetailTextures")
 
     @JvmField
     val creditsBGM = BooleanOption("creditsBGM", true)
@@ -493,6 +535,12 @@ abstract class AxolotlClientConfigCommon {
     // "What's new" entry; clears the unread dot. Internal state, never shown as a setting.
     @JvmField
     val changelogLastSeenId = StringOption("changelog.last_seen_id", "")
+
+    // "High-detail textures" (issue #28 / RomanicaLauncher#15): enables the EFFECTS pack
+    // above BASE right away and records the preference for the launcher (feature mods load
+    // at launch only). Off by default for the FPS/memory cost. Contract: docs/high-detail-textures.md.
+    @JvmField
+    val highDetailTexturesEnabled = BooleanOption("high_detail_textures.enabled", false) { onHighDetailTexturesChanged(it) }
 
     @JvmField
     val config: OptionCategory = OptionCategory.create("config")
@@ -512,6 +560,10 @@ abstract class AxolotlClientConfigCommon {
     // menu.theme: Imperium (UI v3) is the default, CARVED/CLASSIC stay as fallbacks.
     @JvmField
     val menuTheme = EnumOption("menu.theme", MenuTheme::class.java, MenuTheme.IMPERIUM)
+
+    // Type and icons: which font client-drawn UI labels use (Barlow by default).
+    @JvmField
+    val menuUiFont = EnumOption("menu.ui_font", UiFont::class.java, UiFont.IMPERIUM)
 
     // Spec "Reduce motion": disables every menu animation (nav pill slide, hover colour/scale).
     @JvmField
@@ -533,10 +585,14 @@ abstract class AxolotlClientConfigCommon {
         chatSettings.add(chatTimestampFormat)
         chatSettings.add(chatEmptyFilter)
         chatSettings.add(chatNameHighlight, chatNamePing)
+        chatSettings.add(chatPingSound, chatPingVolume)
         chatSettings.add(chatHoverHighlight, chatHoverHighlightColor)
         chatSettings.add(chatPeek)
         chatSettings.add(smoothChat, smoothChatDuration)
         chatSettings.add(persistentChat)
+        chatSettings.add(chatBackground)
+        chatSettings.add(chatAlgebra)
+        chatSettings.add(chatCopyMenu)
         chatSettings.add(chatScreenshotButton)
 
         rendering.add(outlines)
@@ -554,6 +610,7 @@ abstract class AxolotlClientConfigCommon {
         general.add(titleScreenOptionButtonMode)
         general.add(gameMenuScreenOptionButtonMode)
         general.add(menuTheme)
+        general.add(menuUiFont)
         general.add(menuReduceMotion)
         general.add(confirmDisconnect)
 
@@ -602,6 +659,9 @@ abstract class AxolotlClientConfigCommon {
         lowHpTintCategory.add(lowHpMinOpacity)
         rendering.add(lowHpTintCategory)
 
+        highDetailTexturesCategory.add(highDetailTexturesEnabled)
+        rendering.add(highDetailTexturesCategory)
+
         farming.add(farmingOverlay)
         farming.add(farmingHoeOnly)
         farming.add(farmingStyle)
@@ -637,6 +697,7 @@ abstract class AxolotlClientConfigCommon {
             AxolotlClientCommon.getInstance().saveConfig()
         })
         peekChatKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "peek_chat")
+        chatScreenshotKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "screenshot_chat")
         clearChatHistoryKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "clear_chat_history")
         AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "toggle_fullbright").`br$registerOnConsumeClick`(Runnable {
             fullBright.toggle()
@@ -685,6 +746,15 @@ abstract class AxolotlClientConfigCommon {
      * re-meshes the world so the (statically baked) chunk geometry picks the change up.
      */
     protected open fun onFarmingRenderHidesChanged() {
+    }
+
+    /**
+     * Fired whenever the "High-detail textures" preference changes (menu toggle or
+     * config load). The version-side override applies the EFFECTS pack selection on
+     * the client tick and records the preference for the launcher; see
+     * docs/high-detail-textures.md.
+     */
+    protected open fun onHighDetailTexturesChanged(enabled: Boolean) {
     }
 
     companion object {

@@ -48,6 +48,7 @@ import io.github.axolotlclient.modules.autoutils.AutoReconnect
 import io.github.axolotlclient.modules.autoutils.AutoTool
 import io.github.axolotlclient.modules.autoutils.AutoWalk
 import io.github.axolotlclient.modules.chat.ChatPersistence
+import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.QuickPhrases
 import io.github.axolotlclient.modules.minimap.FullscreenMap
 import io.github.axolotlclient.modules.particles.Particles
@@ -111,6 +112,9 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         CompassWaypointMarkers.init()
 
         init(Notifications.getInstance())
+        // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
+        // instance init() above sets — registering it in addBuiltinModules crashed startup.
+        ChatScreenshot.initKeybind()
         API(StatusUpdateProviderImpl())
 
         Events.END_RESOURCE_RELOAD.register(Runnable {
@@ -128,6 +132,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.imperium.enforcement.EnforcementService.instance().init()
         // Light-level overlay (Photon parity): budgeted per-tick column sampler.
         LightLevelOverlay.init()
+        // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
+        io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")

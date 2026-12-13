@@ -29,6 +29,7 @@ import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap
 import net.minecraft.client.multiplayer.ClientChunkCache
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.texture.TextureManager
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.ChunkPos
@@ -57,7 +58,7 @@ import kotlin.math.floor
  * the whole grid over a few seconds, picking up block changes within that delay. Sampling is
  * budgeted per tick so a full grid fill never hitches a frame.
  */
-class MinimapTexture {
+class MinimapTexture(private val idPrefix: String = "minimap/map/v") {
 
 	var gridSize: Int = 0
 		private set
@@ -86,6 +87,9 @@ class MinimapTexture {
 	private var sweepCompletions = 0L
 	private var version = 0
 
+	// Cached so the per-frame render path never allocates an Identifier (or its path string).
+	private var cachedTextureId: Identifier = makeTextureId(0)
+
 	var texture: DynamicTexture? = null
 		private set
 	private var image: NativeImage? = null
@@ -99,16 +103,40 @@ class MinimapTexture {
 			reset()
 		}
 
-	fun textureId(): Identifier =
-		Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "minimap/map/v$version")
+	/**
+	 * Drops the retained [ClientLevel] (disconnect / world switch) so its chunk cache does
+	 * not stay strongly reachable from this singleton-held sampler while in the menu.
+	 * Guarded so repeated calls with no level attached do not refill the grid every tick.
+	 */
+	fun clearLevel() {
+		if (level != null) {
+			level = null
+		}
+	}
 
-	/** (Re)allocates the grid; called when the display size or rotation mode changes. */
-	fun rebuild(gridSize: Int) {
+	fun textureId(): Identifier = cachedTextureId
+
+	private fun makeTextureId(forVersion: Int): Identifier =
+		Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "$idPrefix$forVersion")
+
+	/**
+	 * (Re)allocates the grid; called when the display size or rotation mode changes.
+	 * [textureManager] releases the superseded versioned id when given (both callers own a
+	 * client and pass theirs); the close below then runs on the already-released texture,
+	 * which is safe: NativeImage.close() no-ops once its pointer is zeroed and
+	 * AbstractTexture.releaseTextures() nulls the GPU texture/view it closes.
+	 */
+	fun rebuild(gridSize: Int, textureManager: TextureManager? = null) {
 		if (gridSize == this.gridSize && image != null) {
 			return
 		}
+		val supersededId = if (texture != null) cachedTextureId else null
 		this.gridSize = gridSize
 		version++
+		cachedTextureId = makeTextureId(version)
+		if (supersededId != null) {
+			textureManager?.release(supersededId)
+		}
 		colors = IntArray(gridSize * gridSize)
 		heights = IntArray(gridSize * gridSize)
 		dirty = BooleanArray(gridSize * gridSize)
@@ -172,6 +200,7 @@ class MinimapTexture {
 	/** Runs once per client tick: recenters the grid on the player, then samples within budget. */
 	fun tick(level: ClientLevel?, playerX: Double, playerZ: Double) {
 		if (level == null) {
+			clearLevel()
 			return
 		}
 		if (this.level !== level) {
@@ -264,30 +293,54 @@ class MinimapTexture {
 	}
 
 	private fun shiftBy(shiftX: Int, shiftZ: Int) {
-		val oldColors = colors.clone()
-		val oldHeights = heights.clone()
-		val oldDirty = dirty.clone()
-		colors.fill(0)
-		heights.fill(Int.MIN_VALUE)
-		dirty.fill(true)
-		for (z in 0 until gridSize) {
+		// In-place shift: iterate destinations in the direction of the shift so a cell is
+		// only overwritten after its source has been read. No clones (the old code cloned
+		// all three arrays per grid shift — ~1.5 MB/s of churn at 256²/zoom 1).
+		var z = if (shiftZ > 0) gridSize - 1 else 0
+		while (z in 0 until gridSize) {
 			val srcZ = z - shiftZ
-			if (srcZ < 0 || srcZ >= gridSize) {
-				continue
-			}
-			for (x in 0 until gridSize) {
-				val srcX = x - shiftX
-				if (srcX < 0 || srcX >= gridSize) {
-					continue
+			if (srcZ in 0 until gridSize) {
+				var x = if (shiftX > 0) gridSize - 1 else 0
+				while (x in 0 until gridSize) {
+					val srcX = x - shiftX
+					if (srcX in 0 until gridSize) {
+						val dst = z * gridSize + x
+						val src = srcZ * gridSize + srcX
+						colors[dst] = colors[src]
+						heights[dst] = heights[src]
+						dirty[dst] = dirty[src]
+					}
+					x += if (shiftX > 0) -1 else 1
 				}
-				val dst = z * gridSize + x
-				val src = srcZ * gridSize + srcX
-				colors[dst] = oldColors[src]
-				heights[dst] = oldHeights[src]
-				dirty[dst] = oldDirty[src]
 			}
+			z += if (shiftZ > 0) -1 else 1
+		}
+		// Strips exposed by the shift: blank + dirty, exactly as the old fill-then-copy did.
+		if (shiftX > 0) {
+			fillStrip(0, shiftX, 0, gridSize)
+		} else if (shiftX < 0) {
+			fillStrip(gridSize + shiftX, gridSize, 0, gridSize)
+		}
+		if (shiftZ > 0) {
+			fillStrip(0, gridSize, 0, shiftZ)
+		} else if (shiftZ < 0) {
+			fillStrip(0, gridSize, gridSize + shiftZ, gridSize)
 		}
 		uploadPending = true
+	}
+
+	/** Blanks the [x0,x1) × [z0,z1) rect (exposed by a shift) and marks it dirty. */
+	private fun fillStrip(x0: Int, x1: Int, z0: Int, z1: Int) {
+		for (z in z0 until z1) {
+			var i = z * gridSize + x0
+			val end = z * gridSize + x1
+			while (i < end) {
+				colors[i] = 0
+				heights[i] = Int.MIN_VALUE
+				dirty[i] = true
+				i++
+			}
+		}
 	}
 
 	/** Sub-texel player offset inside the centre texel, in grid-space texel units. */
@@ -407,6 +460,10 @@ class MinimapTexture {
 		}
 		return heights[gridZ * gridSize + gridX]
 	}
+
+	/** Colour of one grid texel (for tests: pins that a shift moved content, not resampled it). */
+	fun texelColor(gridX: Int, gridZ: Int): Int =
+		if (gridX in 0 until gridSize && gridZ in 0 until gridSize) colors[gridZ * gridSize + gridX] else 0
 
 	/** Number of texels that currently hold a sampled colour (for tests and diagnostics). */
 	fun sampledTexels(): Int = colors.count { (it ushr 24) != 0 }

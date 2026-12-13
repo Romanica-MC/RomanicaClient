@@ -25,7 +25,7 @@ each page at 1920×1080 with headless Chrome.
 - **Account switcher:** top-left, 20 px inset, radius 30, padding 8×15. Skin head 36 px (radius 8), name 14 bold, subtitle 11, `unfold_more` chevron.
 - **Top-right buttons:** 40 px circles, 10 px gap, 1 px border, blur 8.
   - Hover scales to 1.1 and shows an uppercase 10 px label underneath.
-  - Order: Modules, Imperium Client, imperiummc.net, Store, Discord, vanilla menu.
+  - Order: Modules, Imperium Client, romanica.net, Store, Discord, vanilla menu.
 - **Centre column:** 12 px gap. Emblem 250 px, wordmark 38–40 px.
 - **Buttons:** 400×50, radius 12, 3 px border, blur 8, text 18 bold.
   - Hover: control-hover fill, 40 px glow, scale 1.033. Press: 0.966.

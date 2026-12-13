@@ -162,7 +162,13 @@ object ImperiumOnline : ClientModInitializer {
 	private fun refreshLegionFallback() {
 		api.fetchLegion().thenAccept { result ->
 			if (result is ClientApi.FetchResult.Ok) {
-				LegionApiFallback.applyIfVacant(result.value, imperiumChannelOwnsSession())
+				val snapshot = result.value
+				// fetchLegion completes on an HTTP thread; the registry check-then-set must
+				// run on the client thread, serialized with channel pushes (which already
+				// dispatch via ctx.client().execute in ImperiumChannels).
+				Minecraft.getInstance()?.execute {
+					LegionApiFallback.applyIfVacant(snapshot, imperiumChannelOwnsSession())
+				}
 			}
 		}
 	}
