@@ -37,6 +37,8 @@ import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
+import io.github.axolotlclient.modules.auth.AccountsScreen;
+import io.github.axolotlclient.modules.auth.Auth;
 import io.github.axolotlclient.modules.hud.HudManager;
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -44,6 +46,9 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 
 public class ImperiumMenuGameTest implements FabricClientGameTest {
@@ -447,6 +452,23 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check("12 / 50".equals(parsed), "the status parser should read players.online/max, got " + parsed);
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
 				"the status parser should fail gracefully on a non-JSON body");
+			titleButtonsAndAccountPill(context);
+			// GUI scale 3 (the gametest window is only ~160 GUI px tall there, so this also
+			// pins the small-height fit): same order, stack above the footer, and the
+			// Singleplayer button still opens the world list.
+			withGuiScale(context, 3, () -> {
+				context.waitTicks(5);
+				checkTitleGeometry(context, "GUI scale 3");
+				context.takeScreenshot("imperium-title-column-scale3");
+				clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
+				context.waitTicks(5);
+				check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
+					"Singleplayer at GUI scale 3 must open SelectWorldScreen, got "
+						+ context.computeOnClient(mc -> mc.gui.screen()));
+				context.setScreen(ImperiumTitleScreen::new);
+				context.waitForScreen(ImperiumTitleScreen.class);
+				context.waitTicks(5);
+			});
 
 			// The shell must also hold together at GUI scale 3 (the spec's second scale).
 			withGuiScale(context, 3, () -> {
@@ -469,6 +491,80 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.setScreen(() -> null);
 			context.waitTicks(2);
 		}
+	}
+
+	/**
+	 * Issue #59: the centre column carries Play Romanica, Singleplayer, Multiplayer, then
+	 * Options/Quit (mockup 04 order); Singleplayer/Multiplayer open the vanilla lists with the
+	 * title as parent; the account pill reads the account type, and clicking it still opens
+	 * account switching. Before this change none of these buttons/hooks existed.
+	 */
+	private void titleButtonsAndAccountPill(ClientGameTestContext context) {
+		checkTitleGeometry(context, "GUI scale 2");
+		context.waitTicks(5);
+		context.takeScreenshot("imperium-title-column");
+
+		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
+			"clicking Singleplayer must open SelectWorldScreen, got "
+				+ context.computeOnClient(mc -> mc.gui.screen()));
+		resetToTitle(context);
+
+		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof JoinMultiplayerScreen,
+			"clicking Multiplayer must open JoinMultiplayerScreen, got "
+				+ context.computeOnClient(mc -> mc.gui.screen()));
+		resetToTitle(context);
+
+		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).accountCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof AccountsScreen,
+			"clicking the account pill must still open account switching, got "
+				+ context.computeOnClient(mc -> mc.gui.screen()));
+		resetToTitle(context);
+	}
+
+	private static void resetToTitle(ClientGameTestContext context) {
+		context.setScreen(ImperiumTitleScreen::new);
+		context.waitForScreen(ImperiumTitleScreen.class);
+		context.waitTicks(5);
+	}
+
+	/** Column order + footer clearance + account-type subtitle, at the current GUI scale. */
+	private static void checkTitleGeometry(ClientGameTestContext context, String where) {
+		int playY = context.computeOnClient(mc -> requireTitle(mc).playCenter()[1]);
+		int singleY = context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()[1]);
+		int multiY = context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()[1]);
+		int optionsY = context.computeOnClient(mc -> requireTitle(mc).optionsCenter()[1]);
+		check(playY < singleY && singleY < multiY && multiY < optionsY,
+			where + ": centre column must read Play, Singleplayer, Multiplayer, Options (got playY="
+				+ playY + ", singleY=" + singleY + ", multiY=" + multiY + ", optionsY=" + optionsY + ")");
+		int bottom = context.computeOnClient(mc -> requireTitle(mc).titleStackBottom());
+		int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+		// ImperiumTitleScreen FOOTER_H = 14: the stack must end above the footer/'What's new' line.
+		check(bottom <= guiHeight - 14,
+			where + ": title stack bottom " + bottom + " must clear the footer (height " + guiHeight + ")");
+
+		String expectedType = context.computeOnClient(mc -> {
+			var current = Auth.getInstance().getCurrent();
+			return current == null || current.isOffline() ? "Offline" : "Microsoft";
+		});
+		String subtitle = context.computeOnClient(mc -> requireTitle(mc).accountSubtitleText());
+		check(expectedType.equals(subtitle),
+			where + ": account pill must show the account type '" + expectedType + "', got '" + subtitle + "'");
+		String switchText = context.computeOnClient(
+			mc -> Component.translatable("imperium.title.switch_account").getString());
+		check(!switchText.equals(subtitle),
+			where + ": account pill must not fall back to the static switch-account string");
+	}
+
+	private static ImperiumTitleScreen requireTitle(Minecraft mc) {
+		if (mc.gui.screen() instanceof ImperiumTitleScreen title) {
+			return title;
+		}
+		throw new AssertionError("expected ImperiumTitleScreen, got " + mc.gui.screen());
 	}
 
 	/**
