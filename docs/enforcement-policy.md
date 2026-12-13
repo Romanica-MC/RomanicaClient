@@ -2,7 +2,7 @@
 
 Scope: the local rules enforcement layer (issue #15 item 12), whose single outgoing decision
 point is `EnforcementService.processOutgoing` in
-`versions/latest/src/main/java/io/github/axolotlclient/imperium/enforcement/EnforcementService.java`,
+`versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/enforcement/EnforcementService.kt`,
 installed by `ConnectionEnforcementMixin` on `Connection.send`. It only ever acts on connections
 that pass the scope rule (real network connection to an allowlisted ImperiumMC host; there is no
 player-facing toggle).
@@ -38,7 +38,7 @@ are refused: the player's own client shows the failure, the server sees nothing.
 ### `ServerboundMovePlayerPacket.Pos` / `PosRot` (movement clamping)
 
 `sanitizeMovement` clamps the outgoing position delta to `MovementEnvelope`
-(`imperium/enforcement/MovementEnvelope.java`) and returns a rebuilt `Pos`/`PosRot` packet with
+(`imperium/enforcement/MovementEnvelope.kt`) and returns a rebuilt `Pos`/`PosRot` packet with
 the clamped coordinates.
 
 Why replacement, not refusal:
@@ -58,7 +58,7 @@ Why replacement, not refusal:
 ### `ServerboundCustomPayloadPacket` carrying Fabric's channel registration (`c:register`)
 
 `guardCustomPayload` rebuilds the Fabric register payload with non-allowlisted channels removed
-(`imperium/enforcement/ChannelGuard.java`) instead of dropping it.
+(`imperium/enforcement/ChannelGuard.kt`) instead of dropping it.
 
 Why replacement, not refusal:
 
@@ -77,7 +77,7 @@ Why replacement, not refusal:
 ## Packet types that are REFUSED, never rewritten
 
 - `ServerboundSignUpdatePacket` violating `PayloadRules`
-  (`imperium/enforcement/PayloadRules.java`): line longer than 50 chars, joined payload over 500
+  (`imperium/enforcement/PayloadRules.kt`): line longer than 50 chars, joined payload over 500
   chars (the crash-exploit signature), or inside the 1-per-2-seconds edit window. Refused, not
   truncated: the server would render whatever bytes arrive as text the player ostensibly wrote.
 - `ServerboundEditBookPacket` violating `PayloadRules`: title over 16 chars, over 100 pages, a
