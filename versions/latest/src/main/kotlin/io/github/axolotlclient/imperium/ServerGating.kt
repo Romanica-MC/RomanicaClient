@@ -66,6 +66,9 @@ object ServerGating {
 	/** QoL tier id (W5): the quick-phrases keybind macros (chat-send path only). */
 	const val QUICK_PHRASES = "quick_phrases"
 
+	/** Opt-in tier id (#10): other-player dots on the minimap; locked unless allowed. */
+	const val MINIMAP_PLAYERS = "minimap_players"
+
 	/** Generic rate-budget lock text for modules that do not carry their own key. */
 	const val RATE_LIMITED_KEY = "imperiumclient.gate.rate_limited"
 
