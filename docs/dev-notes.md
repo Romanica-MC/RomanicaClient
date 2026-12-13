@@ -71,5 +71,5 @@ From debugging the previous client setup on the same server:
 
 ## Addresses
 
-- Website: `imperiummc.net` (Cloudflare-proxied, not a Minecraft endpoint).
-- Minecraft server: `play.imperiummc.net:25565`.
+- Website: `romanica.net` (Cloudflare-proxied, not a Minecraft endpoint).
+- Minecraft server: `play.romanica.net:25565`.

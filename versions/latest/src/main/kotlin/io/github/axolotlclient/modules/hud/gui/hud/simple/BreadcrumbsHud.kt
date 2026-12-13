@@ -29,6 +29,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.EnumOption
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
 import io.github.axolotlclient.bridge.render.AxoRenderContext
+import io.github.axolotlclient.mixin.MinecraftServerAccessor
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.legions.Breadcrumb
 import io.github.axolotlclient.modules.legions.BreadcrumbManager
@@ -44,7 +45,8 @@ import kotlin.math.sqrt
 
 /**
  * Breadcrumbs HUD (Alpine "factions breadcrumbs" parity, reimplemented for Legions): every
- * crumb of the current dimension renders as one stacked distance label — name, distance in
+ * crumb of the current server/world scope and dimension renders as one stacked distance
+ * label — name, distance in
  * blocks, and age — in the WaypointsHud style (same arrow/distance formatting).
  *
  * <p>This entry is the module's runtime brain, because HudManagerCommon ticks and inits
@@ -95,13 +97,22 @@ class BreadcrumbsHud : TextHudEntry(60, 13, true) {
         BreadcrumbManager.getInstance().loadFromOption()
     }
 
-    /** Drops a crumb at the player's feet in the current dimension. */
+    /** Drops a crumb at the player's feet in the current dimension and server/world scope. */
     private fun dropAtCurrentPosition() {
         val player = mc.player ?: return
         val crumb = BreadcrumbManager.getInstance().drop(
-            player.x, player.y, player.z, WaypointsHud.currentDimension(player)
+            player.x, player.y, player.z, WaypointsHud.currentDimension(player), currentScope()
         )
         Util.addMessageToChatHud(Component.translatable("breadcrumbs.dropped", crumb.name))
+    }
+
+    /**
+     * Scope of the current connection (see [Breadcrumb.scopeFor]): the integrated
+     * server's level id on singleplayer/LAN, else the server address.
+     */
+    private fun currentScope(): String {
+        val worldId = (mc.singleplayerServer as? MinecraftServerAccessor)?.getStorageSource()?.levelId
+        return Breadcrumb.scopeFor(mc.currentServer?.ip, worldId)
     }
 
     private class RenderRow(val crumb: Breadcrumb, val distance: Double, val relativeAngleRad: Float)
@@ -114,7 +125,8 @@ class BreadcrumbsHud : TextHudEntry(60, 13, true) {
         val py = player.y
         val pz = player.z
         val yaw = player.yRot
-        for (crumb in BreadcrumbManager.getInstance().getForDimension(dimension, expiry.get().maxAgeMs)) {
+        for (crumb in BreadcrumbManager.getInstance()
+            .getForDimension(currentScope(), dimension, expiry.get().maxAgeMs)) {
             val dx = crumb.x - px
             val dy = crumb.y - py
             val dz = crumb.z - pz
@@ -201,6 +213,10 @@ class BreadcrumbsHud : TextHudEntry(60, 13, true) {
         val y = contentPos.y().toInt()
         context.`br$drawString`(PLACEHOLDER, x, y, -1, false)
     }
+
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.6
 
     override fun getId(): Identifier = ID
 

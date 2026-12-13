@@ -34,6 +34,7 @@ import io.github.axolotlclient.AxolotlClient;
 import io.github.axolotlclient.bridge.events.Events;
 import io.github.axolotlclient.bridge.events.types.ReceiveChatMessageEvent;
 import io.github.axolotlclient.util.ChatPeek;
+import io.github.axolotlclient.util.chat.ChatNamePing;
 import io.github.axolotlclient.util.chat.ChatScrollSmoothing;
 import io.github.axolotlclient.util.duck.ChatHudExtension;
 import net.minecraft.ChatFormatting;
@@ -45,12 +46,11 @@ import net.minecraft.client.gui.components.ChatComponent.ChatGraphicsAccess;
 import net.minecraft.client.gui.components.ChatComponent.DisplayMode;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.multiplayer.chat.GuiMessageSource;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.MessageSignature;
 import net.minecraft.network.chat.contents.PlainTextContents;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import org.joml.Matrix3x2f;
@@ -113,6 +113,14 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	@Unique
 	private long axolotlclient$compactStreakAt = 0L;
 
+	/**
+	 * The exact newest-history entry the streak last appended, by identity. Tracking the entry
+	 * (not its rendered text) makes stacking immune to timestamp prefixes and counter suffixes
+	 * changing the visible string between duplicates.
+	 */
+	@Unique
+	private GuiMessage axolotlclient$compactLastEntry = null;
+
 	// ── Smooth chat (smooth_chat) state ─────────────────────────────────────────
 	//
 	// chatScrollbarPos stays vanilla-authoritative (the animation TARGET). The animated
@@ -153,8 +161,23 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			return;
 		}
 
-		// Own-name highlight (and optional ping sound) runs before the timestamp prefix so the
-		// gold tint is applied to the message text itself, not the timestamp.
+		// Own-name ping is independent of highlighting (issue #8) and runs on the untouched
+		// text, before any prefix can disguise an own-message prefix.
+		axolotlclient$maybePingOwnName(contents);
+
+		// Compact stacking is decided on the pre-timestamp text: the timestamp of two
+		// duplicates a minute apart must not stop them merging, and the stored entry is
+		// tracked by identity rather than by its rendered (stamped/counted) string.
+		boolean stacking = axolotlclient$compactChatShouldStack(contents);
+		if (stacking && !axolotlclient$compactRemoveStackedInstance()) {
+			// The streak entry vanished underneath us (clear, restore, another mod): add this
+			// instance normally and start a fresh streak instead of dropping the message.
+			stacking = false;
+			axolotlclient$compactResetStreak(contents);
+		}
+
+		// Own-name highlight runs before the timestamp prefix so the gold tint is applied to
+		// the message text itself, not the timestamp.
 		contents = axolotlclient$highlightOwnName(contents);
 
 		if (AxolotlClient.config().chatTimestamps.get()) {
@@ -164,17 +187,13 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			contents = stamped;
 		}
 
-		if (axolotlclient$compactChatShouldStack(contents)) {
-			// Cancel-and-re-add: drop the previous entry of the streak, then let the vanilla add
-			// path re-insert the last instance's components with the counter appended.
-			if (!axolotlclient$compactRemoveStackedInstance()) {
-				return; // streak bookkeeping said stack, but the entry vanished underneath us
-			}
+		if (stacking) {
 			contents = contents.copy()
-				.append(Component.literal(" x" + axolotlclient$compactStreakCount).withStyle(ChatFormatting.GRAY));
+				.append(Component.literal(" (x" + axolotlclient$compactStreakCount + ")").withStyle(ChatFormatting.GRAY));
 		}
 
 		original.call(contents, signature, source, tag);
+		axolotlclient$compactLastEntry = allMessages.isEmpty() ? null : allMessages.getFirst();
 		axolotlclient$smoothChatKickForNewMessage();
 	}
 
@@ -207,12 +226,14 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	/**
 	 * Decides whether the incoming message continues the live duplicate streak; maintains the streak
 	 * state either way. Equality is on the plain visible text only — styling and click/hover events of
-	 * the last instance are what end up rendered.
+	 * the last instance are what end up rendered. Called on the pre-timestamp text (see the
+	 * addMessage wrap), so timestamps never affect merging.
 	 *
 	 * <p>Alpine profile M6 sub-settings: {@code compact_time_based} also stacks a duplicate that
 	 * arrives within {@code compact_time_window} seconds even when other messages landed in between
-	 * (the earlier instance is then re-found mid-list instead of expected at the head);
-	 * {@code compact_ignore_line_breaks} normalizes embedded newlines before comparing;
+	 * (the earlier instance is then removed mid-list instead of expected at the head);
+	 * {@code compact_ignore_line_breaks} normalizes embedded newlines before comparing (a
+	 * line-break-only message normalizes to blank and is then handled by the blank rule);
 	 * {@code compact_ignore_blank} keeps whitespace-only lines from stacking.</p>
 	 */
 	@Unique
@@ -221,6 +242,7 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			axolotlclient$compactStreakBase = null;
 			axolotlclient$compactStreakCount = 0;
 			axolotlclient$compactStreakAt = 0L;
+			axolotlclient$compactLastEntry = null;
 			return false;
 		}
 
@@ -230,9 +252,7 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			// stack nor break a live streak, so duplicates split only by a blank line still
 			// compact. With it off, a blank line resets the streak like any other message.
 			if (!AxolotlClient.config().compactIgnoreBlank.get()) {
-				axolotlclient$compactStreakBase = null;
-				axolotlclient$compactStreakCount = 0;
-				axolotlclient$compactStreakAt = 0L;
+				axolotlclient$compactResetStreakTo(null);
 			}
 			return false;
 		}
@@ -243,10 +263,21 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			return true;
 		}
 
-		axolotlclient$compactStreakBase = text;
-		axolotlclient$compactStreakCount = 1;
-		axolotlclient$compactStreakAt = System.currentTimeMillis();
+		axolotlclient$compactResetStreakTo(text);
 		return false;
+	}
+
+	@Unique
+	private void axolotlclient$compactResetStreak(Component incoming) {
+		axolotlclient$compactResetStreakTo(axolotlclient$compactNormalize(incoming.getString()));
+	}
+
+	@Unique
+	private void axolotlclient$compactResetStreakTo(String base) {
+		axolotlclient$compactStreakBase = base;
+		axolotlclient$compactStreakCount = base == null ? 0 : 1;
+		axolotlclient$compactStreakAt = base == null ? 0L : System.currentTimeMillis();
+		axolotlclient$compactLastEntry = null;
 	}
 
 	/** Normalized comparison form of a chat line (compact_ignore_line_breaks). */
@@ -259,74 +290,49 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	}
 
 	/**
-	 * Whether the live streak may still be extended by a duplicate: consecutive mode
-	 * requires the compacted message to still be the newest one — anything that
-	 * reshuffles the chat behind our back (clear, server-side delete, state restore,
-	 * another mod) shows up as a mismatch and safely breaks the streak. Time-based
-	 * mode instead only requires arrival within the window; the removal pass then
-	 * re-finds the entry mid-list, breaking the streak itself if it is gone.
+	 * Whether the live streak may still be extended by a duplicate: the entry we last
+	 * appended must still be in the history (identity) — anything that reshuffles the chat
+	 * behind our back (clear, server-side delete, state restore, another mod) breaks the
+	 * streak. Consecutive mode additionally requires it to still be the newest entry;
+	 * time-based mode instead only requires arrival within the window.
 	 */
 	@Unique
 	private boolean axolotlclient$compactStreakEligible() {
+		if (axolotlclient$compactStreakCount < 1 || axolotlclient$compactLastEntry == null) {
+			return false;
+		}
 		if (AxolotlClient.config().compactTimeBased.get()) {
 			return axolotlclient$compactStreakAt > 0
 				&& System.currentTimeMillis() - axolotlclient$compactStreakAt
-				<= AxolotlClient.config().compactTimeWindow.get() * 1000L;
+				<= AxolotlClient.config().compactTimeWindow.get() * 1000L
+				&& axolotlclient$compactIndexOfLastEntry() >= 0;
 		}
-		return axolotlclient$compactStreakIsHeadOfChat();
+		return !allMessages.isEmpty() && allMessages.getFirst() == axolotlclient$compactLastEntry;
 	}
 
 	/**
-	 * Removes the previously stacked instance from the chat. Consecutive mode: it is the
-	 * head (as verified by {@link #axolotlclient$compactStreakIsHeadOfChat()}); time-based
-	 * mode: it is searched for anywhere in the history. Returns false when the entry is
-	 * gone (the caller then leaves the message unstacked).
+	 * Removes the previously stacked instance from the chat, by identity, wherever it sits.
+	 * Returns false when the entry is gone (the caller then leaves the message unstacked).
 	 */
 	@Unique
 	private boolean axolotlclient$compactRemoveStackedInstance() {
-		String expected = axolotlclient$compactStreakCount > 1
-			? axolotlclient$compactStreakBase + " x" + axolotlclient$compactStreakCount
-			: axolotlclient$compactStreakBase;
-		if (AxolotlClient.config().compactTimeBased.get()) {
-			for (int i = 0; i < allMessages.size(); i++) {
-				GuiMessage candidate = allMessages.get(i);
-				if (axolotlclient$compactNormalize(candidate.content().getString()).equals(expected)) {
-					allMessages.remove(i);
-					trimmedMessages.removeIf(line -> line.parent() == candidate);
-					return true;
-				}
-			}
+		int index = axolotlclient$compactIndexOfLastEntry();
+		if (index < 0) {
 			return false;
 		}
-		if (allMessages.isEmpty()) {
-			return false;
-		}
-		GuiMessage previous = allMessages.getFirst();
-		if (!axolotlclient$compactNormalize(previous.content().getString()).equals(expected)) {
-			return false;
-		}
-		allMessages.removeFirst();
-		while (!trimmedMessages.isEmpty() && trimmedMessages.getFirst().parent() == previous) {
-			trimmedMessages.removeFirst();
-		}
+		GuiMessage previous = allMessages.remove(index);
+		trimmedMessages.removeIf(line -> line.parent() == previous);
 		return true;
 	}
 
-	/**
-	 * The streak only survives while the message we last compacted is still the newest one — anything
-	 * that reshuffles the chat behind our back (clear, server-side delete, state restore, another
-	 * mod) shows up here as a mismatch and safely breaks the streak.
-	 */
 	@Unique
-	private boolean axolotlclient$compactStreakIsHeadOfChat() {
-		if (axolotlclient$compactStreakCount < 1 || allMessages.isEmpty()) {
-			return false;
+	private int axolotlclient$compactIndexOfLastEntry() {
+		for (int i = 0; i < allMessages.size(); i++) {
+			if (allMessages.get(i) == axolotlclient$compactLastEntry) {
+				return i;
+			}
 		}
-
-		String expected = axolotlclient$compactStreakCount > 1
-			? axolotlclient$compactStreakBase + " x" + axolotlclient$compactStreakCount
-			: axolotlclient$compactStreakBase;
-		return axolotlclient$compactNormalize(allMessages.getFirst().content().getString()).equals(expected);
+		return -1;
 	}
 
 	/**
@@ -346,45 +352,70 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 			return component;
 		}
 
-		String needle = name.toLowerCase(Locale.ROOT);
-		MutableComponent highlighted = axolotlclient$highlightIn(component, needle);
-		if (highlighted == null) {
-			return component;
-		}
-
-		if (AxolotlClient.config().chatNamePing.get()) {
-			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.0F));
-		}
-		return highlighted;
+		MutableComponent highlighted = axolotlclient$highlightIn(component, name.toLowerCase(Locale.ROOT));
+		return highlighted == null ? component : highlighted;
 	}
 
 	/**
-	 * Recursive worker for {@link #axolotlclient$highlightOwnName(Component)}; returns {@code null}
-	 * when nothing in this subtree matched so untouched branches keep their exact component tree.
+	 * Own-name ping (issue #8): independent of highlighting, and never for the player's own
+	 * messages. An own message in the standard format starts with {@code <ownName>}; player
+	 * names are unique in a session, so no other sender can produce that prefix.
+	 */
+	@Unique
+	private static void axolotlclient$maybePingOwnName(Component component) {
+		if (AxolotlClient.config() == null || !AxolotlClient.config().chatNamePing.get()) {
+			return;
+		}
+		String name = Minecraft.getInstance().getUser().getName();
+		if (name == null || name.length() < 2) {
+			return;
+		}
+		String text = component.getString();
+		if (text.startsWith("<" + name + ">")) {
+			return;
+		}
+		if (text.toLowerCase(Locale.ROOT).contains(name.toLowerCase(Locale.ROOT))) {
+			ChatNamePing.playPing();
+		}
+	}
+
+	/**
+	 * Recursive worker for {@link #axolotlclient$highlightOwnName(Component)}: highlights every
+	 * matching literal segment in the subtree (not just the first), returning {@code null} when
+	 * nothing matched so untouched branches keep their exact component tree.
 	 */
 	@Unique
 	private static MutableComponent axolotlclient$highlightIn(Component component, String needle) {
-		if (component.getContents() instanceof PlainTextContents plain && plain.text().toLowerCase(Locale.ROOT).contains(needle)) {
-			MutableComponent rebuilt = Component.empty().withStyle(component.getStyle());
-			axolotlclient$appendHighlighted(rebuilt, plain.text(), component.getStyle(), needle);
-			for (Component sibling : component.getSiblings()) {
-				rebuilt.append(sibling.copy());
-			}
-			return rebuilt;
-		}
-
+		boolean selfMatches = component.getContents() instanceof PlainTextContents plain
+			&& plain.text().toLowerCase(Locale.ROOT).contains(needle);
 		List<Component> siblings = component.getSiblings();
-		for (int i = 0; i < siblings.size(); i++) {
-			MutableComponent highlighted = axolotlclient$highlightIn(siblings.get(i), needle);
+		boolean siblingChanged = false;
+		List<Component> rebuiltSiblings = new java.util.ArrayList<>(siblings.size());
+		for (Component sibling : siblings) {
+			MutableComponent highlighted = axolotlclient$highlightIn(sibling, needle);
 			if (highlighted != null) {
-				MutableComponent rebuilt = MutableComponent.create(component.getContents()).withStyle(component.getStyle());
-				for (int j = 0; j < siblings.size(); j++) {
-					rebuilt.append(j == i ? highlighted : siblings.get(j).copy());
-				}
-				return rebuilt;
+				siblingChanged = true;
+				rebuiltSiblings.add(highlighted);
+			} else {
+				rebuiltSiblings.add(sibling.copy());
 			}
 		}
-		return null;
+		if (!selfMatches && !siblingChanged) {
+			return null;
+		}
+		MutableComponent rebuilt;
+		if (selfMatches) {
+			// The literal's own text moves into the rebuilt node as highlighted segments,
+			// so start from an empty node carrying only these segments.
+			rebuilt = Component.empty().withStyle(component.getStyle());
+			axolotlclient$appendHighlighted(rebuilt, ((PlainTextContents) component.getContents()).text(), component.getStyle(), needle);
+		} else {
+			rebuilt = MutableComponent.create(component.getContents()).withStyle(component.getStyle());
+		}
+		for (Component sibling : rebuiltSiblings) {
+			rebuilt.append(sibling);
+		}
+		return rebuilt;
 	}
 
 	/**
@@ -418,6 +449,20 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 		if (ChatPeek.isActive()) {
 			cir.setReturnValue(ChatComponent.getHeight(Minecraft.getInstance().options.chatHeightFocused().get()));
 		}
+	}
+
+	/**
+	 * Chat background toggle (issue #8): the per-line backdrop fill of the chat render pass is
+	 * skipped when {@code chat_background} is off. Only the fill inside vanilla's own backdrop
+	 * lambda is wrapped — the hover-highlight fill at its tail is a separate injection and
+	 * stays available.
+	 */
+	@WrapOperation(method = "lambda$extractRenderState$1", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/components/ChatComponent$ChatGraphicsAccess;fill(IIIII)V"))
+	private static void axolotlclient$chatBackground(ChatGraphicsAccess graphics, int x1, int y1, int x2, int y2, int color, Operation<Void> original) {
+		if (AxolotlClient.config() != null && !AxolotlClient.config().chatBackground.get()) {
+			return;
+		}
+		original.call(graphics, x1, y1, x2, y2, color);
 	}
 
 	/**
@@ -579,5 +624,31 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	@Override
 	public float axolotlclient$getSmoothScrollCurrent() {
 		return axolotlclient$smoothScrollCurrent;
+	}
+
+	@Override
+	public GuiMessage.Line axolotlclient$findLine(FormattedCharSequence sequence) {
+		for (GuiMessage.Line line : trimmedMessages) {
+			if (line.content() == sequence) {
+				return line;
+			}
+		}
+		String wanted = axolotlclient$sequenceToString(sequence);
+		for (GuiMessage.Line line : trimmedMessages) {
+			if (axolotlclient$sequenceToString(line.content()).equals(wanted)) {
+				return line;
+			}
+		}
+		return null;
+	}
+
+	@Unique
+	private static String axolotlclient$sequenceToString(FormattedCharSequence sequence) {
+		StringBuilder out = new StringBuilder();
+		sequence.accept((int index, net.minecraft.network.chat.Style style, int codePoint) -> {
+			out.appendCodePoint(codePoint);
+			return true;
+		});
+		return out.toString();
 	}
 }

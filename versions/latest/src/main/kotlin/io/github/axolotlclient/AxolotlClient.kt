@@ -48,6 +48,7 @@ import io.github.axolotlclient.modules.autoutils.AutoReconnect
 import io.github.axolotlclient.modules.autoutils.AutoTool
 import io.github.axolotlclient.modules.autoutils.AutoWalk
 import io.github.axolotlclient.modules.chat.ChatPersistence
+import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.QuickPhrases
 import io.github.axolotlclient.modules.minimap.FullscreenMap
 import io.github.axolotlclient.modules.particles.Particles
@@ -111,6 +112,9 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         CompassWaypointMarkers.init()
 
         init(Notifications.getInstance())
+        // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
+        // instance init() above sets — registering it in addBuiltinModules crashed startup.
+        ChatScreenshot.initKeybind()
         API(StatusUpdateProviderImpl())
 
         Events.END_RESOURCE_RELOAD.register(Runnable {

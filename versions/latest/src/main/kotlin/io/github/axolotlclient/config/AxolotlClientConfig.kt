@@ -39,6 +39,7 @@ import io.github.axolotlclient.bridge.AxoMinecraftClient
 import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.config.screen.CreditsScreen
 import io.github.axolotlclient.config.screen.ProfilesScreen
+import io.github.axolotlclient.imperium.AfkAcknowledgement
 import io.github.axolotlclient.imperium.emotes.EmoteWheelConfig
 import io.github.axolotlclient.imperium.enforcement.EnforcementConfig
 import io.github.axolotlclient.imperium.media.MediaConfig
@@ -139,6 +140,9 @@ class AxolotlClientConfig : AxolotlClientConfigCommon() {
 
         // Local rules enforcement (W4-C): outgoing-packet interceptor scoped to ImperiumMC.
         config.add(EnforcementConfig.category)
+
+        // AFK acknowledgements for gated automation (rule 4): per-server keys, internal state.
+        config.add(AfkAcknowledgement.category)
 
         // Wave 5 media: emote wheel slots (W5-A) and the now-playing toggle (W5-B).
         config.add(EmoteWheelConfig.category)

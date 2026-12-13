@@ -9,7 +9,13 @@ anticheat. These modules ship **disabled and locked** and only unlock when the s
 1. A gated module cannot be enabled unless the current server has granted it in this session.
 2. Grants reset on disconnect. Singleplayer counts as granted.
 3. The module shows why it is locked ("This server has not enabled auto-fishing").
-4. ~~The one-time "I will not AFK" acknowledgement Alpine shows is kept, in addition to the grant.~~ **Not implemented** (verified 2026-10-24: zero AFK references in `AutoFish.kt`/`AutoClick.kt`) — Alpine-only; implement it or strike it from the spec when gating work resumes.
+4. The one-time "I will not AFK" acknowledgement is required **in addition to the grant** for
+   `auto_fish`/`auto_click`: the first enable attempt on a server opens the "Read before
+   enabling" dialog (rules text from lang keys, Accept/Cancel); accepting persists the
+   acknowledgement per server address in the client config (`automation_ack.acknowledged_servers`)
+   and enables the module, cancelling leaves it locked. Singleplayer uses a sentinel key.
+   Both modules also **turn off** (not merely pause) on disconnect, on death, and when the
+   game window loses focus — automation never resumes unattended.
 
 ## Protocol
 

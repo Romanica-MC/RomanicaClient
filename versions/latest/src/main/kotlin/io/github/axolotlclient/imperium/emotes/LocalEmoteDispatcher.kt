@@ -50,7 +50,7 @@ open class LocalEmoteDispatcher : EmoteDispatcher {
 		client.execute(Runnable {
 			Notifications.getInstance().addStatus(
 				Component.translatable("imperiumclient.emotes.title"),
-				Component.translatable("imperiumclient.emotes.sent", emote.name())
+				Component.translatable("imperiumclient.emotes.sent", Emotes.displayNameFor(emote))
 			)
 		})
 	}
