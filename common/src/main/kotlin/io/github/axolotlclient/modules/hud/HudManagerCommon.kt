@@ -335,15 +335,17 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
 
     final override fun tick() {
         AxoProfiler.get().`br$push`("hud_modules")
-        entries.values.stream()
-            .filter { hudEntry -> hudEntry.isEnabled() && hudEntry.tickable() }
-            .forEach { hudEntry ->
+        // Plain loop, not a stream pipeline: tick runs 20x/second and a stream allocates
+        // its pipeline stages (and captures) on every call for no benefit here.
+        for (hudEntry in entries.values) {
+            if (hudEntry.isEnabled() && hudEntry.tickable()) {
                 AxoProfiler.get().`br$push`(hudEntry.getNameKey())
                 AxoProfiler.get().`br$push`("tick")
                 hudEntry.tick()
                 AxoProfiler.get().`br$pop`()
                 AxoProfiler.get().`br$pop`()
             }
+        }
         AxoProfiler.get().`br$pop`()
     }
 
@@ -372,20 +374,73 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
     }
 
     /**
-     * Refills the reusable per-frame render order (the scratch list below) with every entry
-     * and returns it. The render pass used to allocate a fresh copy of the entry map per
-     * frame; the copy is only needed because the caller sorts it, and sorting does not
-     * mutate the map, so one scratch list per manager serves every frame. Callers must not
-     * retain the returned list past the current frame.
+     * The z-sorted render order, cached across frames.
+     *
+     * The render pass used to copy the entry map into a fresh list and re-sort it (with a
+     * fresh comparator) every frame. Membership and z-levels change only through config
+     * edits, module adds/removes and load/reload — all rare next to frames — so the sorted
+     * list is kept and validated per frame by an O(n) identity+z scan over the insertion-
+     * ordered membership snapshot: any mutation through any path (including the direct
+     * `entries[...]` writes in init/load) forces a rebuild, any zLevel edit forces a
+     * re-sort, and an unchanged frame costs ~50 comparisons and zero allocation.
+     * Render-thread only (same thread that mutates [entries] in practice); callers must
+     * not retain or mutate the returned list past the current frame.
      */
-    protected fun fillRenderOrder(): MutableList<HudEntry> {
-        renderOrderScratch.clear()
-        renderOrderScratch.addAll(entries.values)
-        return renderOrderScratch
+    protected fun sortedRenderOrder(): MutableList<HudEntry> {
+        if (renderOrderMembership.size != entries.size) {
+            rebuildRenderOrder()
+            return renderOrderSorted
+        }
+        var zChanged = false
+        var i = 0
+        for (entry in entries.values) {
+            if (renderOrderMembership[i] !== entry) {
+                rebuildRenderOrder()
+                return renderOrderSorted
+            }
+            val z = entry.getZLevel()
+            if (renderOrderZLevels[i] != z) {
+                renderOrderZLevels[i] = z
+                zChanged = true
+            }
+            i++
+        }
+        if (zChanged) {
+            renderOrderSorted.sortWith(byZLevel)
+            renderOrderBuildCount++
+        }
+        return renderOrderSorted
     }
 
-    /** Scratch for [fillRenderOrder]; render-thread only (same thread that mutates [entries]). */
-    private val renderOrderScratch = ArrayList<HudEntry>()
+    private fun rebuildRenderOrder() {
+        renderOrderMembership = entries.values.toTypedArray()
+        if (renderOrderZLevels.size != renderOrderMembership.size) {
+            renderOrderZLevels = IntArray(renderOrderMembership.size)
+        }
+        for (i in renderOrderMembership.indices) {
+            renderOrderZLevels[i] = renderOrderMembership[i].getZLevel()
+        }
+        renderOrderSorted.clear()
+        renderOrderSorted.addAll(entries.values)
+        renderOrderSorted.sortWith(byZLevel)
+        renderOrderBuildCount++
+    }
+
+    /** Times the render-order cache was (re)built or re-sorted (gametest/benchmark evidence). */
+    private var renderOrderBuildCount: Long = 0
+
+    fun renderOrderBuilds(): Long = renderOrderBuildCount
+
+    private val byZLevel: Comparator<HudEntry> =
+        Comparator { a: HudEntry, b: HudEntry -> a.getZLevel().compareTo(b.getZLevel()) }
+
+    private var renderOrderSorted: MutableList<HudEntry> = ArrayList()
+
+    /** Insertion-order snapshot of [entries] values that [renderOrderSorted] was built from. */
+    private var renderOrderMembership: Array<HudEntry> = emptyArray()
+
+    /** Z-levels parallel to [renderOrderMembership] at build/re-sort time. */
+    private var renderOrderZLevels = IntArray(0)
 
     fun get(identifier: AxoIdentifier): HudEntry? = entries[identifier]
 
@@ -409,8 +464,7 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
 
     open fun render(context: AxoRenderContext, delta: Float) {
         if (!hudsEnabled()) return
-        val ordered = fillRenderOrder()
-        ordered.sortBy { it.getZLevel() }
+        val ordered = sortedRenderOrder()
         for (hud in ordered) {
             if (hud.isEnabled() && !hud.isHidden()) {
                 hud.render(context, delta)
