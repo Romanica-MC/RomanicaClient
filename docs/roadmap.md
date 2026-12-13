@@ -2,17 +2,18 @@
 
 Milestones run in order; each ends with a build that works in game.
 
-## Current status (2026-10-18)
+## Current status (0.2.0-beta.27)
 
-| Milestone | State |
-|---|---|
-| M0 fork baseline | Done |
-| M1 menu + HUD style | Done — menu shell, search, toggles, HUD style options, inline settings panel, background blur |
-| M2 user's modules | Done — all priority modules shipped across waves 2-5 (see [alpine-parity.md](alpine-parity.md)) |
-| M3 performance | Done except the chunk-level items: frame limiter slice, `hud_frame_limit` (record/replay HUD cache), `text_render_distance`, `disable_tnt_expansion`, `optimize_spawners`, `disable_enchant_table_books`, each measured by `PerformanceBenchmarkGameTest` (see M3 below). Open: hopper *block* hiding + lazy chunk loading (chunk-mesh work), chest simplification (no honest win) |
-| M4 remaining modules | Done — the parity sheet shows zero real gaps (2026-10-18) |
-| M5 ImperiumMC integration | Done on the client; the server half lives on the plugin's `kotlin-migration-collab` branch (plugin **master** has zero `imperiumclient` code — which jar is deployed to play.romanica.net is an owner question recorded 2026-10-24). M6 note: launcher master is at v0.2.7 (Electron 44), not v0.1.0: client enforcement layer and plugin `ImperiumClientIntegrationService` (v2 tier table + rank perks) |
-| M6 launcher | Done — [ImperiumLauncher](https://github.com/Imperium-MC/ImperiumLauncher) v0.1.0 released: Microsoft login approved, signed Windows installer, auto-updater feed |
+The authoritative backlog and current priorities are the work order in
+[issue #12](https://github.com/Romanica-MC/RomanicaClient/issues/12) (latest comment). Read it
+before starting anything new. The milestone table that used to live here went stale on
+2026-10-18 and is replaced by that pointer; the milestone sections below are kept as history.
+
+- Client version: `0.2.0-beta.27` (`gradle.properties`).
+- GitHub Actions were disabled by the owner on 2026-10-30. The local gate is now
+  `scripts/local-check.sh` (build, DPAPI token-storage tests, client gametest suite).
+- Module completeness is tracked in [alpine-parity.md](alpine-parity.md), regenerated from
+  the real module registry with `python scripts/gen-parity.py`.
 
 History note: PR #1 (titles HUD + handshake) landed on `main` together with its two review fixes
 (NBT-codec handshake that would disconnect players, and the clipped titles HUD); branch
@@ -20,24 +21,10 @@ History note: PR #1 (titles HUD + handshake) landed on `main` together with its 
 
 ## Next tasks
 
-The authoritative backlog is the work order in [issue #12](https://github.com/Imperium-MC/ImperiumClient/issues/12);
-work strictly in its order. Status as of 2026-10-20 (wave 6 shipped the inline settings panel, HUD background
-blur, the gizmo-window fix, and the first M3 performance slice — see the milestone table above):
-
-1. **Launcher blockers, all in flight for release 0.1.2:** the launch crash (ImperiumLauncher#4),
-   the renderer hardening (private advisory, neutral commits), download verification
-   (ImperiumLauncher#6), and the crash screen (ImperiumLauncher#5 part 3).
-2. **This repo's CI** (#11): build plus gametest on every PR; PR-gated merges from then on.
-3. **Review fixes** (#15): titles colour/wrap fix, enforcement toggle removed from player settings,
-   interceptor replace-policy doc — then the Kotlin toolchain and the `imperium/` package port (#2),
-   with Fabric Language Kotlin added to the launcher pack.
-4. **Plugin CI + anticheat** (ImperiumMC-Plugin#12 step 0, #13).
-5. **UI v3** per the design spec now merged at `docs/design/` (#4): title screen, shell and module
-   cards, settings pages, HUD editor — in Kotlin.
-6. Everything else in #12, top to bottom: the M3 remainder is down to the chunk-level items
-   (hopper *block* hiding belongs with lazy chunk loading; chests have no honest win — see M3),
-   cosmetics channel design (owner input wanted), real-server enforcement spot-check,
-   parity-sheet regeneration, translations.
+Work strictly in the order given in [issue #12](https://github.com/Romanica-MC/RomanicaClient/issues/12).
+That issue is the single authoritative backlog; do not maintain a second task list here, where
+it goes stale. The numbered list that used to live here (status as of 2026-10-20) is removed
+for that reason.
 
 
 ## M0: Fork baseline

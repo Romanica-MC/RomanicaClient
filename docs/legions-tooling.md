@@ -11,7 +11,7 @@ markers). What ships here:
 | Legion status HUD | `LegionHud` (`imperiumclient:legionhud`) | shell — fed by `LegionStateRegistry`, invisible until the server channel exists |
 | Breadcrumbs | `BreadcrumbsHud` (`imperiumclient:breadcrumbshud`) + `BreadcrumbManager` | done — keybind drop/clear, per-dimension persistence, age labels, auto-expire |
 | Explosion boxes | `ExplosionBoxes` + `ExplosionBoxRendererMixin` | done — translucent blast-radius cube for the TNT fuse duration |
-| Cannon playback/view | — | **out of scope this pass**: needs physics prediction (see below) |
+| Cannon playback/view | `CannonTrajectory` + `TntTrajectory` | done — predicted TNT arc while holding TNT and for live primed TNT, with a blast box at the predicted landing site; frame-stepped playback of recorded flights still open (see Next steps) |
 | Patchcrumbs (siege markers) | — | not built; when sieges exist server-side they can ride the breadcrumb mechanism |
 
 ## Legion status HUD (the shell)
