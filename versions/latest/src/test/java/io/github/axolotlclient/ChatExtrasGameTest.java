@@ -22,6 +22,10 @@
 
 package io.github.axolotlclient;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -74,6 +78,7 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 			smoothChatAnimatesLiveHistory(context);
 			historyCodecRoundTrip();
 			persistenceSaveRestoreLoop(context);
+			malformedSidecarRestore(context);
 			cropRectMath();
 			quickPhraseSendDrivesRealChat(context);
 			quickPhraseDenyLocksModule(context);
@@ -213,6 +218,41 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 			ChatPersistence.getInstance().restore();
 			check(history(mc).stream().noneMatch(m -> m.content().getString().equals("persist me")),
 				"clear must delete the sidecar too");
+		});
+	}
+
+	/**
+	 * A hand-damaged sidecar (boolean/string/overflowing {@code t}, non-string {@code s})
+	 * must not break {@code load()}/{@code restore()} on world join: valid rows around
+	 * the damaged ones are still restored.
+	 */
+	private void malformedSidecarRestore(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			AxolotlClient.config().persistentChat.set(true);
+			doubleClear(mc);
+			Path file = ChatPersistence.getInstance().storeFile();
+			try {
+				Files.createDirectories(file.getParent());
+				Files.writeString(file, "{\"v\":1,\"messages\":["
+					+ "{\"t\":100,\"s\":\"PLAYER\",\"c\":{\"text\":\"sidecar-before\"}},"
+					+ "{\"t\":true,\"s\":\"PLAYER\",\"c\":{\"text\":\"sidecar-bool\"}},"
+					+ "{\"t\":\"oops\",\"s\":true,\"c\":{\"text\":\"sidecar-string\"}},"
+					+ "{\"t\":9999999999,\"s\":\"PLAYER\",\"c\":{\"text\":\"sidecar-overflow\"}},"
+					+ "{\"t\":200,\"s\":\"PLAYER\",\"c\":{\"text\":\"sidecar-after\"}}"
+					+ "]}", StandardCharsets.UTF_8);
+			} catch (IOException e) {
+				throw new AssertionError("could not write the malformed sidecar fixture", e);
+			}
+			// Neither call may throw on the damaged rows.
+			List<String> loaded = ChatPersistence.getInstance().load().stream()
+				.map(m -> m.content().getString()).toList();
+			check(loaded.contains("sidecar-before") && loaded.contains("sidecar-after"),
+				"load() must keep the valid rows around malformed ones, got " + loaded);
+			ChatPersistence.getInstance().restore();
+			List<String> restored = history(mc).stream().map(m -> m.content().getString()).toList();
+			check(restored.contains("sidecar-before") && restored.contains("sidecar-after"),
+				"restore() must refill the history from the valid sidecar rows, got " + restored);
+			ChatPersistence.getInstance().clear(); // wipes live history and deletes the fixture file
 		});
 	}
 
