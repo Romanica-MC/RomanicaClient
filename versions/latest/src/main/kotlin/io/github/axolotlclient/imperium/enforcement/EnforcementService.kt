@@ -298,7 +298,13 @@ object EnforcementService {
 				return move
 			}
 
-			val effective = if (inGrace) withGrace(state) else withAirborne(state, airborneTicks)
+			// Live-read the two volatile flight flags: the snapshot is from the previous tick's
+			// end, so the first riptide/elytra flight packet of a launch (sent mid-tick) would
+			// otherwise be clamped against the grounded envelope it just left.
+			val livePlayer = Minecraft.getInstance().player
+			val liveEffective = if (livePlayer == null) state
+				else state.withLiveFlags(livePlayer.isFallFlying, livePlayer.isAutoSpinAttack)
+			val effective = if (inGrace) withGrace(liveEffective) else withAirborne(liveEffective, airborneTicks)
 			val result = MovementEnvelope.clamp(x - lastSentX, y - lastSentY, z - lastSentZ, effective)
 
 			val sentX = lastSentX + result.dx()
