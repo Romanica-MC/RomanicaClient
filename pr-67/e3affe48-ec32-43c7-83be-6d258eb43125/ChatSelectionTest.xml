@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.axolotlclient.util.chat.ChatSelectionTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-13T21:03:37.653Z" hostname="MR-WONDERFUL" time="0.022">
+  <properties/>
+  <testcase name="selectionRectCoversTheRange()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.009"/>
+  <testcase name="lineAtMapsBottomUp()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="lineAtRejectsEmptyChat()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="pressOutsideChatKeepsSelection()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="dragSelectsBothDirections()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="newPressOnLineStartsOver()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="pressAloneDoesNotSelect()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="historyChangeKeepsOnlyAnActiveDrag()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="lineAtAccountsForChatScale()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="selectionRectScalesWithChatScale()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <testcase name="releaseKeepsSelectionForScreenshot()" classname="io.github.axolotlclient.util.chat.ChatSelectionTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
