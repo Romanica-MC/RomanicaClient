@@ -141,11 +141,15 @@ object SpotifyLocalPoller {
 	}
 
 	private fun pollWorker(): ThreadPoolExecutor {
-		val worker = Executors.newSingleThreadExecutor { runnable ->
+		// Constructed directly, not via Executors.newSingleThreadExecutor: that factory
+		// returns a delegating wrapper on modern JDKs, and prestart needs the real pool.
+		val worker = ThreadPoolExecutor(
+			1, 1, 0L, TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue()
+		) { runnable ->
 			val thread = Thread(runnable, "imperium-media-http")
 			thread.isDaemon = true
 			thread
-		} as ThreadPoolExecutor
+		}
 		// Deterministic lifecycle: the thread exists from start() (not lazily on first
 		// task), so stop()'s shutdownNow actually reaps a known thread.
 		worker.prestartAllCoreThreads()
