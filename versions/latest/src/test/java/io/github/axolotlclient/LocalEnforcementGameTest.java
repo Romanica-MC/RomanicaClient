@@ -69,10 +69,17 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		try (var world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			long pulseBefore = EnforcementService.instance().hookPulse();
+			long snapshotsBefore = EnforcementService.instance().snapshotCount();
 			context.waitTicks(40);
 			long pulseAfter = EnforcementService.instance().hookPulse();
 			check(pulseAfter > pulseBefore,
 				"Connection.send hook must be applied and firing (pulse " + pulseBefore + " -> " + pulseAfter + ")");
+			// The memory connection above is out of scope, so the per-tick movement
+			// snapshot must never run here (its early-out is the whole fix): the counter
+			// stays flat across the same 40 ticks the hook fired on.
+			check(EnforcementService.instance().snapshotCount() == snapshotsBefore,
+				"movement snapshot must stay flat on an out-of-scope connection ("
+					+ snapshotsBefore + " -> " + EnforcementService.instance().snapshotCount() + ")");
 
 			Connection connection = context.computeOnClient(this::liveConnection);
 			check(connection != null, "client must be connected to the integrated server");
