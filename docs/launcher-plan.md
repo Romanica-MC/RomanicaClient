@@ -12,7 +12,7 @@ It will live in its own repository.
 - Azure app `8b0c9e33-b6ce-40ec-ac30-c85a35dd8163` (personal accounts, native redirect) is configured.
   Microsoft and Xbox sign-in work; the Minecraft token step returns 403 until Mojang approves the app ID
   (submitted via aka.ms/mce-reviewappid). The launcher shows "Awaiting Minecraft API Approval" meanwhile.
-- One-click join targets `play.imperiummc.net`. Bare `imperiummc.net` needs a DNS-only
+- One-click join targets `play.romanica.net`. Bare `romanica.net` needs a DNS-only
   `_minecraft._tcp` SRV record to work as a server address.
 - Website Microsoft login (account linking) will reuse the same app registration with a Web redirect
   URI and a server-side client secret.
@@ -23,7 +23,7 @@ It will live in its own repository.
   Fabulously-Optimized-based performance pack and the server resource pack.
 - Java 25 runtime download and management.
 - Microsoft account login.
-- One-click "Play ImperiumMC" that joins `play.imperiummc.net`.
+- One-click "Play ImperiumMC" that joins `play.romanica.net`.
 - Auto-update of the launcher itself.
 
 ## Microsoft login

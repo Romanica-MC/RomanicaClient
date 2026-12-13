@@ -24,6 +24,8 @@ package io.github.axolotlclient;
 
 import java.util.List;
 
+import io.github.axolotlclient.imperium.AfkAcknowledgement;
+import io.github.axolotlclient.imperium.AfkAcknowledgementScreen;
 import io.github.axolotlclient.imperium.BoostRegistry;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.ServerGating;
@@ -33,6 +35,7 @@ import io.github.axolotlclient.modules.enchantedmc.AutoFish;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * Logic tests for the server-gated modules (docs/server-gated-features.md), run in the
@@ -44,7 +47,9 @@ import net.minecraft.client.Minecraft;
  *
  * This pins the enforcement the whole design rests on: an ungranted module cannot be
  * enabled even by writing the option directly, a grant (or singleplayer) opens it, a deny
- * beats both, and an external block_mods ban survives a grant.
+ * beats both, an external block_mods ban survives a grant, and auto_fish/auto_click
+ * additionally need the per-server AFK acknowledgement (rule 4): grant without ack stays
+ * locked, accepting the dialog unlocks.
  */
 public class GatedModulesGameTest implements FabricClientGameTest {
 
@@ -52,9 +57,11 @@ public class GatedModulesGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		boolean singleplayer = context.computeOnClient(Minecraft::hasSingleplayerServer);
+		String originalAck = context.computeOnClient(client -> AfkAcknowledgement.acknowledgedServers.get());
 		try {
 			gateLocksUngrantedModule(context, singleplayer);
-			grantOpensModule(context);
+			grantWithoutAckStaysLocked(context);
+			ackThenEnables(context);
 			externalBanSurvivesGrant(context);
 			denyBeatsGrant(context);
 			biteFlagAccessorResolves();
@@ -63,8 +70,11 @@ public class GatedModulesGameTest implements FabricClientGameTest {
 			clickIntervalStaysInRange();
 		} finally {
 			ImperiumClientSession.getInstance().reset();
+			context.runOnClient(client -> AfkAcknowledgement.acknowledgedServers.set(originalAck));
 			AutoFish.getInstance().enabled.setForceOff(false, "");
 			AutoClick.getInstance().enabled.setForceOff(false, "");
+			AutoFish.getInstance().enabled.set(false);
+			AutoClick.getInstance().enabled.set(false);
 			BoostRegistry.clear();
 		}
 	}
@@ -72,31 +82,82 @@ public class GatedModulesGameTest implements FabricClientGameTest {
 	private void gateLocksUngrantedModule(ClientGameTestContext context, boolean singleplayer) {
 		ImperiumClientSession.getInstance().reset();
 		context.runOnClient(client -> {
+			// No acknowledgement anywhere yet (rule 4): in singleplayer the grant half is
+			// implied but the ack half still locks; elsewhere the grant half locks first.
+			AfkAcknowledgement.acknowledgedServers.set("");
 			var option = AutoFish.getInstance().enabled;
 			ServerGating.enforce(option, ServerGating.AUTO_FISH, AutoFish.LOCK_REASON_KEY);
-			check(option.isForceOff() == !singleplayer,
-				"without a features packet the gate must follow singleplayer (locked=" + !singleplayer + ")");
-			if (!singleplayer) {
-				check(AutoFish.LOCK_REASON_KEY.equals(option.getReason()),
-					"locked option must carry the lock-reason tooltip");
-			}
+			check(option.isForceOff(),
+				"without a grant (multiplayer) or acknowledgement (singleplayer) the module must stay locked");
+			String expectedReason = singleplayer ? ServerGating.ACK_REQUIRED_KEY : AutoFish.LOCK_REASON_KEY;
+			check(expectedReason.equals(option.getReason()),
+				"locked option must carry the expected reason (got " + option.getReason() + ")");
 			option.set(true); // a user toggling the card writes the underlying value...
-			check(!option.get() || singleplayer, "...but the gate must keep an ungranted module reading disabled");
+			check(!option.get(), "...but the gate must keep an ungranted/unacknowledged module reading disabled");
 
 			ServerGating.enforce(AutoClick.getInstance().enabled, ServerGating.AUTO_CLICK, AutoClick.LOCK_REASON_KEY);
-			check(AutoClick.getInstance().enabled.isForceOff() == !singleplayer, "auto_click gates identically");
+			check(AutoClick.getInstance().enabled.isForceOff(), "auto_click gates identically");
 		});
 	}
 
-	private void grantOpensModule(ClientGameTestContext context) {
-		ImperiumClientSession.getInstance().applyFeatures("{\"version\":1,\"allow\":[\"auto_fish\"],\"deny\":[]}");
+	private void grantWithoutAckStaysLocked(ClientGameTestContext context) {
+		ImperiumClientSession.getInstance().applyFeatures(
+			"{\"version\":1,\"allow\":[\"auto_fish\",\"auto_click\"],\"deny\":[]}");
 		context.runOnClient(client -> {
-			var option = AutoFish.getInstance().enabled;
-			ServerGating.enforce(option, ServerGating.AUTO_FISH, AutoFish.LOCK_REASON_KEY);
-			check(!option.isForceOff(), "a granted module (or singleplayer) must unlock");
-			option.set(true);
-			check(option.get(), "a granted module can be enabled");
+			AfkAcknowledgement.acknowledgedServers.set("");
+			var fish = AutoFish.getInstance().enabled;
+			ServerGating.enforce(fish, ServerGating.AUTO_FISH, AutoFish.LOCK_REASON_KEY);
+			check(fish.isForceOff(), "a server grant without the AFK acknowledgement must stay locked");
+			check(ServerGating.ACK_REQUIRED_KEY.equals(fish.getReason()),
+				"grant-without-ack must show the ack lock reason");
+			fish.set(true);
+			check(!fish.get(), "writing the option directly must not enable an unacknowledged module");
+
+			var click = AutoClick.getInstance().enabled;
+			ServerGating.enforce(click, ServerGating.AUTO_CLICK, AutoClick.LOCK_REASON_KEY);
+			check(click.isForceOff() && ServerGating.ACK_REQUIRED_KEY.equals(click.getReason()),
+				"auto_click needs the acknowledgement too");
 		});
+	}
+
+	/**
+	 * The full rule-4 flow in a real (singleplayer) world, where the acknowledgement key is
+	 * deterministic: grant without ack stays locked, the dialog's text resolves from lang
+	 * keys, and accepting it persists the ack and runs the pending enable.
+	 */
+	private void ackThenEnables(ClientGameTestContext context) {
+		try (var world = context.worldBuilder().create()) {
+			world.getConnection().waitForChunksRender();
+			ImperiumClientSession.getInstance().applyFeatures(
+				"{\"version\":1,\"allow\":[\"auto_fish\"],\"deny\":[]}");
+			context.runOnClient(client -> {
+				check(client.hasSingleplayerServer(),
+					"the acknowledgement world is singleplayer (deterministic key)");
+				AfkAcknowledgement.acknowledgedServers.set("");
+				var option = AutoFish.getInstance().enabled;
+				ServerGating.enforce(option, ServerGating.AUTO_FISH, AutoFish.LOCK_REASON_KEY);
+				check(option.isForceOff() && ServerGating.ACK_REQUIRED_KEY.equals(option.getReason()),
+					"in-world grant without ack stays locked");
+
+				for (String key : List.of(AfkAcknowledgementScreen.TITLE_KEY, AfkAcknowledgementScreen.BODY_KEY,
+						AfkAcknowledgementScreen.ACCEPT_KEY, AfkAcknowledgementScreen.CANCEL_KEY,
+						ServerGating.ACK_REQUIRED_KEY)) {
+					String text = Component.translatable(key).getString();
+					check(!key.equals(text), "dialog/gate key must have lang text: " + key);
+				}
+				var screen = new AfkAcknowledgementScreen(null, () -> option.set(true));
+				check(Component.translatable(AfkAcknowledgementScreen.TITLE_KEY).getString()
+						.equals(screen.getTitle().getString()),
+					"dialog title is the lang-key text");
+
+				screen.performAccept(); // the Accept path: persist ack + run the pending enable
+				check(AfkAcknowledgement.isAcknowledgedForCurrentServer(),
+					"accepting persists the acknowledgement for this server");
+				ServerGating.enforce(option, ServerGating.AUTO_FISH, AutoFish.LOCK_REASON_KEY);
+				check(!option.isForceOff(), "ack clears the lock (grant + acknowledgement)");
+				check(option.get(), "the accepted enable actually turns the module on");
+			});
+		}
 	}
 
 	private void externalBanSurvivesGrant(ClientGameTestContext context) {

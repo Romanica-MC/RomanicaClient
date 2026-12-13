@@ -26,7 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
+import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
+import io.github.axolotlclient.imperium.theme.ImperiumFonts;
+import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
 import io.github.axolotlclient.imperium.menu.CarvedTheme;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
@@ -61,8 +64,19 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		check(guiScale == 2.0, "menu screenshots must be taken at GUI scale 2, got " + guiScale);
 
+		// #23 readability, checked numerically: body text reaches at least 4.5:1 against its
+		// panel, secondary text at least 3:1 (WCAG ratios, alpha-blended over the panel).
+		contrastCheck("TEXT", ImperiumTheme.TEXT, 4.5);
+		contrastCheck("TEXT_SECONDARY", ImperiumTheme.TEXT_SECONDARY, 4.5);
+		contrastCheck("TEXT_TERTIARY", ImperiumTheme.TEXT_TERTIARY, 4.5);
+		contrastCheck("TEXT_ACCENT", ImperiumTheme.TEXT_ACCENT, 4.5);
+		contrastCheck("BLOCKED_TAG", ImperiumTheme.BLOCKED_TAG, 4.5);
+		contrastCheck("TEXT_DISABLED", ImperiumTheme.TEXT_DISABLED, 3.0);
+
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
+		settingSearchOnTitleScreen(context);
+		qoLCardBlockedOnlyOnDeny(context);
 
 		// Keybinds only fire in-game with no screen open, so test the menu from a world like a player would.
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
@@ -81,6 +95,35 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
 			check(total > 20, "menu should list the client's modules, got " + total);
 
+			// The harness window is 854x480 physical: at GUI scale 2 the GUI frame is 427px wide,
+			// so contentW is 248px (< 300) and the grid must already be 1 column here (#44).
+			// The 3-column band is proven below via an explicit resize instead.
+			int[] defaultGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1)};
+			});
+			check(defaultGrid[1] < 300, "scale-2 harness content width should be < 300px, got " + defaultGrid[1]);
+			check(defaultGrid[0] == 1, "scale-2 narrow grid should render 1 column, got " + defaultGrid[0]);
+			check(defaultGrid[2] == defaultGrid[3],
+				"scale-2 narrow grid should stack cards at the same x, got " + java.util.Arrays.toString(defaultGrid));
+			// Scrolling must still reach the last entry in the 1-column layout (band is sane at scale 2).
+			check(context.computeOnClient(mc -> menu(mc).maxScrollAmount()) > 0,
+				"1-column grid with many modules should scroll at scale 2");
+			context.runOnClient(mc -> menu(mc).scrollGridToEndForTest());
+			context.waitTicks(2);
+			int[] lastAtScale2 = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				int last = m.visibleEntries().size() - 1;
+				int[] center = m.cardBodyCenter(last);
+				int[] band = m.contentBand();
+				return new int[]{center[1], band[0], band[1]};
+			});
+			check(lastAtScale2[2] > lastAtScale2[1], "scale-2 content band should have positive height, got " + java.util.Arrays.toString(lastAtScale2));
+			check(lastAtScale2[0] >= lastAtScale2[1] && lastAtScale2[0] < lastAtScale2[2],
+				"last card should be inside the content band at max scroll (scale 2), y=" + lastAtScale2[0] + " band=[" + lastAtScale2[1] + "," + lastAtScale2[2] + ")");
+			context.runOnClient(mc -> menu(mc).clearGridScrollForTest());
+			context.waitTicks(2);
+
 			// Every module card must resolve its OWN vanilla item (the keyword mapping), not the
 			// category fallback; the test fails naming the offenders.
 			List<String> missing = context.computeOnClient(mc -> {
@@ -94,10 +137,44 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			check(missing.isEmpty(), "every module card needs its own item icon, missing: " + missing);
 
+			uiFontSwitch(context);
+
 			// The spec's acceptance: the shell at GUI scales 2 AND 3 (measurements are CSS px at
 			// scale 2; scale 3 must not break the layout).
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
+				// Issue #44: in this 854x480 window at GUI scale 3 the GUI frame is 284x160, so
+				// contentW is ~105px. The grid must drop to 1 column (cards stacked, full-width
+				// names) instead of crushing two ~48px cards side by side with a 4px name span.
+				int[] narrowGrid = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1)};
+				});
+				check(narrowGrid[1] < 300, "scale-3 content width should be < 300px, got " + narrowGrid[1]);
+				check(narrowGrid[0] == 1, "narrow grid should render 1 column, got " + narrowGrid[0]);
+				check(narrowGrid[3] == narrowGrid[4],
+					"1-column grid should stack cards at the same x, got x0=" + narrowGrid[3] + " x1=" + narrowGrid[4]);
+				check(narrowGrid[2] == narrowGrid[1],
+					"1-column cards should span the full content width, cardW=" + narrowGrid[2] + " contentW=" + narrowGrid[1]);
+				// Scrolling in the 1-column layout must move the last entry up by maxScroll
+				// (the content band itself is degenerate at this height: wrapped segment chips
+				// already exceed the 160px frame, so band containment is asserted at scale 2).
+				double maxScroll3 = context.computeOnClient(mc -> menu(mc).maxScrollAmount());
+				check(maxScroll3 > 0, "1-column grid with many modules should scroll, maxScroll=" + maxScroll3);
+				int lastYBefore = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return m.cardBodyCenter(m.visibleEntries().size() - 1)[1];
+				});
+				context.runOnClient(mc -> menu(mc).scrollGridToEndForTest());
+				context.waitTicks(2);
+				int lastYAtEnd = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return m.cardBodyCenter(m.visibleEntries().size() - 1)[1];
+				});
+				check(lastYAtEnd < lastYBefore,
+					"scrolling to the end should move the last card up, before=" + lastYBefore + " atEnd=" + lastYAtEnd);
+				context.runOnClient(mc -> menu(mc).clearGridScrollForTest());
+				context.waitTicks(2);
 				context.takeScreenshot("imperium-menu-scale3");
 				context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
 				context.waitTicks(3);
@@ -116,6 +193,33 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> menu(mc).setSearchQuery(""));
 				context.waitTicks(2);
 			});
+
+			// Issue #44 wider bands: >=520px content renders 3 columns, 300-519px renders 2.
+			// Drive Screen.resize directly (a real window resize drops the player out of the
+			// world here), then restore the harness size.
+			int[] scale2Size = context.computeOnClient(mc -> new int[]{mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()});
+			context.runOnClient(mc -> menu(mc).resize(800, scale2Size[1]));
+			context.waitTicks(3);
+			int[] wideGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1), m.cardLeftPx(2)};
+			});
+			check(wideGrid[1] >= 520, "wide content width should be >= 520px, got " + wideGrid[1]);
+			check(wideGrid[0] == 3, "wide grid should render 3 columns, got " + wideGrid[0]);
+			check(wideGrid[2] < wideGrid[3] && wideGrid[3] < wideGrid[4],
+				"3-column grid should step card x across columns, got " + java.util.Arrays.toString(wideGrid));
+			context.runOnClient(mc -> menu(mc).resize(600, scale2Size[1]));
+			context.waitTicks(3);
+			int[] midGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1), m.cardLeftPx(2)};
+			});
+			check(midGrid[1] >= 300 && midGrid[1] < 520, "resized content width should be in the 300-519px band, got " + midGrid[1]);
+			check(midGrid[0] == 2, "mid-width grid should render 2 columns, got " + midGrid[0]);
+			check(midGrid[2] < midGrid[3] && midGrid[2] == midGrid[4],
+				"2-column grid should wrap the third card to the first column x, got " + java.util.Arrays.toString(midGrid));
+			context.runOnClient(mc -> menu(mc).resize(scale2Size[0], scale2Size[1]));
+			context.waitTicks(3);
 
 			// Blur off: the same frame falls back to the plain surface dim over the sharp world.
 			context.runOnClient(mc -> mc.options.menuBackgroundBlurriness().set(0));
@@ -193,6 +297,21 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.runOnClient(mc -> menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()));
 			context.waitTicks(3);
 
+			// All Settings belongs inside this shell too: it opens the general options page
+			// inline (the page the old AxolotlClient screen used to host), with no preview.
+			context.runOnClient(mc -> menu(mc).openGeneralSettings());
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+				"All Settings should open the general options page inside the menu");
+			check(context.computeOnClient(mc -> "general".equals(menu(mc).settingsEntryId())),
+				"All Settings should open the general entry, got " + context.computeOnClient(mc -> menu(mc).settingsEntryId()));
+			check(context.computeOnClient(mc -> menu(mc).settingsPreviewHudId() == null),
+				"the general options page has no HUD live preview");
+			context.takeScreenshot("imperium-menu-general-settings");
+			context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+			context.waitTicks(3);
+			check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "ESC should close the general settings page");
+
 			// The gear now opens the module's settings INLINE over the card grid, not a new screen.
 			// Re-search so the FPS card is the (visible) first card before clicking its gear.
 			context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
@@ -209,6 +328,13 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(fpsPanel[0] > 0, "the FPS settings panel should list options, got " + fpsPanel[0]);
 			check(fpsPanel[1] == fpsPanel[0], "every settings row should be a live widget, got " + fpsPanel[1] + "/" + fpsPanel[0]);
 			context.takeScreenshot("imperium-menu-fps-settings");
+
+			// HUD modules get a sticky live preview at the top of their settings page: the
+			// element rendered with the current settings (here the FPS counter itself).
+			String preview = context.computeOnClient(mc -> menu(mc).settingsPreviewHudId());
+			check(preview != null && preview.endsWith("fpshud"),
+				"the FPS settings page should show its live preview, got " + preview);
+			context.takeScreenshot("imperium-menu-fps-preview");
 
 			// The first Escape closes the panel; the menu stays open and the grid still toggles.
 			context.getInput().pressKey(InputConstants.KEY_ESCAPE);
@@ -343,6 +469,24 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.waitForScreen(ImperiumTitleScreen.class);
 				context.waitTicks(5);
 			});
+
+			// The shell must also hold together at GUI scale 3 (the spec's second scale).
+			withGuiScale(context, 3, () -> {
+				context.waitTicks(5);
+				context.takeScreenshot("imperium-title-scale3");
+			});
+
+			// The client-settings circle opens the general options page INSIDE the menu
+			// shell (the requestGeneralSettings hook), never the old standalone screen.
+			context.runOnClient(mc -> mc.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(new TitleScreen())));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+				"the title client circle should open the menu with the general settings page showing");
+			check(context.computeOnClient(mc -> "general".equals(menu(mc).settingsEntryId())),
+				"the title client circle should open the general entry, got "
+					+ context.computeOnClient(mc -> menu(mc).settingsEntryId()));
+			context.takeScreenshot("imperium-title-client-settings");
 		} finally {
 			context.setScreen(() -> null);
 			context.waitTicks(2);
@@ -453,6 +597,163 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * QoL cards (auto_eat here) ship enabled-by-default: with no features packet at all the
+	 * card must NOT render server-blocked and must toggle; only an explicit server deny
+	 * blocks it, and a disconnect reset restores it.
+	 */
+	private void qoLCardBlockedOnlyOnDeny(ClientGameTestContext context) {
+		boolean wasEnabled = false;
+		try {
+			ImperiumClientSession.getInstance().reset();
+			context.setScreen(() -> new ImperiumMenuScreen(null));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(5);
+			context.runOnClient(mc -> menu(mc).setSearchQuery("autoeat"));
+			context.waitTicks(3);
+			int eatIndex = context.computeOnClient(mc -> indexOfAny(menu(mc), "autoeat"));
+			check(eatIndex >= 0, "searching \"autoeat\" should show the auto-eat card");
+			wasEnabled = context.computeOnClient(mc -> menu(mc).visibleEntries().get(eatIndex).enabled());
+			check(!context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must not render blocked without any server allow packet");
+			clickGui(context, context.computeOnClient(mc -> menu(mc).cardBodyCenter(eatIndex)));
+			context.waitTicks(3);
+			boolean afterClick = context.computeOnClient(mc -> menu(mc).visibleEntries().get(eatIndex).enabled());
+			check(afterClick != wasEnabled, "a QoL card must be toggleable with no allow packet");
+
+			ImperiumClientSession.getInstance().applyFeatures("{\"version\":2,\"allow\":[],\"deny\":[\"auto_eat\"]}");
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must render blocked after an explicit server deny");
+			context.takeScreenshot("imperium-menu-qol-blocked");
+
+			ImperiumClientSession.getInstance().reset();
+			context.waitTicks(3);
+			check(!context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must be restored after disconnect");
+		} finally {
+			boolean restoreTo = wasEnabled;
+			context.runOnClient(mc -> io.github.axolotlclient.modules.autoutils.AutoEat.getInstance().enabled.set(restoreTo));
+			context.setScreen(() -> null);
+			context.waitTicks(2);
+			ImperiumClientSession.getInstance().reset();
+		}
+	}
+
+	/**
+	 * Issue #43: searching a term that occurs only in a setting's translated label lists
+	 * the owning module's card with a setting tag, a blocked module keeps showing the
+	 * blocked reason instead, and opening the settings scrolls the first matching row
+	 * into view.
+	 */
+	private void settingSearchOnTitleScreen(ClientGameTestContext context) {
+		try {
+			ImperiumClientSession.getInstance().reset();
+			context.setScreen(() -> new ImperiumMenuScreen(null));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(5);
+
+			// "duration color" occurs only in the Boosts HUD's Duration Color settings
+			// (never in its name or id), so the card is hidden unless settings match.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("duration color"));
+			context.waitTicks(3);
+			int boostsIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
+			check(boostsIndex >= 0, "searching a Boosts setting label (\"duration color\") should show the Boosts HUD card");
+			String boostsTag = context.computeOnClient(mc -> menu(mc).cardTagText(boostsIndex));
+			check(boostsTag != null && boostsTag.contains("Duration Color"),
+				"the Boosts card should carry a setting tag naming Duration Color, got " + boostsTag);
+			context.takeScreenshot("imperium-menu-setting-search");
+
+			// Same shape, but AutoFish is server-blocked without a grant: the blocked
+			// reason wins over the setting tag.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("recast delay"));
+			context.waitTicks(3);
+			int fishIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "autofish"));
+			check(fishIndex >= 0, "searching an AutoFish setting label (\"recast delay\") should show the auto-fish card");
+			check(context.computeOnClient(mc -> menu(mc).isCardBlocked(fishIndex)),
+				"the auto-fish card should render blocked without a server grant");
+			String fishTag = context.computeOnClient(mc -> menu(mc).cardTagText(fishIndex));
+			check(fishTag != null && !fishTag.contains("Recast"),
+				"a blocked card should show the blocked reason, not the setting tag, got " + fishTag);
+
+			// The Minimap's North Indicator row sits below the fold; opening its settings
+			// with the query active must scroll it into view under the halo.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("north indicator"));
+			context.waitTicks(3);
+			int miniIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:minimaphud"));
+			check(miniIndex >= 0, "searching a Minimap setting label (\"north indicator\") should show the minimap card");
+			context.runOnClient(mc -> menu(mc).openSettings(miniIndex));
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "the minimap settings panel should open");
+			check(context.computeOnClient(mc -> menu(mc).settingsScrollAmount()) > 0,
+				"opening settings for a setting-hit card should scroll to the matching row");
+			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
+			check(hitY >= 0, "the first matching row should be in view after opening settings, got y=" + hitY);
+			context.takeScreenshot("imperium-menu-setting-hit");
+			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
+			context.runOnClient(mc -> menu(mc).setSearchQuery(""));
+			context.waitTicks(2);
+		} finally {
+			context.setScreen(() -> null);
+			context.waitTicks(2);
+			ImperiumClientSession.getInstance().reset();
+		}
+	}
+
+	/**
+	 * The "UI font: Imperium / Minecraft" option (#15.9): Barlow is the default; switching to
+	 * Minecraft must re-measure labels with the vanilla font (and back), live, with the menu
+	 * already open. The run directory keeps config between runs, so pin both ends explicitly.
+	 */
+	private void uiFontSwitch(ClientGameTestContext context) {
+		String probe = "Romanica Client Settings and Modules";
+		context.runOnClient(mc -> AxolotlClient.config().menuUiFont.set(UiFont.IMPERIUM));
+		int barlow = context.computeOnClient(mc -> ImperiumFonts.width(mc.font, probe, ImperiumFonts.BARLOW));
+		int plainExpected = context.computeOnClient(mc -> mc.font.width(probe));
+		context.runOnClient(mc -> AxolotlClient.config().menuUiFont.set(UiFont.MINECRAFT));
+		int plain = context.computeOnClient(mc -> ImperiumFonts.width(mc.font, probe, ImperiumFonts.BARLOW));
+		check(plain == plainExpected,
+			"with UI font = Minecraft, labels should measure with the vanilla font: " + plain + " != " + plainExpected);
+		check(plain != barlow, "Barlow and Minecraft metrics for the probe should differ (both " + plain + ")");
+		// A real scale/font change relayouts through Screen.resize; do the same before shooting.
+		context.runOnClient(mc -> menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()));
+		context.waitTicks(3);
+		context.takeScreenshot("imperium-menu-minecraft-font");
+		context.runOnClient(mc -> {
+			AxolotlClient.config().menuUiFont.set(UiFont.IMPERIUM);
+			menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+		});
+		context.waitTicks(2);
+	}
+
+	/** WCAG contrast of [fg] (alpha-blended) over the token's two main panels, floored by [floor]. */
+	private static void contrastCheck(String name, int fg, double floor) {
+		for (int bg : new int[]{ImperiumTheme.PANEL_BASE, ImperiumTheme.PANEL_RAISED}) {
+			double ratio = contrastRatio(fg, bg);
+			check(ratio >= floor, name + " contrast " + String.format("%.2f", ratio)
+				+ " is below the #" + floor + " floor on panel " + Integer.toHexString(bg));
+		}
+	}
+
+	private static double contrastRatio(int fgArgb, int bgRgb) {
+		double alpha = ((fgArgb >>> 24) & 0xFF) / 255.0;
+		int r = (int) Math.round(((fgArgb >>> 16) & 0xFF) * alpha + ((bgRgb >>> 16) & 0xFF) * (1 - alpha));
+		int g = (int) Math.round(((fgArgb >>> 8) & 0xFF) * alpha + ((bgRgb >>> 8) & 0xFF) * (1 - alpha));
+		int b = (int) Math.round((fgArgb & 0xFF) * alpha + (bgRgb & 0xFF) * (1 - alpha));
+		double fgLum = luminance(r, g, b);
+		double bgLum = luminance((bgRgb >>> 16) & 0xFF, (bgRgb >>> 8) & 0xFF, bgRgb & 0xFF);
+		return (Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05);
+	}
+
+	private static double luminance(int r, int g, int b) {
+		return 0.2126 * linearized(r) + 0.7152 * linearized(g) + 0.0722 * linearized(b);
+	}
+
+	private static double linearized(int channel) {
+		double c = channel / 255.0;
+		return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+	}
+
 	private static void setTheme(ClientGameTestContext context, MenuTheme theme) {
 		context.runOnClient(mc -> AxolotlClient.config().menuTheme.set(theme));
 	}
@@ -473,6 +774,14 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		for (int i = 0; i < entries.size(); i++) {
 			MenuEntry e = entries.get(i);
 			if (e.category().name().equals("HUD") && e.name().toLowerCase().contains(query)) return i;
+		}
+		return -1;
+	}
+
+	private static int indexOfId(ImperiumMenuScreen screen, String id) {
+		var entries = screen.visibleEntries();
+		for (int i = 0; i < entries.size(); i++) {
+			if (entries.get(i).id().equals(id)) return i;
 		}
 		return -1;
 	}

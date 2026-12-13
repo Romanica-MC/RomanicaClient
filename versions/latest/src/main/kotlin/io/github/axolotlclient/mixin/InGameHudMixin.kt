@@ -74,6 +74,9 @@ abstract class InGameHudMixin {
     @Final
     private val minecraft: Minecraft? = null
 
+    @Shadow
+    private var overlayMessageTime: Int = 0
+
     @Inject(
         method = ["extractRenderState"],
         at = [At(
@@ -203,6 +206,17 @@ abstract class InGameHudMixin {
         val hud = HudManagerCommon.getInstance()!!.get(TitleHud.ID) as TitleHud?
         if (HudManagerCommon.getInstance()!!.hudsEnabled() && hud != null && hud.isEnabled()) {
             ci.cancel()
+        }
+    }
+
+    // ActionBarHud timeshown: vanilla resets the overlay timer to 60 ticks inside
+    // setOverlayMessage; with the movable action bar on, the configured duration
+    // replaces it (default 60 = vanilla, so nothing changes until the player edits it).
+    @Inject(method = ["setOverlayMessage"], at = [At("TAIL")])
+    fun `axolotlclient$applyActionBarTimeShown`(text: Component, animateColor: Boolean, ci: CallbackInfo) {
+        val hud = HudManagerCommon.getInstance()!!.get(ActionBarHud.ID) as ActionBarHud?
+        if (HudManagerCommon.getInstance()!!.hudsEnabled() && hud != null && hud.isEnabled()) {
+            overlayMessageTime = hud.timeShown.get()
         }
     }
 

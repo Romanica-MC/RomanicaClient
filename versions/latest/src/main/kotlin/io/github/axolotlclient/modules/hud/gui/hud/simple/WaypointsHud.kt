@@ -257,6 +257,10 @@ class WaypointsHud : TextHudEntry(60, 13, true) {
         context.`br$drawString`(PLACEHOLDER, x, y, -1, false)
     }
 
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.66
+
     override fun getId(): Identifier = ID
 
     override fun getConfigurationOptions(): MutableList<Option<*>> {

@@ -118,7 +118,7 @@ class ScrollableTooltips : AbstractModule() {
             if (hovered == null || hovered.hasItem() && hovered.item.`is`(Items.BUNDLE) && !Minecraft.getInstance().hasControlDown()) {
                 return false
             }
-            if (Minecraft.getInstance().hasShiftDown()) {
+            if (Minecraft.getInstance().hasShiftDown() && enableShiftHorizontalScroll.get()) {
                 if (applyInverse(reverse)) {
                     targetOffsetX -= scrollAmount.get()
                 } else {

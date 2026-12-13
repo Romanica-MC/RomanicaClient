@@ -26,6 +26,7 @@ import java.util.Locale
 import java.util.Optional
 
 import io.github.axolotlclient.imperium.menu.CarvedTheme
+import net.minecraft.network.chat.Component
 
 /**
  * Built-in emote definitions and slot parsing for the W5-A emote wheel — all pure, no client
@@ -65,6 +66,19 @@ object Emotes {
 
 	@JvmStatic
 	fun builtIns(): List<Emote> = listOf(WAVE, SALUTE, CHEER, SIT)
+
+	/**
+	 * Player-facing name: built-ins resolve through `imperiumclient.emotes.<id>` so
+	 * every locale sees its own word; custom slot emotes keep their configured name.
+	 * [Emote.name] stays the canonical English name the equality/tests pin.
+	 */
+	@JvmStatic
+	fun displayNameFor(emote: Emote): String =
+		if (BUILT_INS.containsKey(emote.id())) {
+			Component.translatable("imperiumclient.emotes." + emote.id()).string
+		} else {
+			emote.name()
+		}
 
 	@JvmStatic
 	fun builtIn(id: String?): Optional<Emote> =

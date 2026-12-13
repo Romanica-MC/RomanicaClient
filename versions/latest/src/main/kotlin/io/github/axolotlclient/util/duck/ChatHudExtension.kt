@@ -24,6 +24,7 @@ package io.github.axolotlclient.util.duck
 
 import net.minecraft.client.gui.components.ChatComponent
 import net.minecraft.client.multiplayer.chat.GuiMessage
+import net.minecraft.util.FormattedCharSequence
 
 /**
  * Duck interface `ChatHudMixin` adds to [ChatComponent]; lets tests (and tooling) read
@@ -46,4 +47,11 @@ interface ChatHudExtension {
      * slides in. Exposed for tests.
      */
     fun `axolotlclient$getSmoothScrollCurrent`(): Float
+
+    /**
+     * Finds the trimmed chat line carrying [sequence] — identity first, then visible-text
+     * equality — or null. Backs the copy context menu's hit-test, which receives the hovered
+     * segment from vanilla's clickable-text capture.
+     */
+    fun `axolotlclient$findLine`(sequence: FormattedCharSequence): GuiMessage.Line?
 }

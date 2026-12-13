@@ -25,8 +25,11 @@ package io.github.axolotlclient.modules.chat
 import java.nio.file.Files
 
 import com.mojang.blaze3d.platform.NativeImage
+import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
+import io.github.axolotlclient.modules.screenshotUtils.ScreenshotCopying
 import io.github.axolotlclient.util.Util
+import io.github.axolotlclient.util.notifications.Notifications
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
 import net.minecraft.client.gui.components.ChatComponent
@@ -40,9 +43,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The capture half of the chat screenshot button: reads the main render target back, crops
- * it to the chat rectangle, and saves it under a `chat-` namespace in the screenshots
- * directory.
+ * The capture half of the chat screenshot button and keybind (issue #8): reads the main
+ * render target back, crops it to the chat rectangle (or one chat line, for copy-as-image),
+ * saves it under a `chat-` namespace in the screenshots directory, copies it to the
+ * clipboard and shows a toast.
  */
 object ChatScreenshot {
     /** A pixel rectangle inside a screenshot image. */
@@ -70,6 +74,79 @@ object ChatScreenshot {
 
     private fun clampPixel(guiUnits: Int, guiScale: Double, imageBound: Int): Int =
         max(0, min(imageBound, (guiUnits * guiScale).roundToInt()))
+
+    /**
+     * Maps an arbitrary GUI-space rectangle to screenshot pixels, clamped to the image.
+     * Used by copy-as-image for the single hovered chat line.
+     */
+    @JvmStatic
+    fun regionRect(
+        imageWidth: Int, imageHeight: Int, guiScale: Double, x: Int, y: Int, width: Int, height: Int
+    ): Rect {
+        val left = clampPixel(x, guiScale, imageWidth)
+        val top = clampPixel(y, guiScale, imageHeight)
+        val right = clampPixel(x + width, guiScale, imageWidth)
+        val bottom = clampPixel(y + height, guiScale, imageHeight)
+        val px = min(max(0, left), max(0, imageWidth - 1))
+        val py = min(max(0, top), max(0, imageHeight - 1))
+        val w = max(1, min(right, imageWidth) - px)
+        val h = max(1, min(bottom, imageHeight) - py)
+        return Rect(px, py, w, h)
+    }
+
+    /** Registers the `screenshot_chat` keybind (called once from client init). */
+    @JvmStatic
+    fun initKeybind() {
+        AxolotlClient.config().chatScreenshotKey.`br$registerOnConsumeClick`(Runnable {
+            val client = Minecraft.getInstance()
+            if (client.player != null) {
+                capture(client)
+            }
+        })
+    }
+
+    /**
+     * Copies one rendered chat line (GUI-space rect) to the clipboard as a PNG, with a
+     * toast. Must run on the render/client thread like [capture].
+     */
+    @JvmStatic
+    fun captureLineToClipboard(client: Minecraft, guiX: Int, guiY: Int, guiWidth: Int, guiHeight: Int) {
+        val target = try {
+            client.gameRenderer.mainRenderTarget()
+        } catch (e: Exception) {
+            AxolotlClientCommon.getInstance().logger.warn("Chat line copy: render target unreachable", e)
+            return
+        }
+        val rect = regionRect(
+            target.width, target.height, client.getWindow().getGuiScale().toDouble(),
+            guiX, guiY, guiWidth, guiHeight
+        )
+        Screenshot.takeScreenshot(target) { image -> cropAndCopyLine(image, rect) }
+    }
+
+    private fun cropAndCopyLine(image: NativeImage, rect: Rect) {
+        image.use {
+            val cropped = NativeImage(rect.width, rect.height, false)
+            cropped.copyRect(image, rect.x, rect.y, rect.width, rect.height, 0, 0, false, false)
+            CompletableFuture.runAsync(
+                {
+                    var temp: java.nio.file.Path? = null
+                    try {
+                        temp = Files.createTempFile("axolotlclient_chat_line", ".png")
+                        cropped.writeToFile(temp)
+                        ScreenshotCopying.copy(temp)
+                        toastCopied("chat_copy.image_copied")
+                    } catch (e: Exception) {
+                        AxolotlClientCommon.getInstance().logger.warn("Chat line copy: clipboard write failed", e)
+                    } finally {
+                        cropped.close()
+                        temp?.let { runCatching { Files.deleteIfExists(it) } }
+                    }
+                },
+                McUtil.ioPool()
+            )
+        }
+    }
 
     /**
      * Captures the chat region of the current frame. Must run on the render/client thread
@@ -109,6 +186,8 @@ object ChatScreenshot {
                 {
                     try {
                         result.writeToFile(dest.toFile())
+                        ScreenshotCopying.copy(dest)
+                        toastCopied("chat_screenshot.copied")
                         Util.addMessageToChatHud(Component.translatable("chat_screenshot.saved"))
                     } catch (e: java.io.IOException) {
                         AxolotlClientCommon.getInstance().logger.warn("Chat screenshot: write failed", e)
@@ -120,6 +199,17 @@ object ChatScreenshot {
                     }
                 },
                 McUtil.ioPool()
+            )
+        }
+    }
+
+    /** Toast on the client thread (this runs on the io pool after the write). */
+    private fun toastCopied(descriptionKey: String) {
+        val client = Minecraft.getInstance()
+        client.execute {
+            Notifications.getInstance().addStatus(
+                Component.translatable("chat_screenshot_button"),
+                Component.translatable(descriptionKey)
             )
         }
     }
