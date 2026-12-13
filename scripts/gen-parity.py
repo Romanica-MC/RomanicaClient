@@ -31,12 +31,12 @@ ROOT = Path(__file__).resolve().parent.parent
 DOC = ROOT / "docs" / "alpine-parity.md"
 
 MODULE_SOURCES = [
-    ROOT / "versions/latest/src/main/java/io/github/axolotlclient/AxolotlClient.java",
-    ROOT / "common/src/main/java/io/github/axolotlclient/AxolotlClientCommon.java",
+    ROOT / "versions/latest/src/main/kotlin/io/github/axolotlclient/AxolotlClient.kt",
+    ROOT / "common/src/main/kotlin/io/github/axolotlclient/AxolotlClientCommon.kt",
 ]
 HUD_SOURCES = [
-    ROOT / "versions/latest/src/main/java/io/github/axolotlclient/modules/hud/HudManager.java",
-    ROOT / "common/src/main/java/io/github/axolotlclient/modules/hud/HudManagerCommon.java",
+    ROOT / "versions/latest/src/main/kotlin/io/github/axolotlclient/modules/hud/HudManager.kt",
+    ROOT / "common/src/main/kotlin/io/github/axolotlclient/modules/hud/HudManagerCommon.kt",
 ]
 CODE_ROOTS = [ROOT / "common/src", ROOT / "versions/latest/src"]
 
@@ -88,7 +88,7 @@ def walk_registry() -> set[str]:
             else:
                 registry.add(arg.split(".")[-1])
     for path in HUD_SOURCES:
-        for name in re.findall(r"\badd\(new ([A-Za-z0-9_.]+)\(\)\)", path.read_text(encoding="utf-8")):
+        for name in re.findall(r"\badd\((?:new\s+)?([A-Za-z0-9_.]+)\(\)\)", path.read_text(encoding="utf-8")):
             registry.add(name.split(".")[-1])
     return registry
 
@@ -152,7 +152,7 @@ def parse_rows(doc: str) -> tuple[list[Row], int, int]:
             if len(cells) >= 3:
                 emoji = cells[2][0] if cells[2] else ""
                 status = EMOJI_TO_STATUS.get(emoji, STATUS_UNKNOWN)
-                detail = cells[2][1:].strip()
+                detail = re.sub(r"\s*<!-- gen:.*?-->", "", cells[2][1:]).strip()
                 rows.append(Row(cells[0], cells[1], status, detail, i))
         elif header_idx is not None and rows and not line.startswith("|"):
             table_end = i
@@ -199,6 +199,9 @@ def regenerate(row: Row, registry: set[str], code_words: set[str]) -> None:
         return
     if row.status == STATUS_PARTIAL and registered:
         row.comment = "gen: " + ", ".join(registered) + " registered; re-review partial note"
+        return
+    if row.status == STATUS_UNKNOWN and not registered and not in_code and not equiv_is_dash:
+        row.comment = "gen: no mapping to the registry or the code found"
         return
     if equiv_is_dash and registered:
         row.comment = "gen: " + ", ".join(registered) + " registered"

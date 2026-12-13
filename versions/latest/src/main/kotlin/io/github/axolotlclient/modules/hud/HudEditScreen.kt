@@ -291,7 +291,8 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                     (mouseX - offset!!.x() + current!!.offsetTrueWidth()).toInt(),
                     (mouseY - offset!!.y() + current!!.offsetTrueHeight()).toInt()
                 )
-                if (snap != null) {
+                // Holding Alt disables snapping while dragging (docs/design/README.md, HUD editor).
+                if (snap != null && !event.hasAltDown()) {
                     var entries: MutableList<HudEntry>? = null
                     val snapX = snap!!.getCurrentXSnap()
                     val snapY = snap!!.getCurrentYSnap()

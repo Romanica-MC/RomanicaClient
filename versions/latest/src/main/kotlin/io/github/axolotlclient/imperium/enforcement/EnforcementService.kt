@@ -42,6 +42,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.network.protocol.game.ServerboundEditBookPacket
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
 import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket
+import net.minecraft.network.chat.Component
 import net.minecraft.world.effect.MobEffects
 
 /**
@@ -87,6 +88,9 @@ object EnforcementService {
 
 	private val hookPulse = AtomicLong()
 	private val enforcedActions = AtomicLong()
+
+	/** Times the movement snapshot actually ran (evidence: stays flat while out of scope). */
+	private val snapshotCount = AtomicLong()
 
 	/** Per-connection scope decision (weak: connections must not leak via the cache). */
 	private val scopeCache = WeakHashMap<Connection, Boolean>()
@@ -138,6 +142,7 @@ object EnforcementService {
 	}
 
 	private fun resetSessionState() {
+		RefusalNoticeThrottle.reset()
 		sessionLogged.clear()
 		lastSignAcceptedMs.set(0)
 		synchronized(movementLock) {
@@ -149,6 +154,15 @@ object EnforcementService {
 	}
 
 	// ── Scope ───────────────────────────────────────────────────────────────────
+
+	/**
+	 * Scope decision for the connection the client is currently playing on (the tick
+	 * snapshot's gate). No connection yet (still logging in) is out of scope.
+	 */
+	private fun isCurrentConnectionInScope(client: Minecraft): Boolean {
+		val connection = client.connection?.connection ?: return false
+		return isConnectionInScope(connection)
+	}
 
 	/**
 	 * True when this connection is an enforced connection: not a memory
@@ -298,7 +312,13 @@ object EnforcementService {
 				return move
 			}
 
-			val effective = if (inGrace) withGrace(state) else withAirborne(state, airborneTicks)
+			// Live-read the two volatile flight flags: the snapshot is from the previous tick's
+			// end, so the first riptide/elytra flight packet of a launch (sent mid-tick) would
+			// otherwise be clamped against the grounded envelope it just left.
+			val livePlayer = Minecraft.getInstance().player
+			val liveEffective = if (livePlayer == null) state
+				else state.withLiveFlags(livePlayer.isFallFlying, livePlayer.isAutoSpinAttack)
+			val effective = if (inGrace) withGrace(liveEffective) else withAirborne(liveEffective, airborneTicks)
 			val result = MovementEnvelope.clamp(x - lastSentX, y - lastSentY, z - lastSentZ, effective)
 
 			val sentX = lastSentX + result.dx()
@@ -354,6 +374,17 @@ object EnforcementService {
 			movementState = null
 			return
 		}
+		if (!isCurrentConnectionInScope(client)) {
+			// Out of scope (singleplayer, other servers): the clamp can never read this
+			// snapshot — processOutgoing returns before sanitizeMovement — so skip the
+			// per-tick block/effect probes entirely (the cache lookup is the whole cost).
+			// In-scope behaviour is unchanged: same snapshot, computed every tick.
+			if (movementState != null) {
+				movementState = null
+			}
+			return
+		}
+		snapshotCount.incrementAndGet()
 		val speed = player.getEffect(MobEffects.SPEED)
 		val jumpBoost = player.getEffect(MobEffects.JUMP_BOOST)
 		val blockBelow = blockPath(player, -1)
@@ -418,6 +449,7 @@ object EnforcementService {
 		if (violation != null) {
 			enforcedActions.incrementAndGet()
 			logOnce(violation, "refused outgoing sign packet ({})", violation)
+			notifyRefusal(SIGN_REFUSED_KEY)
 			return null
 		}
 		val now = System.currentTimeMillis()
@@ -425,6 +457,7 @@ object EnforcementService {
 		if (!PayloadRules.signWithinRate(last, now)) {
 			// Same player-visible outcome as the server's 1-per-2s cancel, without the VL entry.
 			logOnce("sign_rate", "held outgoing sign packet inside the 2s sign-edit rate window")
+			notifyRefusal(SIGN_RATE_KEY)
 			return null
 		}
 		lastSignAcceptedMs.compareAndSet(last, now)
@@ -436,10 +469,40 @@ object EnforcementService {
 		if (violation != null) {
 			enforcedActions.incrementAndGet()
 			logOnce(violation, "refused outgoing book packet ({})", violation)
+			notifyRefusal(BOOK_REFUSED_KEY)
 			return null
 		}
 		return book
 	}
+
+	/** Action-bar keys for a refused sign edit (oversize line / payload). */
+	const val SIGN_REFUSED_KEY = "imperiumclient.enforcement.sign_refused"
+
+	/** Action-bar key for a sign edit held inside the 1-per-2s rate window. */
+	const val SIGN_RATE_KEY = "imperiumclient.enforcement.sign_rate"
+
+	/** Action-bar key for a refused book edit. */
+	const val BOOK_REFUSED_KEY = "imperiumclient.enforcement.book_refused"
+
+	/**
+	 * Shows a refusal on the action bar so a dropped packet never reads as a client
+	 * bug ("I clicked save and nothing happened"). Rate-limited through
+	 * [RefusalNoticeThrottle]: a burst of refusals shows one line, not a stream.
+	 * Safe to call from any thread — delivery marshals onto the client thread.
+	 */
+	@JvmStatic
+	fun notifyRefusal(key: String) {
+		if (!RefusalNoticeThrottle.claim(System.currentTimeMillis())) {
+			return
+		}
+		val mc = Minecraft.getInstance() ?: return
+		mc.execute {
+			mc.player?.sendOverlayMessage(Component.translatable(key))
+		}
+	}
+
+	/** Total refusal notices shown/claimed (test hook; deltas pin the burst behaviour). */
+	fun refusalNotices(): Long = RefusalNoticeThrottle.notices()
 
 	// ── 3. Outgoing channel guard ───────────────────────────────────────────────
 
@@ -468,6 +531,29 @@ object EnforcementService {
 		}
 
 		val channel = payload.type().id().toString()
+		if (ChannelGuard.isRawRegisterChannel(channel)) {
+			// Raw vanilla register/unregister: the minecraft namespace is allowlisted, so the
+			// per-channel check below would pass the whole announcement through unfiltered.
+			// Rebuild the channel list instead (fail-open when the shape is unreadable).
+			val rebuilt = ChannelGuard.filterRawRegisterPayload(payload)
+			if (rebuilt == null) {
+				enforcedActions.incrementAndGet()
+				logOnce("channel_raw_register_suppressed", "suppressed a raw channel registration with no allowed channels left")
+				return null
+			}
+			if (rebuilt === payload) {
+				if (ChannelGuard.isRegisterRebuildBroken()) {
+					logOnce(
+						"channel_raw_register_filter_unavailable",
+						"could not filter a raw channel registration payload (unknown payload shape); passing through"
+					)
+				}
+				return packet
+			}
+			enforcedActions.incrementAndGet()
+			logOnce("channel_raw_register_filtered", "removed non-allowlisted channels from a raw channel registration")
+			return ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
+		}
 		if (!ChannelGuard.isChannelAllowed(channel)) {
 			enforcedActions.incrementAndGet()
 			logOnce("channel_blocked:$channel", "suppressed outgoing plugin channel {} (not on the enforcement allowlist)", channel)
@@ -486,7 +572,16 @@ object EnforcementService {
 				else -> ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
 			}
 		}
-		return if (ChannelGuard.isOwnChannel(payload.type().id().toString())) null else packet
+		val channel = payload.type().id().toString()
+		if (ChannelGuard.isRawRegisterChannel(channel)) {
+			val rebuilt = ChannelGuard.filterRawRegisterPayload(payload) { !ChannelGuard.isOwnChannel(it) }
+			return when {
+				rebuilt == null -> null
+				rebuilt === payload -> packet
+				else -> ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
+			}
+		}
+		return if (ChannelGuard.isOwnChannel(channel)) null else packet
 	}
 
 	// ── Logging + test hooks ────────────────────────────────────────────────────
@@ -502,4 +597,7 @@ object EnforcementService {
 
 	/** Times the layer actually acted on a scoped connection (clamp/refusal/suppression). */
 	fun enforcedActions(): Long = enforcedActions.get()
+
+	/** Times the per-tick movement snapshot actually ran (evidence hook, like [hookPulse]). */
+	fun snapshotCount(): Long = snapshotCount.get()
 }

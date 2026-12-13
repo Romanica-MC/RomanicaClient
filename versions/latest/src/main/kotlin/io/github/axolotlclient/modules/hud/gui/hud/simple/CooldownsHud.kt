@@ -84,11 +84,30 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
         background = BooleanOption("background", false)
     }
 
-    private class ActiveCooldown(val name: String, val percent: Float, val remainingSeconds: Float)
+    /**
+     * One render row, pooled and reused across frames (see [rowPool]): the per-frame scan
+     * used to allocate a fresh row object per cooldown per frame. [suffix] memoizes the
+     * formatted "(12.3s)" text per tenth-of-a-second value.
+     */
+    private class ActiveCooldown {
+        var name: String = ""
+        var percent: Float = 0f
+        var remainingSeconds: Float = -1f
+        var suffix: String? = null
+        var suffixTenths: Int = Int.MIN_VALUE
+    }
+
+    /** Background-track colour, resolved once instead of a fresh Color per row per frame. */
+    private val trackColorInt: Int = Color(0, 0, 0, 90).toInt()
+
+    /** Reused row objects; only the first [rowCount] entries are live after a scan. */
+    private val rowPool = ArrayList<ActiveCooldown>()
+
+    private var rowCount = 0
 
     override fun renderComponent(graphics: AxoRenderContext, delta: Float) {
-        val active = scanCooldowns(delta)
-        if (active.isEmpty()) {
+        scanCooldowns(delta)
+        if (rowCount == 0) {
             return
         }
 
@@ -96,29 +115,64 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
         var y = contentPos.y().toInt()
         val width = getContentWidth()
         val thickness = barThickness.get()
+        val textColorInt = textColor.get().toInt()
+        val secondsColor = if (overrideColor.get()) durationColor.get().toInt() else textColorInt
+        val barColorInt = barColor.get().toInt()
+        val shadowValue = shadow.get()
+        val showName = showItemName.get()
+        val showSecondsValue = showSeconds.get()
 
-        for (cd in active) {
+        for (i in 0 until rowCount) {
+            val cd = rowPool[i]
             var lineY = y
-            if (showItemName.get()) {
-                val cursor = graphics.`br$drawString`(cd.name, x, lineY, textColor.get().toInt(), shadow.get())
-                if (showSeconds.get() && cd.remainingSeconds >= 0.05f) {
-                    val suffix = " (" + String.format("%.1f", cd.remainingSeconds) + "s)"
-                    val secondsColor = if (overrideColor.get()) durationColor.get().toInt() else textColor.get().toInt()
-                    if (!isBlinkingOff(cd)) {
-                        graphics.`br$drawString`(suffix, cursor, lineY, secondsColor, shadow.get())
-                    }
+            if (showName) {
+                val cursor = graphics.`br$drawString`(cd.name, x, lineY, textColorInt, shadowValue)
+                if (showSecondsValue && cd.remainingSeconds >= 0.05f && !isBlinkingOff(cd)) {
+                    graphics.`br$drawString`(suffixFor(cd), cursor, lineY, secondsColor, shadowValue)
                 }
                 lineY += mc.font.lineHeight + 1
             }
             // Background track (subtle) then the filled portion draining with the cooldown.
-            val trackColor = Color(0, 0, 0, 90).toInt()
-            graphics.`br$fillRect`(x, lineY, width, thickness, trackColor)
+            graphics.`br$fillRect`(x, lineY, width, thickness, trackColorInt)
             val filled = (width * cd.percent).roundToInt()
             if (filled > 0) {
-                graphics.`br$fillRect`(x, lineY, min(filled, width), thickness, barColor.get().toInt())
+                graphics.`br$fillRect`(x, lineY, min(filled, width), thickness, barColorInt)
             }
             y = lineY + thickness + LINE_SPACING
         }
+    }
+
+    /**
+     * The "(12.3s)" suffix for a row, formatted by hand (no String.format/Formatter on the
+     * render path) and memoized per row per tenth: remaining time crosses a tenth boundary
+     * 10x/second, so the string is rebuilt at most 10x/second-row instead of every frame.
+     */
+    private fun suffixFor(cd: ActiveCooldown): String {
+        // Double math on purpose: the float widened to double is what String.format("%.1f")
+        // rounded, so this reproduces its boundary behaviour exactly (float *10f would
+        // round some x.x5 values the other way — verified over a 0..3600s sweep).
+        val tenths = (cd.remainingSeconds.toDouble() * 10.0).roundToInt()
+        val cached = cd.suffix
+        if (cached != null && cd.suffixTenths == tenths) {
+            return cached
+        }
+        val text = " (" + (tenths / 10) + "." + (tenths % 10) + "s)"
+        cd.suffixTenths = tenths
+        cd.suffix = text
+        return text
+    }
+
+    private fun nextRow(name: String, percent: Float, remainingSeconds: Float): ActiveCooldown {
+        val row = if (rowCount < rowPool.size) {
+            rowPool[rowCount]
+        } else {
+            ActiveCooldown().also { rowPool.add(it) }
+        }
+        rowCount++
+        row.name = name
+        row.percent = percent
+        row.remainingSeconds = remainingSeconds
+        return row
     }
 
     /**
@@ -136,10 +190,12 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
     }
 
     /** Hotbar slots 0-8; items on cooldown become render rows. Cheap: 9 checks/frame. */
-    private fun scanCooldowns(delta: Float): List<ActiveCooldown> {
-        val player = mc.player ?: return emptyList()
+    private fun scanCooldowns(delta: Float) {
+        rowCount = 0
+        val player = mc.player ?: return
         val cooldowns = player.cooldowns
-        val out = ArrayList<ActiveCooldown>()
+        val showName = showItemName.get()
+        val showSecondsValue = showSeconds.get()
         val lineH = mc.font.lineHeight + 1 + barThickness.get() + LINE_SPACING
         var height = 0
         var width = 0
@@ -152,30 +208,31 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
             // getCooldownPercent returns 1->0 as the cooldown runs OUT; remaining seconds
             // derive from the percent only as a display estimate (duration is not public).
             val name = stack.hoverName.string
-            val rowWidth = if (showItemName.get()) {
-                mc.font.width(name) + (if (showSeconds.get()) 34 else 0)
+            val rowWidth = if (showName) {
+                mc.font.width(name) + (if (showSecondsValue) 34 else 0)
             } else {
                 getContentWidth()
             }
             width = max(width, rowWidth)
             height += lineH
-            out.add(ActiveCooldown(name, percent, -1f))
+            nextRow(name, percent, -1f)
         }
         // Server-pushed feature cooldowns (imperiumclient:cooldowns) render beneath the
         // hotbar rows: the registry anchors deadlines at packet time and expires lazily.
         val now = System.currentTimeMillis()
         for (server in ServerCooldownsRegistry.active(now)) {
             val remainingSeconds = server.remainingMs(now) / 1000f
-            val rowWidth = if (showItemName.get()) {
-                mc.font.width(server.name()) + (if (showSeconds.get()) 34 else 0)
+            val serverName = server.name()
+            val rowWidth = if (showName) {
+                mc.font.width(serverName) + (if (showSecondsValue) 34 else 0)
             } else {
                 getContentWidth()
             }
             width = max(width, rowWidth)
             height += lineH
-            out.add(ActiveCooldown(server.name(), server.remainingFraction(now), remainingSeconds))
+            nextRow(serverName, server.remainingFraction(now), remainingSeconds)
         }
-        if (out.isEmpty()) {
+        if (rowCount == 0) {
             if (getContentWidth() != 0 || getContentHeight() != 0) {
                 setContentWidth(0)
                 setContentHeight(0)
@@ -186,7 +243,6 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
             setContentHeight(height)
             onBoundsUpdate()
         }
-        return out
     }
 
     override fun render(context: AxoRenderContext, delta: Float) {

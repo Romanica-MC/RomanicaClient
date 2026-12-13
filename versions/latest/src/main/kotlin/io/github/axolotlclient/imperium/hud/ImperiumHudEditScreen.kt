@@ -286,6 +286,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 	private fun helpRows(): List<HelpRow> = listOf(
 		HelpRow(tr("imperium.hud_editor.help.nudge.key"), tr("imperium.hud_editor.help.nudge")),
 		HelpRow(tr("imperium.hud_editor.help.nudge_big.key"), tr("imperium.hud_editor.help.nudge_big")),
+		HelpRow(tr("imperium.hud_editor.help.alt.key"), tr("imperium.hud_editor.help.alt")),
 		HelpRow(tr("imperium.hud_editor.help.undo.key"), tr("imperium.hud_editor.help.undo")),
 		HelpRow(tr("imperium.hud_editor.help.redo.key"), tr("imperium.hud_editor.help.redo")),
 		HelpRow(tr("imperium.hud_editor.help.hide.key"), tr("imperium.hud_editor.help.hide")),

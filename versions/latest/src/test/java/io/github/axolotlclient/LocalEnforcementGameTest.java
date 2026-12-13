@@ -59,9 +59,11 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		if (ImperiumGametestSubsets.ci()) return; // headless "ci" subset: this suite is render-heavy, see ImperiumGametestSubsets
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		scopeAddressMatching();
+		refusalNoticeThrottle();
 		channelAllowlist();
 		registerListFiltering();
 		fabricRegisterPayloadFiltering();
+		rawRegisterFiltering();
 		signRules();
 		bookRules();
 
@@ -69,10 +71,17 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		try (var world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			long pulseBefore = EnforcementService.instance().hookPulse();
+			long snapshotsBefore = EnforcementService.instance().snapshotCount();
 			context.waitTicks(40);
 			long pulseAfter = EnforcementService.instance().hookPulse();
 			check(pulseAfter > pulseBefore,
 				"Connection.send hook must be applied and firing (pulse " + pulseBefore + " -> " + pulseAfter + ")");
+			// The memory connection above is out of scope, so the per-tick movement
+			// snapshot must never run here (its early-out is the whole fix): the counter
+			// stays flat across the same 40 ticks the hook fired on.
+			check(EnforcementService.instance().snapshotCount() == snapshotsBefore,
+				"movement snapshot must stay flat on an out-of-scope connection ("
+					+ snapshotsBefore + " -> " + EnforcementService.instance().snapshotCount() + ")");
 
 			Connection connection = context.computeOnClient(this::liveConnection);
 			check(connection != null, "client must be connected to the integrated server");
@@ -90,6 +99,16 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 
 			long actions = EnforcementService.instance().enforcedActions();
 			check(actions == 0, "enforcement must never act on an out-of-scope connection (actions=" + actions + ")");
+
+			// Live feedback hook: two back-to-back refusals claim exactly one action-bar
+			// notice (the burst collapses), on the joined world.
+			long noticesBefore = EnforcementService.instance().refusalNotices();
+			context.runOnClient(client -> {
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+			});
+			check(EnforcementService.instance().refusalNotices() == noticesBefore + 1,
+				"a refusal burst must fire the feedback hook exactly once");
 
 			staleEnabledKeyCannotDisable(context);
 		}
@@ -201,6 +220,28 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * Refused sign/book packets must reach the player exactly once per burst: the throttle
+	 * logic here (synthetic clock), and the live action-bar hook inside the world below
+	 * (two back-to-back {@code notifyRefusal} calls claim one notice).
+	 */
+	private void refusalNoticeThrottle() {
+		io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.reset();
+		long t0 = System.currentTimeMillis();
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0),
+			"first refusal of a burst is shown");
+		check(!io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 1_000),
+			"a repeat refusal inside the window is not shown again");
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 5_000),
+			"the window edge re-arms the notice");
+		// The keys the hook sends must resolve (not render as raw keys).
+		for (String key : List.of(EnforcementService.SIGN_REFUSED_KEY, EnforcementService.SIGN_RATE_KEY,
+				EnforcementService.BOOK_REFUSED_KEY)) {
+			String text = net.minecraft.network.chat.Component.translatable(key).getString();
+			check(!key.equals(text), "refusal feedback key must have lang text: " + key);
+		}
+	}
+
 	private void channelAllowlist() {
 		// Vanilla + standard client namespaces + our own channels pass.
 		check(ChannelGuard.isChannelAllowed("minecraft:brand"), "minecraft:brand allowed");
@@ -269,6 +310,55 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		} catch (ReflectiveOperationException failure) {
 			throw new AssertionError("fabric register payload filtering failed", failure);
 		}
+	}
+
+	/** A raw-bytes payload shape (the pre-Fabric plugin-messaging register body). */
+	public static final class FakeRawRegister {
+		private final byte[] data;
+
+		public FakeRawRegister(byte[] data) {
+			this.data = data;
+		}
+
+		public byte[] data() {
+			return data;
+		}
+	}
+
+	private static byte[] registerBody(String... names) {
+		StringBuilder body = new StringBuilder();
+		for (String name : names) {
+			body.append(name).append('\0');
+		}
+		return body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * The raw {@code minecraft:register} bypass: the minecraft namespace is allowlisted, so a
+	 * raw announcement must have its channel list rebuilt too — third-party names removed,
+	 * an all-refused announcement suppressed, a clean one untouched.
+	 */
+	private void rawRegisterFiltering() {
+		check(ChannelGuard.isRawRegisterChannel("minecraft:register"), "minecraft:register is a raw register id");
+		check(ChannelGuard.isRawRegisterChannel("minecraft:unregister"), "minecraft:unregister is a raw register id");
+		check(!ChannelGuard.isRawRegisterChannel("minecraft:brand"), "minecraft:brand is not a register id");
+
+		byte[] filtered = ChannelGuard.filterRawRegisterBytes(
+			registerBody("minecraft:brand", "meteor:main", "imperiumclient:features"));
+		check(java.util.Arrays.equals(registerBody("minecraft:brand", "imperiumclient:features"), filtered),
+			"raw announcement keeps exactly the allowlisted channels");
+
+		FakeRawRegister payload = new FakeRawRegister(registerBody("fabric:networking", "sodium:options"));
+		Object rebuilt = ChannelGuard.filterRawRegisterPayload(payload);
+		check(rebuilt != null && rebuilt != payload, "raw payload rebuilt with the refused channel removed");
+		check(java.util.Arrays.equals(registerBody("fabric:networking"), ((FakeRawRegister) rebuilt).data()),
+			"rebuilt raw payload carries only the allowed channel");
+
+		check(ChannelGuard.filterRawRegisterPayload(new FakeRawRegister(registerBody("meteor:main"))) == null,
+			"all-refused raw announcement is suppressed");
+
+		FakeRawRegister clean = new FakeRawRegister(registerBody("minecraft:brand"));
+		check(ChannelGuard.filterRawRegisterPayload(clean) == clean, "clean raw payload is not rebuilt");
 	}
 
 	private void signRules() {

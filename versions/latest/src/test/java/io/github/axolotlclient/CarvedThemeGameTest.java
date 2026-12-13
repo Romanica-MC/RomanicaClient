@@ -22,6 +22,9 @@
 
 package io.github.axolotlclient;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.menu.CarvedTheme;
@@ -77,17 +80,24 @@ public class CarvedThemeGameTest implements FabricClientGameTest {
 		}
 	}
 
-	/** The grid must be populated and every visible card must still resolve a non-empty icon. */
+	/**
+	 * The grid must be populated and every visible card must resolve its OWN item icon.
+	 * (iconFor's per-category fallback can never be empty, so assert the specific mapping —
+	 * the same strong form MenuIconsGameTest pins in every subset.)
+	 */
 	private static void assertGridHealthy(ClientGameTestContext context) {
 		int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
 		check(total > 20, "the CARVED menu should list the client's modules, got " + total);
-		Boolean resolved = context.computeOnClient(mc -> {
+		List<String> missing = context.computeOnClient(mc -> {
+			List<String> offenders = new ArrayList<>();
 			for (MenuEntry e : menu(mc).visibleEntries()) {
-				if (CarvedTheme.iconFor(e).isEmpty()) return false;
+				if (CarvedTheme.specificIconFor(e) == null) {
+					offenders.add(e.id());
+				}
 			}
-			return true;
+			return offenders;
 		});
-		check(Boolean.TRUE.equals(resolved), "every CARVED card icon must resolve to an item");
+		check(missing.isEmpty(), "every CARVED card needs its own item icon, missing: " + missing);
 	}
 
 	private static void setTheme(ClientGameTestContext context, MenuTheme theme) {

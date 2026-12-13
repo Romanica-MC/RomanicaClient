@@ -82,6 +82,8 @@ public class HudEditorGameTest implements FabricClientGameTest {
 
 			dragWithGuides(context, scale);
 
+			dragWithAltSkipsSnap(context, scale);
+
 			contextMenu(context, scale);
 		}
 	}
@@ -208,6 +210,49 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		context.waitTicks(1);
 		context.getInput().pressKey(InputConstants.KEY_RIGHT);
 		context.getInput().releaseShift();
+		context.waitTicks(2);
+	}
+
+	/**
+	 * Holding Alt while dragging disables snapping (docs/design/README.md, "HUD editor"):
+	 * drag the element's centre to 3 px off the screen centre — inside the snap threshold —
+	 * and it must land off-centre, where the same drag without Alt snaps dead-on (covered by
+	 * dragWithGuides above).
+	 */
+	private void dragWithAltSkipsSnap(ClientGameTestContext context, double scale) {
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).selectedEntryId()) != null,
+			"the element should be selected before the Alt drag");
+		int[] start = fpsCenter(context);
+		int[] centre = context.computeOnClient(mc -> new int[]{
+			mc.getWindow().getGuiScaledWidth() / 2, mc.getWindow().getGuiScaledHeight() / 2
+		});
+		int[] target = new int[]{centre[0] + 3, centre[1]};
+		context.getInput().setCursorPos(start[0] * scale, start[1] * scale);
+		context.waitTicks(2); // the editor picks move/resize from the hovered element while rendering
+		context.getInput().holdAlt();
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(2);
+		context.getInput().setCursorPos(target[0] * scale, target[1] * scale);
+		context.waitTicks(3);
+		int[] landed = context.computeOnClient(mc -> {
+			var b = fpsHud().getTrueBounds();
+			return new int[]{b.x() + b.width() / 2, b.y() + b.height() / 2};
+		});
+		context.getInput().releaseAlt();
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(2);
+		check(landed[0] != centre[0],
+			"an Alt-drag 3px off centre must not snap onto the centre line, landed x=" + landed[0]);
+		check(Math.abs(landed[0] - target[0]) <= 4 && Math.abs(landed[1] - target[1]) <= 4,
+			"the Alt-drag should land at the raw cursor target, landed " + landed[0] + "," + landed[1]
+				+ " target " + target[0] + "," + target[1]);
+		context.takeScreenshot("hud-editor-v2-alt-drag");
+
+		// Undo the drag so the context-menu steps start from the parked position again.
+		undo(context);
+		clickGui(context, scale, fpsCenter(context));
 		context.waitTicks(2);
 	}
 
