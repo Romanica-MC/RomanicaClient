@@ -172,6 +172,17 @@ abstract class AxolotlClientConfigCommon {
         override fun toString(): String = "menu.theme." + super.toString().lowercase(Locale.ROOT)
     }
 
+    /**
+     * UI label font (docs/design/README.md, "Type and icons"): Barlow for client-drawn UI
+     * text, or the vanilla Minecraft font everywhere Barlow was used.
+     */
+    enum class UiFont {
+        IMPERIUM,
+        MINECRAFT;
+
+        override fun toString(): String = "menu.ui_font." + super.toString().lowercase(Locale.ROOT)
+    }
+
     // options
 
     @JvmField
@@ -513,6 +524,10 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val menuTheme = EnumOption("menu.theme", MenuTheme::class.java, MenuTheme.IMPERIUM)
 
+    // Type and icons: which font client-drawn UI labels use (Barlow by default).
+    @JvmField
+    val menuUiFont = EnumOption("menu.ui_font", UiFont::class.java, UiFont.IMPERIUM)
+
     // Spec "Reduce motion": disables every menu animation (nav pill slide, hover colour/scale).
     @JvmField
     val menuReduceMotion = BooleanOption("menu.reduce_motion", false)
@@ -554,6 +569,7 @@ abstract class AxolotlClientConfigCommon {
         general.add(titleScreenOptionButtonMode)
         general.add(gameMenuScreenOptionButtonMode)
         general.add(menuTheme)
+        general.add(menuUiFont)
         general.add(menuReduceMotion)
         general.add(confirmDisconnect)
 

@@ -22,6 +22,8 @@
 
 package io.github.axolotlclient.imperium.theme
 
+import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont
 import net.minecraft.client.gui.Font
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FontDescription
@@ -34,7 +36,9 @@ import net.minecraft.resources.Identifier
  *
  * Text is drawn by styling a component with the font id ([net.minecraft.network.chat.Style.withFont]);
  * the game's font renderer resolves the id per glyph, so plain `Font.width(String)` does NOT see
- * Barlow metrics - always measure through [width]/[truncate] here.
+ * Barlow metrics - always measure through [width]/[truncate] here. The "UI font" option
+ * (menu.ui_font) switches every label to the vanilla Minecraft font instead, read per call so
+ * already-open screens switch live; the wordmark's tracked caps stay Minecraft either way.
  *
  * HUD text, keybind chips and in-world numbers stay on the Minecraft font (spec); the wordmark
  * keeps its tracked-caps treatment.
@@ -48,10 +52,19 @@ object ImperiumFonts {
 	@JvmField
 	val BARLOW_SEMIBOLD: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "barlow_semibold")
 
+	/** True while the "UI font: Minecraft" option is selected; read per call so open screens switch live. */
+	@JvmStatic
+	fun useMinecraftFont(): Boolean =
+		AxolotlClient.config().menuUiFont.get() == UiFont.MINECRAFT
+
 	@JvmStatic
 	@JvmOverloads
 	fun label(text: String, font: Identifier = BARLOW): Component =
-		Component.literal(text).withStyle { style -> style.withFont(FontDescription.Resource(font)) }
+		if (useMinecraftFont()) {
+			Component.literal(text)
+		} else {
+			Component.literal(text).withStyle { style -> style.withFont(FontDescription.Resource(font)) }
+		}
 
 	@JvmStatic
 	fun semibold(text: String): Component = label(text, BARLOW_SEMIBOLD)
