@@ -132,6 +132,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.imperium.enforcement.EnforcementService.instance().init()
         // Light-level overlay (Photon parity): budgeted per-tick column sampler.
         LightLevelOverlay.init()
+        // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
+        io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")
