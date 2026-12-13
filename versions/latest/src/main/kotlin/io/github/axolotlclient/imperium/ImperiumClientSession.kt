@@ -119,22 +119,39 @@ object ImperiumClientSession {
 				return
 			}
 			val obj = parsed.asJsonObject
-			if (obj.has("version") && obj.get("version").isJsonPrimitive) {
-				try {
-					serverProtocolVersion = obj.get("version").asInt
-				} catch (ignored: NumberFormatException) {
+			// Parse into locals and commit only on success: a malformed or structurally
+			// wrong payload must leave the current grants and budgets intact, not wipe
+			// them mid-session (everything would demote to LOCKED until the next push).
+			val newVersion: Int? = if (obj.has("version")) {
+				val version = obj.get("version")
+				if (!version.isJsonPrimitive || !version.asJsonPrimitive.isNumber) {
+					return
 				}
+				try {
+					version.asInt
+				} catch (ignored: Exception) {
+					return
+				}
+			} else {
+				null
+			}
+			val newAllowed = readStringArrayStrict(obj, "allow") ?: return
+			val newLimited = readStringArrayStrict(obj, "limited") ?: return
+			val newDenied = readStringArrayStrict(obj, "deny") ?: return
+			val newBudgets = readLimitsStrict(obj) ?: return
+			if (newVersion != null) {
+				serverProtocolVersion = newVersion
 			}
 			allowed.clear()
+			allowed.addAll(newAllowed)
 			limited.clear()
+			limited.addAll(newLimited)
 			denied.clear()
+			denied.addAll(newDenied)
 			budgets.clear()
-			allowed.addAll(readStringArray(obj, "allow"))
-			limited.addAll(readStringArray(obj, "limited"))
-			denied.addAll(readStringArray(obj, "deny"))
-			readLimits(obj)
+			budgets.putAll(newBudgets)
 		} catch (ignored: Exception) {
-			// Malformed payload: keep everything locked (the protocol's safe default).
+			// Malformed payload: keep the current grants (never commit a partial parse).
 		}
 	}
 
@@ -148,36 +165,53 @@ object ImperiumClientSession {
 	}
 
 	/**
-	 * Parses the v2 `limits` object: id → {"per_hour":N} or {"per_minute":N}
-	 * (per_minute wins when both are present — the finer window). Each entry becomes a
-	 * fresh, full token bucket sized to the window.
+	 * Parses the v2 `limits` object into fresh token buckets: id → {"per_hour":N} or
+	 * {"per_minute":N} (per_minute wins when both are present — the finer window). Each
+	 * entry becomes a fresh, full token bucket sized to the window. A present-but-non-object
+	 * `limits` is structurally wrong and yields null (caller preserves current grants);
+	 * individual bad entries stay lenient (skipped / no budget), as before.
 	 */
-	private fun readLimits(obj: JsonObject) {
-		if (!obj.has("limits") || !obj.get("limits").isJsonObject) {
-			return
+	private fun readLimitsStrict(obj: JsonObject): Map<String, RateBudget>? {
+		if (!obj.has("limits")) {
+			return mapOf()
 		}
-		val limits = obj.getAsJsonObject("limits")
-		for (entry in limits.entrySet()) {
+		val limitsElement = obj.get("limits")
+		if (!limitsElement.isJsonObject) {
+			return null
+		}
+		val out = HashMap<String, RateBudget>()
+		for (entry in limitsElement.asJsonObject.entrySet()) {
 			if (!entry.value.isJsonObject) {
 				continue
 			}
 			val budget = RateBudget.fromJson(entry.value.asJsonObject)
 			if (budget != null) {
-				budgets.put(entry.key, budget)
+				out.put(entry.key, budget)
 			}
 		}
+		return out
 	}
 
-	private fun readStringArray(obj: JsonObject, key: String): List<String> {
-		if (!obj.has(key) || !obj.get(key).isJsonArray) {
+	/**
+	 * Reads a string-array field (`allow`/`limited`/`deny`) strictly: absent is an empty
+	 * list (v1 payloads carry no `limited`), but a present non-array or a non-string
+	 * element is structurally wrong and yields null (caller preserves current grants).
+	 */
+	private fun readStringArrayStrict(obj: JsonObject, key: String): List<String>? {
+		if (!obj.has(key)) {
 			return listOf()
 		}
-		val array = obj.getAsJsonArray(key)
+		val element = obj.get(key)
+		if (!element.isJsonArray) {
+			return null
+		}
+		val array = element.asJsonArray
 		val out = ArrayList<String>(array.size())
-		for (element in array) {
-			if (element.isJsonPrimitive) {
-				out.add(element.asString)
+		for (entry in array) {
+			if (!entry.isJsonPrimitive || !entry.asJsonPrimitive.isString) {
+				return null
 			}
+			out.add(entry.asString)
 		}
 		return out
 	}

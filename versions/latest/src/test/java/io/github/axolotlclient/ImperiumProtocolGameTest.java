@@ -57,6 +57,7 @@ public class ImperiumProtocolGameTest implements FabricClientGameTest {
 		helloEncodeCarriesNoNbtPrefix();
 		sessionAppliesPluginGrantsAndResets();
 		malformedFeaturesKeepEverythingLocked();
+		structurallyWrongPayloadPreservesGrants();
 	}
 
 	private void featuresDecodeConsumesBareUtf8WithoutNbt() {
@@ -102,6 +103,31 @@ public class ImperiumProtocolGameTest implements FabricClientGameTest {
 			session.reset();
 			check(!session.serverResponded(), "reset clears the server-responded marker");
 			check(!session.isDenied("freelook"), "reset clears denies");
+		} finally {
+			session.reset();
+		}
+	}
+
+	/**
+	 * A parseable but structurally wrong payload (here {@code allow} as a bare string, and a
+	 * non-numeric version) must not wipe grants established by an earlier valid packet:
+	 * validation happens before commit.
+	 */
+	private void structurallyWrongPayloadPreservesGrants() {
+		var session = io.github.axolotlclient.imperium.ImperiumClientSession.getInstance();
+		try {
+			session.applyFeatures(new String(PLUGIN_FEATURES, StandardCharsets.UTF_8));
+			check(session.isAllowed("auto_fish") && session.isDenied("freelook"),
+				"baseline grants must land before the malformed payloads");
+
+			session.applyFeatures("{\"version\":2,\"allow\":\"auto_click\",\"deny\":[]}");
+			check(session.isAllowed("auto_fish"), "allow-as-string must not wipe the allow grant");
+			check(session.isDenied("freelook"), "allow-as-string must not wipe the deny");
+
+			session.applyFeatures("{\"version\":\"two\",\"allow\":[],\"deny\":[]}");
+			check(session.isAllowed("auto_fish"), "non-numeric version must not wipe the allow grant");
+			check(session.isDenied("freelook"), "non-numeric version must not wipe the deny");
+			check(session.serverResponded(), "a preserved session must stay marked responded");
 		} finally {
 			session.reset();
 		}

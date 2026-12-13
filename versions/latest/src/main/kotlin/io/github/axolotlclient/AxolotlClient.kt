@@ -93,7 +93,6 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Wave 5 chat extras: persistent history sidecar + tiered quick phrases.
         registerModule(ChatPersistence.getInstance())
         registerModule(QuickPhrases.getInstance())
-        ChatScreenshot.initKeybind()
         // Wave 5: cannon trajectory prediction + fullscreen map (large parity items).
         registerModule(CannonTrajectory.getInstance())
         registerModule(FullscreenMap.getInstance())
@@ -113,6 +112,9 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         CompassWaypointMarkers.init()
 
         init(Notifications.getInstance())
+        // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
+        // instance init() above sets — registering it in addBuiltinModules crashed startup.
+        ChatScreenshot.initKeybind()
         API(StatusUpdateProviderImpl())
 
         Events.END_RESOURCE_RELOAD.register(Runnable {

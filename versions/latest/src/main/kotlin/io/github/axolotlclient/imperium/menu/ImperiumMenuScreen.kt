@@ -515,7 +515,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun isBlocked(entry: MenuEntry): Boolean {
 		val gateId = GATE_IDS[entry.id()] ?: return false
-		return ServerGating.tier(gateId) == ServerGating.Tier.LOCKED
+		// QoL ids block only on an explicit deny (isBlockedForMenu), gated ids on tier.
+		return ServerGating.isBlockedForMenu(gateId)
 	}
 
 	/**

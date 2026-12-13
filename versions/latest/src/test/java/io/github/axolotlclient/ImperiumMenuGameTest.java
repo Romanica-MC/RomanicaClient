@@ -70,6 +70,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
+		qoLCardBlockedOnlyOnDeny(context);
 
 		// Keybinds only fire in-game with no screen open, so test the menu from a world like a player would.
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
@@ -493,6 +494,49 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				"clicking a blocked card must not enable the module");
 			context.takeScreenshot("imperium-menu-blocked");
 		} finally {
+			context.setScreen(() -> null);
+			context.waitTicks(2);
+			ImperiumClientSession.getInstance().reset();
+		}
+	}
+
+	/**
+	 * QoL cards (auto_eat here) ship enabled-by-default: with no features packet at all the
+	 * card must NOT render server-blocked and must toggle; only an explicit server deny
+	 * blocks it, and a disconnect reset restores it.
+	 */
+	private void qoLCardBlockedOnlyOnDeny(ClientGameTestContext context) {
+		boolean wasEnabled = false;
+		try {
+			ImperiumClientSession.getInstance().reset();
+			context.setScreen(() -> new ImperiumMenuScreen(null));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(5);
+			context.runOnClient(mc -> menu(mc).setSearchQuery("autoeat"));
+			context.waitTicks(3);
+			int eatIndex = context.computeOnClient(mc -> indexOfAny(menu(mc), "autoeat"));
+			check(eatIndex >= 0, "searching \"autoeat\" should show the auto-eat card");
+			wasEnabled = context.computeOnClient(mc -> menu(mc).visibleEntries().get(eatIndex).enabled());
+			check(!context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must not render blocked without any server allow packet");
+			clickGui(context, context.computeOnClient(mc -> menu(mc).cardBodyCenter(eatIndex)));
+			context.waitTicks(3);
+			boolean afterClick = context.computeOnClient(mc -> menu(mc).visibleEntries().get(eatIndex).enabled());
+			check(afterClick != wasEnabled, "a QoL card must be toggleable with no allow packet");
+
+			ImperiumClientSession.getInstance().applyFeatures("{\"version\":2,\"allow\":[],\"deny\":[\"auto_eat\"]}");
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must render blocked after an explicit server deny");
+			context.takeScreenshot("imperium-menu-qol-blocked");
+
+			ImperiumClientSession.getInstance().reset();
+			context.waitTicks(3);
+			check(!context.computeOnClient(mc -> menu(mc).isCardBlocked(eatIndex)),
+				"a QoL card must be restored after disconnect");
+		} finally {
+			boolean restoreTo = wasEnabled;
+			context.runOnClient(mc -> io.github.axolotlclient.modules.autoutils.AutoEat.getInstance().enabled.set(restoreTo));
 			context.setScreen(() -> null);
 			context.waitTicks(2);
 			ImperiumClientSession.getInstance().reset();
