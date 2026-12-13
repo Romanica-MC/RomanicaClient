@@ -405,7 +405,8 @@ abstract class AxolotlClientConfigCommon {
     enum class ChatTimestampFormat(private val pattern: String) {
         HH_MM("HH:mm"),
         HH_MM_SS("HH:mm:ss"),
-        HH_MM_12("h:mm a");
+        HH_MM_12("h:mm a"),
+        HH_MM_SS_12("h:mm:ss a");
 
         fun formatter(): DateTimeFormatter = DateTimeFormatter.ofPattern(pattern, Locale.ROOT)
 
@@ -420,6 +421,34 @@ abstract class AxolotlClientConfigCommon {
     val chatNameHighlight = BooleanOption("name_highlight", false)
     @JvmField
     val chatNamePing = BooleanOption("name_highlight_ping", true)
+
+    /** Selectable IGN-ping sounds (issue #8); mapped to SoundEvents in the latest module. */
+    enum class ChatPingSound {
+        PLING,
+        LEVELUP,
+        ORB,
+        CLICK;
+
+        override fun toString(): String = "name_ping_sound." + name.lowercase(Locale.ROOT)
+    }
+
+    @JvmField
+    val chatPingSound = EnumOption("name_ping_sound", ChatPingSound::class.java, ChatPingSound.PLING)
+    @JvmField
+    val chatPingVolume = FloatOption("name_ping_volume", 1.0f, 0.0f, 1.0f)
+
+    // chat_background (issue #8): when off, the per-line chat backdrop fill is skipped.
+    @JvmField
+    val chatBackground = BooleanOption("chat_background", true)
+    // chat_algebra (issue #8): "=2*(3+4)" in the chat box shows its result as a hint;
+    // Tab inserts it and the expression itself is never sent.
+    @JvmField
+    val chatAlgebra = BooleanOption("chat_algebra", false)
+    // chat_copy_menu (issue #8): right-click a chat line for the copy context menu.
+    @JvmField
+    val chatCopyMenu = BooleanOption("chat_copy_menu", true)
+    @JvmField
+    val chatScreenshotKey: AxoKeybinding
     @JvmField
     val chatHoverHighlight = BooleanOption("hover_highlight", false)
     @JvmField
@@ -434,7 +463,7 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val smoothChat = BooleanOption("smooth_chat", true)
     @JvmField
-    val smoothChatDuration = IntegerOption("smooth_chat_duration_ms", 120, 50, 400)
+    val smoothChatDuration = IntegerOption("smooth_chat_duration_ms", 200, 50, 400)
 
     // persistent_chat: the visible chat history is serialized on disconnect and restored on
     // the next join, so it survives relogs.
@@ -548,10 +577,14 @@ abstract class AxolotlClientConfigCommon {
         chatSettings.add(chatTimestampFormat)
         chatSettings.add(chatEmptyFilter)
         chatSettings.add(chatNameHighlight, chatNamePing)
+        chatSettings.add(chatPingSound, chatPingVolume)
         chatSettings.add(chatHoverHighlight, chatHoverHighlightColor)
         chatSettings.add(chatPeek)
         chatSettings.add(smoothChat, smoothChatDuration)
         chatSettings.add(persistentChat)
+        chatSettings.add(chatBackground)
+        chatSettings.add(chatAlgebra)
+        chatSettings.add(chatCopyMenu)
         chatSettings.add(chatScreenshotButton)
 
         rendering.add(outlines)
@@ -653,6 +686,7 @@ abstract class AxolotlClientConfigCommon {
             AxolotlClientCommon.getInstance().saveConfig()
         })
         peekChatKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "peek_chat")
+        chatScreenshotKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "screenshot_chat")
         clearChatHistoryKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "clear_chat_history")
         AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "toggle_fullbright").`br$registerOnConsumeClick`(Runnable {
             fullBright.toggle()

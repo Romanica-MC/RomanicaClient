@@ -55,8 +55,8 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | **toggle_sneak_sprint** (+ status HUD) | ToggleSprintHud | ✅ double-tap sneak toggle (window ms), fly boost via sprint key while flying, fly_boost_hold (boost without hold), vertical_boost (climb/sink impulse via LocalPlayer), fly_while_swimming (boosted swim movement) |
 | **fullbright** | `fullBright` option | ✅ add keybind toggle |
 | **environment** | `timeChanger` option | ✅ fixed time, weather state/intensity override, time multiplier |
-| **chat_settings** | ChatHud (partial) | ? smooth chat, timestamps, persistent chat, hover highlight, peek, screenshot, IGN highlight/ping, empty filter <!-- gen: no mapping to the registry or the code found --> |
-| chat_settings/compact_chat | `compactChat` option | ✅ stack duplicate messages |
+| **chat_settings** | ChatHudMixin + ChatScreenMixin (`chatSettings` category) | ✅ background toggle, smooth chat (200 ms default), timestamps (all 4 formats), persistent chat, hover highlight, peek, screenshot keybind/button (file + clipboard + toast), copy context menu (plain/`§`/image), chat algebra (`=expr` hint, Tab inserts, Enter never sends the expression), IGN highlight/ping (independent; ping sound + volume selectable; own messages never ping), empty filter — audited against issue #8 |
+| chat_settings/compact_chat | `compactChat` option | ✅ stack duplicate messages as ` (xN)`, time-window/ignore-blank/ignore-line-breaks, visible-text comparison |
 | **tab_editor** | — | ❌ numeric ping + self highlight pre-exist in PlayerTabOverlayHud; group highlight built (M6) from legion member names (API `members` + optional channel `members` array via LegionStateRegistry) |
 | **nametag_editor** | `nametagOptions` | ✅ own nametag, shadow, background (none/translucent/opaque), scale; client icon via existing badges |
 | **waypoints** | WaypointsHud + WaypointManager | 🟡 per-dimension waypoints, death points (limit/max/colour, M6), add keybind (B), list screen; on-screen arrows not 3D tracers (no projection math in codebase) <!-- gen: WaypointsHud registered; re-review partial note --> |
