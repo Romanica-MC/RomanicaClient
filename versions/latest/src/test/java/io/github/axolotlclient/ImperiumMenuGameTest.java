@@ -26,7 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
+import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
+import io.github.axolotlclient.imperium.theme.ImperiumFonts;
+import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
 import io.github.axolotlclient.imperium.menu.CarvedTheme;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
@@ -55,6 +58,15 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		// are CSS px at 1080p / scale 2).
 		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		check(guiScale == 2.0, "menu screenshots must be taken at GUI scale 2, got " + guiScale);
+
+		// #23 readability, checked numerically: body text reaches at least 4.5:1 against its
+		// panel, secondary text at least 3:1 (WCAG ratios, alpha-blended over the panel).
+		contrastCheck("TEXT", ImperiumTheme.TEXT, 4.5);
+		contrastCheck("TEXT_SECONDARY", ImperiumTheme.TEXT_SECONDARY, 4.5);
+		contrastCheck("TEXT_TERTIARY", ImperiumTheme.TEXT_TERTIARY, 4.5);
+		contrastCheck("TEXT_ACCENT", ImperiumTheme.TEXT_ACCENT, 4.5);
+		contrastCheck("BLOCKED_TAG", ImperiumTheme.BLOCKED_TAG, 4.5);
+		contrastCheck("TEXT_DISABLED", ImperiumTheme.TEXT_DISABLED, 3.0);
 
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
@@ -88,6 +100,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				return offenders;
 			});
 			check(missing.isEmpty(), "every module card needs its own item icon, missing: " + missing);
+
+			uiFontSwitch(context);
 
 			// The spec's acceptance: the shell at GUI scales 2 AND 3 (measurements are CSS px at
 			// scale 2; scale 3 must not break the layout).
@@ -188,6 +202,21 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.runOnClient(mc -> menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()));
 			context.waitTicks(3);
 
+			// All Settings belongs inside this shell too: it opens the general options page
+			// inline (the page the old AxolotlClient screen used to host), with no preview.
+			context.runOnClient(mc -> menu(mc).openGeneralSettings());
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+				"All Settings should open the general options page inside the menu");
+			check(context.computeOnClient(mc -> "general".equals(menu(mc).settingsEntryId())),
+				"All Settings should open the general entry, got " + context.computeOnClient(mc -> menu(mc).settingsEntryId()));
+			check(context.computeOnClient(mc -> menu(mc).settingsPreviewHudId() == null),
+				"the general options page has no HUD live preview");
+			context.takeScreenshot("imperium-menu-general-settings");
+			context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+			context.waitTicks(3);
+			check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "ESC should close the general settings page");
+
 			// The gear now opens the module's settings INLINE over the card grid, not a new screen.
 			// Re-search so the FPS card is the (visible) first card before clicking its gear.
 			context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
@@ -204,6 +233,13 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(fpsPanel[0] > 0, "the FPS settings panel should list options, got " + fpsPanel[0]);
 			check(fpsPanel[1] == fpsPanel[0], "every settings row should be a live widget, got " + fpsPanel[1] + "/" + fpsPanel[0]);
 			context.takeScreenshot("imperium-menu-fps-settings");
+
+			// HUD modules get a sticky live preview at the top of their settings page: the
+			// element rendered with the current settings (here the FPS counter itself).
+			String preview = context.computeOnClient(mc -> menu(mc).settingsPreviewHudId());
+			check(preview != null && preview.endsWith("fpshud"),
+				"the FPS settings page should show its live preview, got " + preview);
+			context.takeScreenshot("imperium-menu-fps-preview");
 
 			// The first Escape closes the panel; the menu stays open and the grid still toggles.
 			context.getInput().pressKey(InputConstants.KEY_ESCAPE);
@@ -321,6 +357,24 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check("12 / 50".equals(parsed), "the status parser should read players.online/max, got " + parsed);
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
 				"the status parser should fail gracefully on a non-JSON body");
+
+			// The shell must also hold together at GUI scale 3 (the spec's second scale).
+			withGuiScale(context, 3, () -> {
+				context.waitTicks(5);
+				context.takeScreenshot("imperium-title-scale3");
+			});
+
+			// The client-settings circle opens the general options page INSIDE the menu
+			// shell (the requestGeneralSettings hook), never the old standalone screen.
+			context.runOnClient(mc -> mc.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(new TitleScreen())));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+				"the title client circle should open the menu with the general settings page showing");
+			check(context.computeOnClient(mc -> "general".equals(menu(mc).settingsEntryId())),
+				"the title client circle should open the general entry, got "
+					+ context.computeOnClient(mc -> menu(mc).settingsEntryId()));
+			context.takeScreenshot("imperium-title-client-settings");
 		} finally {
 			context.setScreen(() -> null);
 			context.waitTicks(2);
@@ -355,6 +409,60 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.waitTicks(2);
 			ImperiumClientSession.getInstance().reset();
 		}
+	}
+
+	/**
+	 * The "UI font: Imperium / Minecraft" option (#15.9): Barlow is the default; switching to
+	 * Minecraft must re-measure labels with the vanilla font (and back), live, with the menu
+	 * already open. The run directory keeps config between runs, so pin both ends explicitly.
+	 */
+	private void uiFontSwitch(ClientGameTestContext context) {
+		String probe = "Romanica Client Settings and Modules";
+		context.runOnClient(mc -> AxolotlClient.config().menuUiFont.set(UiFont.IMPERIUM));
+		int barlow = context.computeOnClient(mc -> ImperiumFonts.width(mc.font, probe, ImperiumFonts.BARLOW));
+		int plainExpected = context.computeOnClient(mc -> mc.font.width(probe));
+		context.runOnClient(mc -> AxolotlClient.config().menuUiFont.set(UiFont.MINECRAFT));
+		int plain = context.computeOnClient(mc -> ImperiumFonts.width(mc.font, probe, ImperiumFonts.BARLOW));
+		check(plain == plainExpected,
+			"with UI font = Minecraft, labels should measure with the vanilla font: " + plain + " != " + plainExpected);
+		check(plain != barlow, "Barlow and Minecraft metrics for the probe should differ (both " + plain + ")");
+		// A real scale/font change relayouts through Screen.resize; do the same before shooting.
+		context.runOnClient(mc -> menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()));
+		context.waitTicks(3);
+		context.takeScreenshot("imperium-menu-minecraft-font");
+		context.runOnClient(mc -> {
+			AxolotlClient.config().menuUiFont.set(UiFont.IMPERIUM);
+			menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+		});
+		context.waitTicks(2);
+	}
+
+	/** WCAG contrast of [fg] (alpha-blended) over the token's two main panels, floored by [floor]. */
+	private static void contrastCheck(String name, int fg, double floor) {
+		for (int bg : new int[]{ImperiumTheme.PANEL_BASE, ImperiumTheme.PANEL_RAISED}) {
+			double ratio = contrastRatio(fg, bg);
+			check(ratio >= floor, name + " contrast " + String.format("%.2f", ratio)
+				+ " is below the #" + floor + " floor on panel " + Integer.toHexString(bg));
+		}
+	}
+
+	private static double contrastRatio(int fgArgb, int bgRgb) {
+		double alpha = ((fgArgb >>> 24) & 0xFF) / 255.0;
+		int r = (int) Math.round(((fgArgb >>> 16) & 0xFF) * alpha + ((bgRgb >>> 16) & 0xFF) * (1 - alpha));
+		int g = (int) Math.round(((fgArgb >>> 8) & 0xFF) * alpha + ((bgRgb >>> 8) & 0xFF) * (1 - alpha));
+		int b = (int) Math.round((fgArgb & 0xFF) * alpha + (bgRgb & 0xFF) * (1 - alpha));
+		double fgLum = luminance(r, g, b);
+		double bgLum = luminance((bgRgb >>> 16) & 0xFF, (bgRgb >>> 8) & 0xFF, bgRgb & 0xFF);
+		return (Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05);
+	}
+
+	private static double luminance(int r, int g, int b) {
+		return 0.2126 * linearized(r) + 0.7152 * linearized(g) + 0.0722 * linearized(b);
+	}
+
+	private static double linearized(int channel) {
+		double c = channel / 255.0;
+		return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 	}
 
 	private static void setTheme(ClientGameTestContext context, MenuTheme theme) {

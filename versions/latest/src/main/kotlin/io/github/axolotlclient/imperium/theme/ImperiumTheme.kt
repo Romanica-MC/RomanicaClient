@@ -67,8 +67,8 @@ object ImperiumTheme {
 	// text
 	const val TEXT = 0xFFFAFBFD.toInt()
 	const val TEXT_SECONDARY = 0xC7D9DEE8.toInt()   // rgba(232, 220, 200, .78)
-	const val TEXT_TERTIARY = 0xB3B8C2CE.toInt()    // rgba(216, 204, 184, .7)
-	const val TEXT_DISABLED = 0xBF9AA4B2.toInt()    // rgba(176, 162, 140, .75)
+	const val TEXT_TERTIARY = 0xD9B8C2CE.toInt()    // rgba(184, 194, 206, .85); >=4.5:1 on PANEL_RAISED (#23)
+	const val TEXT_DISABLED = 0xD99AA4B2.toInt()    // rgba(154, 164, 178, .85); >=3:1 secondary floor (#23)
 	const val TEXT_ACCENT = 0xFFD9C39A.toInt()
 
 	// overlay controls (title screen, HUD editor)
@@ -120,19 +120,33 @@ object ImperiumTheme {
 		(graphics as AxoRenderContext).`br$outlineRectRound`(x, y, width, height, color, radius)
 	}
 
+	/** Fills a rounded rectangle with a four-corner colour gradient (bridge renderer). */
+	@JvmStatic
+	fun roundGradient(
+		graphics: GuiGraphicsExtractor, x: Int, y: Int, width: Int, height: Int,
+		topLeft: Int, bottomLeft: Int, bottomRight: Int, topRight: Int, radius: Float
+	) {
+		(graphics as AxoRenderContext).`br$fillRectRoundGradient`(
+			x, y, width, height, topLeft, bottomLeft, bottomRight, topRight, radius
+		)
+	}
+
 	/**
 	 * Uppercase text with one pixel of letter tracking — the stand-in for the Cinzel wordmark:
 	 * the Minecraft font in small caps reads closest to the mockup's serif capitals without
 	 * shipping a new TTF (see the spec's font provisioning note).
 	 */
 	@JvmStatic
-	fun trackedCaps(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, color: Int, tracking: Int = 1) {
+	fun trackedCaps(
+		graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, color: Int,
+		tracking: Int = 1, shadow: Boolean = false
+	) {
 		val caps = text.uppercase()
 		var cx = x
 		for (i in caps.indices) {
 			val c = caps[i].toString()
 			if (c != " ") {
-				graphics.text(font, c, cx, y, color, false)
+				graphics.text(font, c, cx, y, color, shadow)
 			}
 			cx += font.width(c) + tracking
 		}
