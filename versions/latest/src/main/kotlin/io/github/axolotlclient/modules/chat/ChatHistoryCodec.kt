@@ -85,18 +85,44 @@ object ChatHistoryCodec {
                 continue
             }
             val content = decodeComponent(entry.get("c")) ?: continue
-            val addedTime = if (entry.has("t") && entry.get("t").isJsonPrimitive) entry.get("t").asInt else 0
+            val addedTime = parseAddedTime(entry)
             result.add(GuiMessage(min(max(addedTime, 0), floor), content, null, parseSource(entry), null))
         }
         return result
     }
 
+    /**
+     * The entry timestamp, or 0 when missing/malformed. Only JSON numbers count:
+     * Gson's `asInt` also accepts booleans and arbitrary strings by parsing their
+     * text form, so a damaged row (`t: true`, `t: "oops"`) would throw instead of
+     * defaulting. Out-of-Int-range numbers saturate instead of overflowing; the
+     * caller clamps the result to the live tick window anyway.
+     */
+    private fun parseAddedTime(entry: JsonObject): Int {
+        if (!entry.has("t") || !entry.get("t").isJsonPrimitive) {
+            return 0
+        }
+        val primitive = entry.get("t").asJsonPrimitive
+        if (!primitive.isNumber) {
+            return 0
+        }
+        return try {
+            primitive.asLong.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        } catch (_: IllegalStateException) {
+            0
+        } catch (_: NumberFormatException) {
+            0
+        }
+    }
+
     private fun parseSource(entry: JsonObject): GuiMessageSource {
-        if (entry.has("s") && entry.get("s").isJsonPrimitive) {
+        if (entry.has("s") && entry.get("s").isJsonPrimitive && entry.get("s").asJsonPrimitive.isString) {
             try {
                 return GuiMessageSource.valueOf(entry.get("s").asString)
             } catch (_: IllegalArgumentException) {
                 // unknown source name from a future version
+            } catch (_: IllegalStateException) {
+                // non-string primitive in a damaged row
             }
         }
         return GuiMessageSource.SYSTEM_CLIENT
