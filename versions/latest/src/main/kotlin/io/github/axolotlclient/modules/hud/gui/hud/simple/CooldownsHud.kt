@@ -204,6 +204,10 @@ class CooldownsHud : TextHudEntry(80, 13, true) {
         graphics.`br$fillRect`(x, lineY, getContentWidth(), barThickness.get(), ClientColors.SELECTOR_BLUE.toInt())
     }
 
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.42
+
     override fun getId(): Identifier = ID
 
     override fun getConfigurationOptions(): MutableList<Option<*>> {

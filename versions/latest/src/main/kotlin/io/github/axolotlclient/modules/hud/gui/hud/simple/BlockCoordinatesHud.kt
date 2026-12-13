@@ -142,6 +142,10 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
         return options
     }
 
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.54
+
     override fun getId(): Identifier = ID
 
     companion object {

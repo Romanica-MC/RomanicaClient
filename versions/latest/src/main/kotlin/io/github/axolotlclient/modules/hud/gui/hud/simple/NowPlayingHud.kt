@@ -169,6 +169,10 @@ class NowPlayingHud : TextHudEntry(80, 11, true) {
         graphics.`br$drawString`(PLACEHOLDER, x, y, -1, false)
     }
 
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.92
+
     override fun getId(): Identifier = ID
 
     /**

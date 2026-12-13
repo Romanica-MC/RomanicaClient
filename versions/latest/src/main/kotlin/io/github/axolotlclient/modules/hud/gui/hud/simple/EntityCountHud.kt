@@ -78,6 +78,10 @@ class EntityCountHud : SimpleTextHudEntry(true) {
 
     override fun getLabel(): String = AxoI18n.translate("entitycounthud.entities")
 
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.48
+
     override fun getId(): Identifier = ID
 
     override fun getConfigurationOptions(): MutableList<Option<*>> {
