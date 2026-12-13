@@ -474,6 +474,29 @@ object EnforcementService {
 		}
 
 		val channel = payload.type().id().toString()
+		if (ChannelGuard.isRawRegisterChannel(channel)) {
+			// Raw vanilla register/unregister: the minecraft namespace is allowlisted, so the
+			// per-channel check below would pass the whole announcement through unfiltered.
+			// Rebuild the channel list instead (fail-open when the shape is unreadable).
+			val rebuilt = ChannelGuard.filterRawRegisterPayload(payload)
+			if (rebuilt == null) {
+				enforcedActions.incrementAndGet()
+				logOnce("channel_raw_register_suppressed", "suppressed a raw channel registration with no allowed channels left")
+				return null
+			}
+			if (rebuilt === payload) {
+				if (ChannelGuard.isRegisterRebuildBroken()) {
+					logOnce(
+						"channel_raw_register_filter_unavailable",
+						"could not filter a raw channel registration payload (unknown payload shape); passing through"
+					)
+				}
+				return packet
+			}
+			enforcedActions.incrementAndGet()
+			logOnce("channel_raw_register_filtered", "removed non-allowlisted channels from a raw channel registration")
+			return ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
+		}
 		if (!ChannelGuard.isChannelAllowed(channel)) {
 			enforcedActions.incrementAndGet()
 			logOnce("channel_blocked:$channel", "suppressed outgoing plugin channel {} (not on the enforcement allowlist)", channel)
@@ -492,7 +515,16 @@ object EnforcementService {
 				else -> ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
 			}
 		}
-		return if (ChannelGuard.isOwnChannel(payload.type().id().toString())) null else packet
+		val channel = payload.type().id().toString()
+		if (ChannelGuard.isRawRegisterChannel(channel)) {
+			val rebuilt = ChannelGuard.filterRawRegisterPayload(payload) { !ChannelGuard.isOwnChannel(it) }
+			return when {
+				rebuilt == null -> null
+				rebuilt === payload -> packet
+				else -> ServerboundCustomPayloadPacket(rebuilt as CustomPacketPayload)
+			}
+		}
+		return if (ChannelGuard.isOwnChannel(channel)) null else packet
 	}
 
 	// ── Logging + test hooks ────────────────────────────────────────────────────

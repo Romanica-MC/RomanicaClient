@@ -62,6 +62,7 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		channelAllowlist();
 		registerListFiltering();
 		fabricRegisterPayloadFiltering();
+		rawRegisterFiltering();
 		signRules();
 		bookRules();
 
@@ -269,6 +270,55 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		} catch (ReflectiveOperationException failure) {
 			throw new AssertionError("fabric register payload filtering failed", failure);
 		}
+	}
+
+	/** A raw-bytes payload shape (the pre-Fabric plugin-messaging register body). */
+	public static final class FakeRawRegister {
+		private final byte[] data;
+
+		public FakeRawRegister(byte[] data) {
+			this.data = data;
+		}
+
+		public byte[] data() {
+			return data;
+		}
+	}
+
+	private static byte[] registerBody(String... names) {
+		StringBuilder body = new StringBuilder();
+		for (String name : names) {
+			body.append(name).append('\0');
+		}
+		return body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * The raw {@code minecraft:register} bypass: the minecraft namespace is allowlisted, so a
+	 * raw announcement must have its channel list rebuilt too — third-party names removed,
+	 * an all-refused announcement suppressed, a clean one untouched.
+	 */
+	private void rawRegisterFiltering() {
+		check(ChannelGuard.isRawRegisterChannel("minecraft:register"), "minecraft:register is a raw register id");
+		check(ChannelGuard.isRawRegisterChannel("minecraft:unregister"), "minecraft:unregister is a raw register id");
+		check(!ChannelGuard.isRawRegisterChannel("minecraft:brand"), "minecraft:brand is not a register id");
+
+		byte[] filtered = ChannelGuard.filterRawRegisterBytes(
+			registerBody("minecraft:brand", "meteor:main", "imperiumclient:features"));
+		check(java.util.Arrays.equals(registerBody("minecraft:brand", "imperiumclient:features"), filtered),
+			"raw announcement keeps exactly the allowlisted channels");
+
+		FakeRawRegister payload = new FakeRawRegister(registerBody("fabric:networking", "sodium:options"));
+		Object rebuilt = ChannelGuard.filterRawRegisterPayload(payload);
+		check(rebuilt != null && rebuilt != payload, "raw payload rebuilt with the refused channel removed");
+		check(java.util.Arrays.equals(registerBody("fabric:networking"), ((FakeRawRegister) rebuilt).data()),
+			"rebuilt raw payload carries only the allowed channel");
+
+		check(ChannelGuard.filterRawRegisterPayload(new FakeRawRegister(registerBody("meteor:main"))) == null,
+			"all-refused raw announcement is suppressed");
+
+		FakeRawRegister clean = new FakeRawRegister(registerBody("minecraft:brand"));
+		check(ChannelGuard.filterRawRegisterPayload(clean) == clean, "clean raw payload is not rebuilt");
 	}
 
 	private void signRules() {
