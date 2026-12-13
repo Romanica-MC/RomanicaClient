@@ -92,6 +92,7 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 			check(actions == 0, "enforcement must never act on an out-of-scope connection (actions=" + actions + ")");
 
 			staleEnabledKeyCannotDisable(context);
+			legacyAllowlistConfigMigrates(context);
 		}
 	}
 
@@ -110,7 +111,9 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		} catch (NoSuchFieldException expected) {
 			// the toggle is gone entirely, not merely hidden
 		}
-		check(EnforcementConfig.serverAllowlist != null, "the allowlist option stays for deployment scoping");
+		check(EnforcementConfig.serverAllowlist != null, "the allowlist option object stays as the legacy migration target");
+		check(EnforcementConfig.category.getOptions().stream().noneMatch(o -> "server_allowlist".equals(o.getName())),
+			"the allowlist must not be an editable player switch: scope is pinned server policy (#15)");
 
 		try {
 			java.nio.file.Path file = io.github.axolotlclient.AxolotlClientCommon.getInstance().getMainConfigFile();
@@ -164,6 +167,77 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 				}
 			} catch (java.io.IOException ignored) {
 				// Cleanup only; a failure here must not mask the real assertions.
+			}
+		}
+	}
+
+	/**
+	 * A config written before the romanica.net cutover still holds one of the exact old
+	 * allowlist defaults (never rewritten: only the code default changed). On load/use those
+	 * values must migrate to the current default so enforcement scopes play.romanica.net
+	 * instead of staying silently inert, and a cleared value must not disable the layer.
+	 */
+	private void legacyAllowlistConfigMigrates(ClientGameTestContext context) {
+		// The two exact allowlist defaults shipped before the cutover (pre-#21 fixtures).
+		List<String> legacyDefaults = List.of(
+			"imperiummc.net,play.imperiummc.net",
+			"imperiummc.net,play.imperiummc.net,romanica.net,play.romanica.net");
+		java.nio.file.Path file = io.github.axolotlclient.AxolotlClientCommon.getInstance().getMainConfigFile();
+		try {
+			for (String legacy : legacyDefaults) {
+				// Fixture: a pre-#21 config file carrying the legacy saved value, via the real load path.
+				com.google.gson.JsonObject root;
+				if (java.nio.file.Files.exists(file)) {
+					root = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+				} else {
+					java.nio.file.Files.createDirectories(file.getParent());
+					root = new com.google.gson.JsonObject();
+				}
+				if (!root.has("version")) {
+					root.addProperty("version", "11.0.0");
+				}
+				com.google.gson.JsonObject config = root.has("config")
+					? root.getAsJsonObject("config") : new com.google.gson.JsonObject();
+				root.add("config", config);
+				com.google.gson.JsonObject enforcement = config.has("enforcement")
+					? config.getAsJsonObject("enforcement") : new com.google.gson.JsonObject();
+				enforcement.addProperty("server_allowlist", legacy);
+				config.add("enforcement", enforcement);
+				java.nio.file.Files.writeString(file, root.toString());
+				io.github.axolotlclient.AxolotlClientCommon.getInstance().getConfigManager().load();
+
+				// Simulate the legacy value reaching the option (older builds loaded it from
+				// the category; the pinned allowlist must rewrite it on use either way).
+				EnforcementConfig.serverAllowlist.set(legacy);
+				check(EnforcementConfig.allowlist().equals(DEFAULT),
+					"legacy saved allowlist must migrate to the romanica.net default: " + legacy);
+				check(EnforcementConfig.DEFAULT_ALLOWLIST.equals(EnforcementConfig.serverAllowlist.get()),
+					"the migrated allowlist option must hold the current default");
+				check(EnforcementService.instance().wouldBeInScope("play.romanica.net", null),
+					"enforcement must scope play.romanica.net after migrating legacy value: " + legacy);
+			}
+			// A cleared allowlist is a player switch attempt: scope stays pinned.
+			EnforcementConfig.serverAllowlist.set("");
+			check(EnforcementConfig.allowlist().equals(DEFAULT), "a cleared allowlist must not disable enforcement");
+			check(EnforcementService.instance().wouldBeInScope("play.romanica.net", null),
+				"enforcement must stay in scope after a cleared allowlist");
+		} catch (java.io.IOException failure) {
+			throw new AssertionError("writing the legacy allowlist fixture failed", failure);
+		} finally {
+			EnforcementConfig.serverAllowlist.set(EnforcementConfig.DEFAULT_ALLOWLIST);
+			try {
+				if (java.nio.file.Files.exists(file)) {
+					com.google.gson.JsonObject root = com.google.gson.JsonParser
+						.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+					if (root.has("config") && root.getAsJsonObject("config").has("enforcement")) {
+						root.getAsJsonObject("config").getAsJsonObject("enforcement")
+							.addProperty("server_allowlist", EnforcementConfig.DEFAULT_ALLOWLIST);
+						java.nio.file.Files.writeString(file, root.toString());
+					}
+					io.github.axolotlclient.AxolotlClientCommon.getInstance().getConfigManager().load();
+				}
+			} catch (java.io.IOException ignored) {
+				// Cleanup only; must not mask the real assertions.
 			}
 		}
 	}
