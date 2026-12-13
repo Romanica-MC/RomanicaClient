@@ -42,6 +42,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload
 import net.minecraft.network.protocol.game.ServerboundEditBookPacket
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket
 import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket
+import net.minecraft.network.chat.Component
 import net.minecraft.world.effect.MobEffects
 
 /**
@@ -138,6 +139,7 @@ object EnforcementService {
 	}
 
 	private fun resetSessionState() {
+		RefusalNoticeThrottle.reset()
 		sessionLogged.clear()
 		lastSignAcceptedMs.set(0)
 		synchronized(movementLock) {
@@ -424,6 +426,7 @@ object EnforcementService {
 		if (violation != null) {
 			enforcedActions.incrementAndGet()
 			logOnce(violation, "refused outgoing sign packet ({})", violation)
+			notifyRefusal(SIGN_REFUSED_KEY)
 			return null
 		}
 		val now = System.currentTimeMillis()
@@ -431,6 +434,7 @@ object EnforcementService {
 		if (!PayloadRules.signWithinRate(last, now)) {
 			// Same player-visible outcome as the server's 1-per-2s cancel, without the VL entry.
 			logOnce("sign_rate", "held outgoing sign packet inside the 2s sign-edit rate window")
+			notifyRefusal(SIGN_RATE_KEY)
 			return null
 		}
 		lastSignAcceptedMs.compareAndSet(last, now)
@@ -442,10 +446,40 @@ object EnforcementService {
 		if (violation != null) {
 			enforcedActions.incrementAndGet()
 			logOnce(violation, "refused outgoing book packet ({})", violation)
+			notifyRefusal(BOOK_REFUSED_KEY)
 			return null
 		}
 		return book
 	}
+
+	/** Action-bar keys for a refused sign edit (oversize line / payload). */
+	const val SIGN_REFUSED_KEY = "imperiumclient.enforcement.sign_refused"
+
+	/** Action-bar key for a sign edit held inside the 1-per-2s rate window. */
+	const val SIGN_RATE_KEY = "imperiumclient.enforcement.sign_rate"
+
+	/** Action-bar key for a refused book edit. */
+	const val BOOK_REFUSED_KEY = "imperiumclient.enforcement.book_refused"
+
+	/**
+	 * Shows a refusal on the action bar so a dropped packet never reads as a client
+	 * bug ("I clicked save and nothing happened"). Rate-limited through
+	 * [RefusalNoticeThrottle]: a burst of refusals shows one line, not a stream.
+	 * Safe to call from any thread — delivery marshals onto the client thread.
+	 */
+	@JvmStatic
+	fun notifyRefusal(key: String) {
+		if (!RefusalNoticeThrottle.claim(System.currentTimeMillis())) {
+			return
+		}
+		val mc = Minecraft.getInstance() ?: return
+		mc.execute {
+			mc.player?.sendOverlayMessage(Component.translatable(key))
+		}
+	}
+
+	/** Total refusal notices shown/claimed (test hook; deltas pin the burst behaviour). */
+	fun refusalNotices(): Long = RefusalNoticeThrottle.notices()
 
 	// ── 3. Outgoing channel guard ───────────────────────────────────────────────
 

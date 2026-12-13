@@ -59,6 +59,7 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		if (ImperiumGametestSubsets.ci()) return; // headless "ci" subset: this suite is render-heavy, see ImperiumGametestSubsets
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		scopeAddressMatching();
+		refusalNoticeThrottle();
 		channelAllowlist();
 		registerListFiltering();
 		fabricRegisterPayloadFiltering();
@@ -91,6 +92,16 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 
 			long actions = EnforcementService.instance().enforcedActions();
 			check(actions == 0, "enforcement must never act on an out-of-scope connection (actions=" + actions + ")");
+
+			// Live feedback hook: two back-to-back refusals claim exactly one action-bar
+			// notice (the burst collapses), on the joined world.
+			long noticesBefore = EnforcementService.instance().refusalNotices();
+			context.runOnClient(client -> {
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+			});
+			check(EnforcementService.instance().refusalNotices() == noticesBefore + 1,
+				"a refusal burst must fire the feedback hook exactly once");
 
 			staleEnabledKeyCannotDisable(context);
 		}
@@ -199,6 +210,28 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 			check(!EnforcementService.instance().wouldBeInScope("example.org", "example.org"), "both sources out of scope stays out");
 		} finally {
 			EnforcementConfig.serverAllowlist.set(allowlist);
+		}
+	}
+
+	/**
+	 * Refused sign/book packets must reach the player exactly once per burst: the throttle
+	 * logic here (synthetic clock), and the live action-bar hook inside the world below
+	 * (two back-to-back {@code notifyRefusal} calls claim one notice).
+	 */
+	private void refusalNoticeThrottle() {
+		io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.reset();
+		long t0 = System.currentTimeMillis();
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0),
+			"first refusal of a burst is shown");
+		check(!io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 1_000),
+			"a repeat refusal inside the window is not shown again");
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 5_000),
+			"the window edge re-arms the notice");
+		// The keys the hook sends must resolve (not render as raw keys).
+		for (String key : List.of(EnforcementService.SIGN_REFUSED_KEY, EnforcementService.SIGN_RATE_KEY,
+				EnforcementService.BOOK_REFUSED_KEY)) {
+			String text = net.minecraft.network.chat.Component.translatable(key).getString();
+			check(!key.equals(text), "refusal feedback key must have lang text: " + key);
 		}
 	}
 
