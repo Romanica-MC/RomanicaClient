@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.hud.HudEditScreen
+import io.github.axolotlclient.modules.hud.HudManagerCommon
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -145,6 +146,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	// Callback hook for the HUD editor's context menu: the element whose settings the editor
 	// asked to open, consumed by init() right after the entries are built.
 	private var pendingHudEntry: HudEntry? = null
+
+	// Same hook for the title screen's client-settings circle: open the general options
+	// page inline as soon as the menu initialises (see requestGeneralSettings).
+	private var pendingGeneralSettings = false
+
+	// The HUD element shown in the settings page's sticky live preview (v3 HUD modules only).
+	private var previewHudEntry: HudEntry? = null
 	private val settingsRows = ArrayList<SettingsRow>()
 	private var settingsScroll = 0.0
 
@@ -192,6 +200,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			}
 			refilter()
 			openPendingHudEntrySettings()
+			openPendingGeneralSettings()
 			return
 		}
 
@@ -213,7 +222,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		) { minecraft!!.gui.setScreen(ProfilesScreen(this)) }
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
-		) { minecraft!!.gui.setScreen(ConfigStyles.createScreen(this, AxolotlClientCommon.getInstance().configManager.root)) }
+		) { openGeneralSettings() }
 
 		if (settingsEntry == null) {
 			addRenderableWidget(search)
@@ -230,6 +239,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		refilter()
 		openPendingHudEntrySettings()
+		openPendingGeneralSettings()
 	}
 
 	/**
@@ -243,6 +253,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (index >= 0) {
 			openSettings(index)
 		}
+	}
+
+	/** Consumes a title-screen request to open on the general options page (see companion). */
+	private fun openPendingGeneralSettings() {
+		if (!pendingGeneralSettings) return
+		pendingGeneralSettings = false
+		openGeneralSettings()
 	}
 
 	private fun refilter() {
@@ -469,8 +486,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	// inline settings panel
 
-	/** Top of the settings panel's scrollable row band. */
-	private fun settingsScrollTop(): Int = contentY() + listTopInset()
+	/** Top of the settings panel's scrollable row band (below the live preview, when shown). */
+	private fun settingsScrollTop(): Int =
+		contentY() + listTopInset() + if (v3() && previewHudEntry != null) PREVIEW_H + PREVIEW_GAP else 0
+
+	/** Top of the sticky live-preview band (v3 settings pages for HUD modules). */
+	private fun settingsPreviewTop(): Int = contentY() + listTopInset()
 
 	private fun settingsScrollBottom(): Int = contentY() + contentH()
 
@@ -532,11 +553,43 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		// A previously focused option widget is about to be discarded.
 		clearFocus()
 		settingsEntry = entry
+		// HUD modules get a live preview of their element (mockup 02); anything else none.
+		previewHudEntry = if (entry.id().startsWith("hud/")) {
+			HudManagerCommon.getInstance()!!.getEntries()
+				.firstOrNull { hud -> "hud/" + hud.getId().toString() == entry.id() }
+				?.also { hud -> hud.onBoundsUpdate() }
+		} else {
+			null
+		}
 		headerCacheW = -1 // the header switches to the module name; rebuild the cache
 		settingsScroll = 0.0
 		buildSettingsRows(entry.settings())
 		addSettingsWidgets()
 		layoutSettingsWidgets()
+	}
+
+	/** The id of the entry whose settings page is open, or null while the grid shows. */
+	@VisibleForTesting
+	fun settingsEntryId(): String? = settingsEntry?.id()
+
+	/** The HUD entry id rendered in the settings page's live preview, or null when there is none. */
+	@VisibleForTesting
+	fun settingsPreviewHudId(): String? = previewHudEntry?.getId()?.toString()
+
+	/**
+	 * Opens the general client options page inline, inside this shell — the page the old
+	 * standalone AxolotlClient screen hosts (docs/design/README.md: the old screens are a
+	 * hidden fallback only). Used by the All Settings pills and the title screen's circle.
+	 */
+	@VisibleForTesting
+	fun openGeneralSettings() {
+		if (settingsEntry?.id() == "general") return
+		selectCategory(MenuCategory.ALL)
+		if (query.isNotBlank()) {
+			search.setValue("") // fires the responder: clears the query and refilters
+		}
+		val index = visible.indexOfFirst { it.id() == "general" }
+		if (index >= 0) openSettings(index)
 	}
 
 	/** Closes the inline settings panel, restores the grid widgets and saves the config. */
@@ -545,6 +598,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (settingsEntry == null) return
 		stripSettingsWidgets()
 		settingsEntry = null
+		previewHudEntry = null
 		headerCacheW = -1 // the header switches back to the menu title; rebuild the cache
 		settingsScroll = 0.0
 		addRenderableWidget(search)
@@ -1337,6 +1391,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			)
 		}
 
+		// Sticky live preview (HUD modules only, mockup 02): the element rendered with the
+		// current settings over a checkerboard. Re-drawn every frame, so the option widgets
+		// (which mutate the element's options live) show through immediately.
+		previewHudEntry?.let { hud ->
+			drawPreview(graphics, hud, contentX(), settingsPreviewTop(), contentW(), PREVIEW_H)
+		}
+
 		val top = settingsScrollTop()
 		val bottom = settingsScrollBottom()
 		graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
@@ -1381,6 +1442,49 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val thumbY = top + ((bandH - thumbH) * (settingsScroll / max)).toInt()
 			Theme.roundRect(graphics, trackX, thumbY, 2, thumbH, Theme.ACCENT_HALF, 1f)
 		}
+	}
+
+	/** The settings page's live-preview band: checkerboard, then the element centred in it. */
+	private fun drawPreview(graphics: GuiGraphicsExtractor, hud: HudEntry, px: Int, py: Int, pw: Int, ph: Int) {
+		Theme.roundRect(graphics, px, py, pw, ph, Theme.FIELD, 6f)
+		graphics.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1)
+		var cy = py + 1
+		var row = 0
+		while (cy < py + ph - 1) {
+			var cellX = if (row % 2 == 0) 0 else -1
+			var cx = px + 1 + cellX * 8
+			while (cx < px + pw - 1) {
+				graphics.fill(
+					cx, cy, minOf(cx + 8, px + pw - 1), minOf(cy + 8, py + ph - 1),
+					if (Math.floorMod(cellX + row, 2) == 0) Theme.FIELD else Theme.PANEL_BASE
+				)
+				cx += 8
+				cellX++
+			}
+			cy += 8
+			row++
+		}
+		graphics.disableScissor()
+
+		// The element draws at its own screen bounds; translate that into the band and clip.
+		val bounds = hud.getTrueBounds()
+		val dx = px + maxOf(4, (pw - bounds.width()) / 2) - bounds.x()
+		val dy = py + maxOf(2, (ph - bounds.height()) / 2) - bounds.y()
+		graphics.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1)
+		val pose = graphics.pose()
+		pose.pushMatrix()
+		pose.translate(dx.toFloat(), dy.toFloat())
+		hud.render(graphics as AxoRenderContext, 0.05f)
+		pose.popMatrix()
+		graphics.disableScissor()
+
+		Theme.roundOutline(graphics, px, py, pw, ph, Theme.COMPONENT, 6f)
+		val label = Component.translatable("imperium.menu.live_preview").string
+		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 8
+		val lx = px + pw - labelW - 4
+		val ly = py + ph - 13
+		Theme.roundRect(graphics, lx, ly, labelW, 11, Theme.CARD_HOVER_BG, 5f)
+		graphics.text(font, ImperiumFonts.semibold(label), lx + 4, ly + 2, Theme.TEXT_SECONDARY, false)
 	}
 
 	private fun isRowSearchHit(row: SettingsRow): Boolean {
@@ -1608,7 +1712,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							return true
 						}
 						2 -> {
-							minecraft!!.gui.setScreen(ConfigStyles.createScreen(this, AxolotlClientCommon.getInstance().configManager.root))
+							openGeneralSettings()
 							return true
 						}
 					}
@@ -1621,7 +1725,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 						when (i) {
 							0 -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
 							1 -> minecraft!!.gui.setScreen(ProfilesScreen(this))
-							2 -> minecraft!!.gui.setScreen(ConfigStyles.createScreen(this, AxolotlClientCommon.getInstance().configManager.root))
+							2 -> openGeneralSettings()
 						}
 						return true
 					}
@@ -1802,6 +1906,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			return screen
 		}
 
+		/** Title screen client-settings circle: the general options page, inside this shell. */
+		@JvmStatic
+		fun requestGeneralSettings(parent: Screen?): ImperiumMenuScreen {
+			val screen = ImperiumMenuScreen(parent)
+			screen.pendingGeneralSettings = true
+			return screen
+		}
+
 		private const val HEADER_H = 30
 		private const val FOOTER_H = 28
 		private const val SIDEBAR_W = 92
@@ -1814,6 +1926,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		// Inline settings panel metrics (all inside the content area, right of the sidebar).
 		private const val SETTINGS_TITLE_H = 20
 		private const val SETTINGS_ROW_H = 22
+		private const val PREVIEW_H = 40
+		private const val PREVIEW_GAP = 6
 		private const val SETTINGS_HEADER_H = 16
 		private const val SETTINGS_WIDGET_W = 110
 		private const val SETTINGS_WIDGET_H = 20
