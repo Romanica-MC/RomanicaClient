@@ -58,7 +58,7 @@ class Hitboxes : AbstractModule() {
     @JvmField
     val enabled = BooleanOption("enabled", false)
     @JvmField
-    val showEyeLine = BooleanOption("show_eye_line", true)
+    val showEyeLine = BooleanOption("hitboxes.show_eye_line", true)
     @JvmField
     val playerColor = ColorOption("hitboxes.player_color", Color(0xFFFFFFFF.toInt()))
     @JvmField

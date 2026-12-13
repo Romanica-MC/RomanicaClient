@@ -9,7 +9,7 @@ markers). What ships here:
 | Piece | Where | Status |
 |---|---|---|
 | Legion status HUD | `LegionHud` (`imperiumclient:legionhud`) | shell — fed by `LegionStateRegistry`, invisible until the server channel exists |
-| Breadcrumbs | `BreadcrumbsHud` (`imperiumclient:breadcrumbshud`) + `BreadcrumbManager` | done — keybind drop/clear, per-dimension persistence, age labels, auto-expire |
+| Breadcrumbs | `BreadcrumbsHud` (`imperiumclient:breadcrumbshud`) + `BreadcrumbManager` | done — keybind drop/clear, per-server/world + per-dimension persistence, age labels, auto-expire |
 | Explosion boxes | `ExplosionBoxes` + `ExplosionBoxRendererMixin` | done — translucent blast-radius cube for the TNT fuse duration |
 | Cannon playback/view | `CannonTrajectory` + `TntTrajectory` | done — predicted TNT arc while holding TNT and for live primed TNT, with a blast box at the predicted landing site; frame-stepped playback of recorded flights still open (see Next steps) |
 | Patchcrumbs (siege markers) | — | not built; when sieges exist server-side they can ride the breadcrumb mechanism |
@@ -35,8 +35,10 @@ record LegionState(String name, int onlineMembers, int totalMembers, long power,
   at your feet; `key.legions.breadcrumbs_clear` (unbound by default) clears all.
 - Persistence reuses the WaypointManager serialization pattern in a **separate** blob: a
   `breadcrumbs_data` `StringOption` inside the module config holds a JSON array of
-  `{"name","x","y","z","dimension","droppedAt"}` — per-dimension, profile-aware for free,
-  and waypoints files are untouched.
+  `{"name","x","y","z","dimension","droppedAt","scope"}` — keyed by server address
+  (`server:<ip>`) or singleplayer world (`singleplayer:<levelId>`) plus dimension,
+  profile-aware for free, and waypoints files are untouched. Pre-scope blobs (no
+  `scope` member) are ignored on load rather than attributed to a server.
 - HUD rows are WaypointsHud-style distance labels with age: `1 42m 5m ago`, plus the same
   rotating direction arrow.
 - Auto-expire: never / 5 / 15 / 60 minutes (default 15). Expiry is enforced lazily by the
