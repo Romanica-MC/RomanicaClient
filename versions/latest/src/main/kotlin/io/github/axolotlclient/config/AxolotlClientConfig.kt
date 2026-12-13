@@ -166,6 +166,12 @@ class AxolotlClientConfig : AxolotlClientConfigCommon() {
         FarmingProtections.requestRemesh()
     }
 
+    // "High-detail textures" (issue #28): records the launcher preference now and
+    // applies the EFFECTS pack selection on the client tick (see HighDetailTextures).
+    override fun onHighDetailTexturesChanged(enabled: Boolean) {
+        io.github.axolotlclient.imperium.textures.HighDetailTextures.requestApply(enabled)
+    }
+
     override fun updateHitColor(value: Color) {
         val texture: DynamicTexture =
             ((Minecraft.getInstance().gameRenderer.overlayTexture()) as OverlayTextureAccessor).`axolotlclient$getTexture`()

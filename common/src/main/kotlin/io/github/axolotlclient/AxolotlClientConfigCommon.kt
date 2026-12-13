@@ -477,6 +477,8 @@ abstract class AxolotlClientConfigCommon {
     val lightOverlayCategory: OptionCategory = OptionCategory.create("lightLevelOverlay")
     @JvmField
     val performance: OptionCategory = OptionCategory.create("performance")
+    @JvmField
+    val highDetailTexturesCategory: OptionCategory = OptionCategory.create("highDetailTextures")
 
     @JvmField
     val creditsBGM = BooleanOption("creditsBGM", true)
@@ -493,6 +495,12 @@ abstract class AxolotlClientConfigCommon {
     // "What's new" entry; clears the unread dot. Internal state, never shown as a setting.
     @JvmField
     val changelogLastSeenId = StringOption("changelog.last_seen_id", "")
+
+    // "High-detail textures" (issue #28 / RomanicaLauncher#15): enables the EFFECTS pack
+    // above BASE right away and records the preference for the launcher (feature mods load
+    // at launch only). Off by default for the FPS/memory cost. Contract: docs/high-detail-textures.md.
+    @JvmField
+    val highDetailTexturesEnabled = BooleanOption("high_detail_textures.enabled", false) { onHighDetailTexturesChanged(it) }
 
     @JvmField
     val config: OptionCategory = OptionCategory.create("config")
@@ -602,6 +610,9 @@ abstract class AxolotlClientConfigCommon {
         lowHpTintCategory.add(lowHpMinOpacity)
         rendering.add(lowHpTintCategory)
 
+        highDetailTexturesCategory.add(highDetailTexturesEnabled)
+        rendering.add(highDetailTexturesCategory)
+
         farming.add(farmingOverlay)
         farming.add(farmingHoeOnly)
         farming.add(farmingStyle)
@@ -685,6 +696,15 @@ abstract class AxolotlClientConfigCommon {
      * re-meshes the world so the (statically baked) chunk geometry picks the change up.
      */
     protected open fun onFarmingRenderHidesChanged() {
+    }
+
+    /**
+     * Fired whenever the "High-detail textures" preference changes (menu toggle or
+     * config load). The version-side override applies the EFFECTS pack selection on
+     * the client tick and records the preference for the launcher; see
+     * docs/high-detail-textures.md.
+     */
+    protected open fun onHighDetailTexturesChanged(enabled: Boolean) {
     }
 
     companion object {
