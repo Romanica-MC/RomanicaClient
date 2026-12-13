@@ -89,6 +89,9 @@ object EnforcementService {
 	private val hookPulse = AtomicLong()
 	private val enforcedActions = AtomicLong()
 
+	/** Times the movement snapshot actually ran (evidence: stays flat while out of scope). */
+	private val snapshotCount = AtomicLong()
+
 	/** Per-connection scope decision (weak: connections must not leak via the cache). */
 	private val scopeCache = WeakHashMap<Connection, Boolean>()
 
@@ -151,6 +154,15 @@ object EnforcementService {
 	}
 
 	// ── Scope ───────────────────────────────────────────────────────────────────
+
+	/**
+	 * Scope decision for the connection the client is currently playing on (the tick
+	 * snapshot's gate). No connection yet (still logging in) is out of scope.
+	 */
+	private fun isCurrentConnectionInScope(client: Minecraft): Boolean {
+		val connection = client.connection?.connection ?: return false
+		return isConnectionInScope(connection)
+	}
 
 	/**
 	 * True when this connection is an enforced connection: not a memory
@@ -362,6 +374,17 @@ object EnforcementService {
 			movementState = null
 			return
 		}
+		if (!isCurrentConnectionInScope(client)) {
+			// Out of scope (singleplayer, other servers): the clamp can never read this
+			// snapshot — processOutgoing returns before sanitizeMovement — so skip the
+			// per-tick block/effect probes entirely (the cache lookup is the whole cost).
+			// In-scope behaviour is unchanged: same snapshot, computed every tick.
+			if (movementState != null) {
+				movementState = null
+			}
+			return
+		}
+		snapshotCount.incrementAndGet()
 		val speed = player.getEffect(MobEffects.SPEED)
 		val jumpBoost = player.getEffect(MobEffects.JUMP_BOOST)
 		val blockBelow = blockPath(player, -1)
@@ -574,4 +597,7 @@ object EnforcementService {
 
 	/** Times the layer actually acted on a scoped connection (clamp/refusal/suppression). */
 	fun enforcedActions(): Long = enforcedActions.get()
+
+	/** Times the per-tick movement snapshot actually ran (evidence hook, like [hookPulse]). */
+	fun snapshotCount(): Long = snapshotCount.get()
 }

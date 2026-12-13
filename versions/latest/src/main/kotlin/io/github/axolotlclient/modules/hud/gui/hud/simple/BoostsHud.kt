@@ -55,6 +55,9 @@ class BoostsHud : TextHudEntry(80, 11, true) {
 
     private val mc: Minecraft = super.client as Minecraft
 
+    /** Formatted remaining-time text per boost id, keyed by the whole-second value it was formatted for. */
+    private val remainingCache = HashMap<String, Pair<Long, String>>()
+
     init {
         background = BooleanOption("background", false)
     }
@@ -62,6 +65,7 @@ class BoostsHud : TextHudEntry(80, 11, true) {
     override fun renderComponent(graphics: AxoRenderContext, delta: Float) {
         val boosts = BoostRegistry.active()
         if (boosts.isEmpty()) {
+            remainingCache.clear()
             if (getContentWidth() != 0 || getContentHeight() != 0) {
                 setContentWidth(0)
                 setContentHeight(0)
@@ -73,14 +77,20 @@ class BoostsHud : TextHudEntry(80, 11, true) {
         var x = contentPos.x().toInt()
         var y = contentPos.y().toInt()
         val lineHeight = mc.font.lineHeight + 1
+        val textColorInt = textColor.get().toInt()
+        val shadowValue = shadow.get()
+        val showRemainingValue = showRemaining.get()
+        val secondsColor = if (overrideColor.get()) durationColor.get().toInt() else textColorInt
+        val now = System.currentTimeMillis()
         var width = 0
         for (boost in boosts) {
-            val cursor = graphics.`br$drawString`(boost.name(), x, y, textColor.get().toInt(), shadow.get())
+            val cursor = graphics.`br$drawString`(boost.name(), x, y, textColorInt, shadowValue)
             var end = cursor
-            if (showRemaining.get()) {
-                val remaining = boost.endsAtEpochMs() - System.currentTimeMillis()
-                val secondsColor = if (overrideColor.get()) durationColor.get().toInt() else textColor.get().toInt()
-                end = graphics.`br$drawString`(" " + formatRemaining(remaining), cursor, y, secondsColor, shadow.get())
+            if (showRemainingValue) {
+                end = graphics.`br$drawString`(
+                    " " + formatRemaining(boost.id(), boost.endsAtEpochMs() - now),
+                    cursor, y, secondsColor, shadowValue
+                )
             }
             width = max(width, end - x)
             y += lineHeight
@@ -116,21 +126,32 @@ class BoostsHud : TextHudEntry(80, 11, true) {
         return options
     }
 
+    /**
+     * Remaining-time text for [ms], memoized per boost id per whole second: the text only
+     * changes once a second, so formatting (and its string allocation) runs at most once
+     * per reported second per boost instead of every frame. Stale ids are dropped when
+     * the registry empties (see the empty branch in renderComponent).
+     */
+    private fun formatRemaining(id: String, ms: Long): String {
+        val seconds = max(0, (ms + 999) / 1000)
+        val hit = remainingCache[id]
+        if (hit != null && hit.first == seconds) {
+            return hit.second
+        }
+        val text = when {
+            seconds < 60 -> "${seconds}s"
+            else -> {
+                val minutes = seconds / 60
+                if (minutes < 60) "${minutes}m${seconds % 60}s" else "${minutes / 60}h${minutes % 60}m"
+            }
+        }
+        remainingCache[id] = Pair(seconds, text)
+        return text
+    }
+
     companion object {
         @JvmField
         val ID: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "boostshud")
         private const val PLACEHOLDER = "Boosts"
-
-        private fun formatRemaining(ms: Long): String {
-            val seconds = max(0, (ms + 999) / 1000)
-            if (seconds < 60) {
-                return "${seconds}s"
-            }
-            val minutes = seconds / 60
-            if (minutes < 60) {
-                return "${minutes}m${seconds % 60}s"
-            }
-            return "${minutes / 60}h${minutes % 60}m"
-        }
     }
 }

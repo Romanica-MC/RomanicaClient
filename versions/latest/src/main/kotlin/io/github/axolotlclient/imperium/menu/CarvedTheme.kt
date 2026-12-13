@@ -24,9 +24,12 @@ package io.github.axolotlclient.imperium.menu
 
 import java.util.Locale
 
+import com.mojang.blaze3d.platform.NativeImage
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.client.resources.model.sprite.SpriteId
 import net.minecraft.resources.Identifier
@@ -65,25 +68,104 @@ object CarvedTheme {
 
 	private val STONE_TILE = Identifier.withDefaultNamespace("block/deepslate_tiles")
 
+	private val STONE_TEXTURE = Identifier.withDefaultNamespace("textures/block/deepslate_tiles.png")
+
+	/** Edge length of the baked stone texture (16x16 stone tiles) drawn by [drawStoneFill]. */
+	private const val BAKE_SIZE = 256
+
+	private const val BAKE_TILES = BAKE_SIZE / 16
+
+	private val STONE_BAKE_ID = Identifier.fromNamespaceAndPath("imperiumclient", "carved_stone")
+
+	/** The baked [BAKE_SIZE] stone texture, or null while unbuilt / after a failed bake. */
+	private var bakedStone: Identifier? = null
+
+	/** Bake-once latch: a failed bake falls back to the per-tile loop for the session. */
+	private var bakeAttempted = false
+
 	/**
 	 * Tiles the vanilla deepslate-tiles block sprite across the area and lays the warm dark stone
 	 * overlay on top, so the texture reads as a chiseled panel instead of a bright block texture.
 	 * Only whole 16px cells are drawn (a squeezed edge cell would smear), so callers should fill a
 	 * base colour first.
+	 *
+	 * The tiling runs over a baked 256px [DynamicTexture] (see [ensureBakedStone]): the bake is
+	 * periodic every 16px, so clamped sub-rectangle blits of it are pixel-identical to the old
+	 * one-blit-per-cell loop at ~1/256th the submissions (a full-screen panel went from ~8,100
+	 * blits/frame to ~40). If the bake is unavailable the per-tile loop below remains as fallback.
 	 */
 	@JvmStatic
 	fun drawStoneFill(graphics: GuiGraphicsExtractor, x: Int, y: Int, width: Int, height: Int) {
-		val sprite = graphics.getSprite(SpriteId(TextureAtlas.LOCATION_BLOCKS, STONE_TILE))
-		var ty = y
-		while (ty + 16 <= y + height) {
-			var tx = x
-			while (tx + 16 <= x + width) {
-				graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, tx, ty, 16, 16)
-				tx += 16
+		val texWidth = width / 16 * 16
+		val texHeight = height / 16 * 16
+		val baked = ensureBakedStone()
+		if (baked != null) {
+			var ty = y
+			while (ty < y + texHeight) {
+				val blitHeight = minOf(BAKE_SIZE, y + texHeight - ty)
+				var tx = x
+				while (tx < x + texWidth) {
+					val blitWidth = minOf(BAKE_SIZE, x + texWidth - tx)
+					graphics.blit(RenderPipelines.GUI_TEXTURED, baked, tx, ty, 0f, 0f, blitWidth, blitHeight, BAKE_SIZE, BAKE_SIZE)
+					tx += BAKE_SIZE
+				}
+				ty += BAKE_SIZE
 			}
-			ty += 16
+		} else {
+			val sprite = graphics.getSprite(SpriteId(TextureAtlas.LOCATION_BLOCKS, STONE_TILE))
+			var ty = y
+			while (ty + 16 <= y + height) {
+				var tx = x
+				while (tx + 16 <= x + width) {
+					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, tx, ty, 16, 16)
+					tx += 16
+				}
+				ty += 16
+			}
 		}
 		graphics.fill(x, y, x + width, y + height, STONE_OVERLAY)
+	}
+
+	/**
+	 * Bakes the deepslate-tiles texture into one 256x256 [DynamicTexture] on first use.
+	 * One-time snapshot (same lifetime as other mod-baked textures): a mid-session
+	 * resource-pack reload does not re-bake — worst case the panel keeps the pre-reload
+	 * stone until restart. Any failure latches [bakeAttempted] and the caller falls back
+	 * to per-tile sprite blits permanently; the vanilla texture always exists, so the
+	 * fallback is belt-and-braces for exotic resource setups.
+	 */
+	private fun ensureBakedStone(): Identifier? {
+		bakedStone?.let { return it }
+		if (bakeAttempted) {
+			return null
+		}
+		bakeAttempted = true
+		val client = Minecraft.getInstance() ?: return null
+		val image = try {
+			client.resourceManager.open(STONE_TEXTURE).use { NativeImage.read(it) }
+		} catch (e: Exception) {
+			return null
+		}
+		if (image.width != 16 || image.height != 16) {
+			image.close()
+			return null
+		}
+		val baked = NativeImage(BAKE_SIZE, BAKE_SIZE, false)
+		val pixels = image.getPixelsABGR()
+		for (tileY in 0 until BAKE_TILES) {
+			for (tileX in 0 until BAKE_TILES) {
+				for (py in 0 until 16) {
+					for (px in 0 until 16) {
+						baked.setPixelABGR(tileX * 16 + px, tileY * 16 + py, pixels[py * 16 + px])
+					}
+				}
+			}
+		}
+		image.close()
+		val texture = DynamicTexture({ STONE_BAKE_ID.toString() }, baked)
+		client.textureManager.register(STONE_BAKE_ID, texture)
+		bakedStone = STONE_BAKE_ID
+		return STONE_BAKE_ID
 	}
 
 	/**
