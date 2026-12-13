@@ -53,7 +53,8 @@
       "io.github.axolotlclient.ClientAuthGameTest",
       "io.github.axolotlclient.ChangelogGameTest",
       "io.github.axolotlclient.HighDetailTexturesGameTest",
-      "io.github.axolotlclient.MenuIconsGameTest"
+      "io.github.axolotlclient.MenuIconsGameTest",
+      "io.github.axolotlclient.BoostsLegionHudCollapseGameTest"
     ]
   },
   "depends": {

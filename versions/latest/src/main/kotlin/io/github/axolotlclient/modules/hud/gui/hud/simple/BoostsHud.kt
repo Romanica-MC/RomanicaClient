@@ -65,12 +65,7 @@ class BoostsHud : TextHudEntry(80, 11, true) {
     override fun renderComponent(graphics: AxoRenderContext, delta: Float) {
         val boosts = BoostRegistry.active()
         if (boosts.isEmpty()) {
-            remainingCache.clear()
-            if (getContentWidth() != 0 || getContentHeight() != 0) {
-                setContentWidth(0)
-                setContentHeight(0)
-                onBoundsUpdate()
-            }
+            collapseToEmpty()
             return
         }
 
@@ -104,9 +99,21 @@ class BoostsHud : TextHudEntry(80, 11, true) {
 
     override fun render(context: AxoRenderContext, delta: Float) {
         if (BoostRegistry.active().isEmpty()) {
-            return // hidden when idle, even in a fixed-size layout
+            // Hidden when idle, even in a fixed-size layout — but collapse first, or the
+            // last measured box keeps haunting the editor and hit-testing (issue #62).
+            collapseToEmpty()
+            return
         }
         super.render(context, delta)
+    }
+
+    private fun collapseToEmpty() {
+        remainingCache.clear()
+        if (getContentWidth() != 0 || getContentHeight() != 0) {
+            setContentWidth(0)
+            setContentHeight(0)
+            onBoundsUpdate()
+        }
     }
 
     override fun renderPlaceholderComponent(graphics: AxoRenderContext, delta: Float) {
@@ -134,7 +141,7 @@ class BoostsHud : TextHudEntry(80, 11, true) {
      * Remaining-time text for [ms], memoized per boost id per whole second: the text only
      * changes once a second, so formatting (and its string allocation) runs at most once
      * per reported second per boost instead of every frame. Stale ids are dropped when
-     * the registry empties (see the empty branch in renderComponent).
+     * the registry empties (see [collapseToEmpty]).
      */
     private fun formatRemaining(id: String, ms: Long): String {
         val seconds = max(0, (ms + 999) / 1000)
