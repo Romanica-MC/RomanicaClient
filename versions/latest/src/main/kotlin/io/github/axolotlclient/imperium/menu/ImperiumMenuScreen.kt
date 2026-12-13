@@ -355,7 +355,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (!v3()) {
 			return max(2, (contentW() + GAP) / (120 + GAP))
 		}
-		return if (contentW() >= 3 * V3_MIN_CARD_W + 2 * V3_CARD_GAP) 3 else 2
+		return MenuGrid.v3Columns(contentW())
 	}
 
 	private fun cardH(): Int = if (v3()) V3_CARD_H else CARD_H
@@ -370,7 +370,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun maxScroll(): Double {
 		val rows = (visible.size + columns() - 1) / columns()
-		return max(0.0, rows * (cardH() + cardGap()) - cardGap() - contentH().toDouble())
+		// Cards start listTopInset() below contentY (cardY), so the scrollable distance to
+		// bring the last row's bottom to the band bottom includes that inset; without it
+		// the last row stops short of the fold (proven by the #44 gametest at 1 column).
+		return max(0.0, listTopInset() + rows * (cardH() + cardGap()) - cardGap() - contentH().toDouble())
 	}
 
 	private fun inContent(x: Double, y: Double): Boolean =
@@ -414,6 +417,37 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun visibleEntries(): List<MenuEntry> = visible
+
+	/** Grid geometry for layout tests (issue #44): column count, content/card widths, card origins. */
+	@VisibleForTesting
+	fun gridColumns(): Int = columns()
+
+	@VisibleForTesting
+	fun contentWidthPx(): Int = contentW()
+
+	@VisibleForTesting
+	fun cardWidthPx(): Int = cardW()
+
+	@VisibleForTesting
+	fun cardLeftPx(index: Int): Int = cardX(index)
+
+	/** Top and bottom of the scrollable content band, in GUI coordinates. */
+	@VisibleForTesting
+	fun contentBand(): IntArray = intArrayOf(contentY(), contentY() + contentH())
+
+	@VisibleForTesting
+	fun maxScrollAmount(): Double = maxScroll()
+
+	/** Scrolls the grid to its end (test hook; restores via [clearGridScrollForTest]). */
+	@VisibleForTesting
+	fun scrollGridToEndForTest() {
+		scroll = maxScroll()
+	}
+
+	@VisibleForTesting
+	fun clearGridScrollForTest() {
+		scroll = 0.0
+	}
 
 	/** Centre of the card body (away from the actions), in GUI coordinates. */
 	@VisibleForTesting
@@ -1842,7 +1876,6 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_CARD_H = 39            // 78 px cards, radius 22 -> 11
 		private const val V3_CARD_R = 11f
 		private const val V3_CARD_GAP = 8           // 16 px grid gap
-		private const val V3_MIN_CARD_W = 80
 		private const val V3_WELL = 23              // 46 px icon well, radius 14 -> 7
 		private const val V3_WELL_R = 7f
 		private const val V3_SEARCH_W = 150         // 300 px search pill, height 36 -> 18
