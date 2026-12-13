@@ -248,10 +248,27 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private fun refilter() {
 		visible = allEntries
 			.filter { e: MenuEntry -> category == MenuCategory.ALL || e.category() == category }
-			.filter { e: MenuEntry -> e.matches(query) }
+			.filter { entry: MenuEntry ->
+				// Resolve translated setting labels here, on the query-change path, so
+				// neither matching nor the card tag pays for translations per frame.
+				val labels = if (query.isBlank()) {
+					emptyList()
+				} else {
+					entry.settingNames().map { nameKey: String -> translateSettingLabel(nameKey) }
+				}
+				entry.matchedSettingLabel = entry.settingMatchLabel(query, labels)
+				entry.matches(query, labels)
+			}
 			.sortedWith(compareByDescending<MenuEntry> { pinnedIds.contains(it.id()) }.thenBy { it.name().lowercase(Locale.ROOT) })
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
 	}
+
+	private fun translateSettingLabel(nameKey: String): String =
+		try {
+			AxoI18n.translate(nameKey)
+		} catch (_: AbstractMethodError) {
+			nameKey // no bridge implementation (plain unit tests); the raw key still searches
+		}
 
 	private fun v3(): Boolean =
 		AxolotlClient.config().menuTheme.get() == AxolotlClientConfigCommon.MenuTheme.IMPERIUM
@@ -439,6 +456,21 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	fun isCardBlocked(index: Int): Boolean =
 		index >= 0 && index < visible.size && isBlocked(visible[index])
 
+	/** The tag line the card renders (blocked reason, pin, or matched setting), or null. */
+	@VisibleForTesting
+	fun cardTagText(index: Int): String? =
+		if (index >= 0 && index < visible.size) cardTag(visible[index]) else null
+
+	private fun cardTag(entry: MenuEntry): String? {
+		val settingLabel = entry.matchedSettingLabel
+		return when {
+			isBlocked(entry) -> Component.translatable("imperium.menu.blocked").string
+			pinnedIds.contains(entry.id()) -> Component.translatable("imperium.menu.pin").string
+			settingLabel != null -> Component.translatable("imperium.menu.setting_match", settingLabel).string
+			else -> null
+		}
+	}
+
 	/** Centre of a sidebar category row, in GUI coordinates. */
 	@VisibleForTesting
 	fun categoryCenter(target: MenuCategory): IntArray {
@@ -536,6 +568,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		settingsScroll = 0.0
 		buildSettingsRows(entry.settings())
 		addSettingsWidgets()
+		scrollToFirstSearchHit()
 		layoutSettingsWidgets()
 	}
 
@@ -573,6 +606,33 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** How far the settings rows are currently scrolled down, in pixels. */
 	@VisibleForTesting
 	fun settingsScrollAmount(): Double = settingsScroll
+
+	/**
+	 * Y of the first search-hit row relative to the scroll band's top, or -1 when no
+	 * row matches the active query. In view when between 0 and the band height.
+	 */
+	@VisibleForTesting
+	fun firstSearchHitRowY(): Int {
+		var y = 0
+		for (row in settingsRows) {
+			if (isRowSearchHit(row)) return y - settingsScroll.toInt()
+			y += rowAdvance(row)
+		}
+		return -1
+	}
+
+	/** Scrolls so the first row matching the active query is at the band's top. */
+	private fun scrollToFirstSearchHit() {
+		if (query.isBlank()) return
+		var y = 0
+		for (row in settingsRows) {
+			if (isRowSearchHit(row)) {
+				settingsScroll = Mth.clamp(y.toDouble(), 0.0, maxSettingsScroll())
+				return
+			}
+			y += rowAdvance(row)
+		}
+	}
 
 	/** A point over the settings row band (safe scroll target), in GUI coordinates. */
 	@VisibleForTesting
@@ -1274,16 +1334,17 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 			// reason / tag line, bottom-left
 			val pinned = pinnedIds.contains(entry.id())
-			val tag: String? = when {
-				blocked -> Component.translatable("imperium.menu.blocked").string
-				pinned -> Component.translatable("imperium.menu.pin").string
-				else -> null
-			}
+			val tag: String? = cardTag(entry)
 			if (tag != null) {
 				val tagText = ImperiumFonts.truncate(font, tag, cardW() - (cardTagX(x) - x) - 3 * 15 - 4)
+				val tagColor = when {
+					blocked -> Theme.BLOCKED_TAG
+					entry.matchedSettingLabel != null && !pinned -> Theme.TEXT_ACCENT
+					else -> Theme.TEXT_DISABLED
+				}
 				graphics.text(
 					font, ImperiumFonts.label(tagText), cardTagX(x), y + cardH() - 13,
-					if (blocked) Theme.BLOCKED_TAG else Theme.TEXT_DISABLED, false
+					tagColor, false
 				)
 			}
 

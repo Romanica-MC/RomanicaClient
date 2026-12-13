@@ -1130,6 +1130,7 @@
 	"imperium.menu.enabled_count": "%s enabled",
 	"imperium.menu.blocked": "Blocked by this server",
 	"imperium.menu.pin": "Pin",
+	"imperium.menu.setting_match": "Setting: %s",
 	"imperium.title.play": "Play Romanica",
 	"imperium.title.players": "%s online",
 	"imperium.title.switch_account": "Switch account",
