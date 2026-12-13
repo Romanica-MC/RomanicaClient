@@ -91,7 +91,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	private fun accountY(): Int = INSET
 
 	private fun accountName(): String {
-		val account = Auth.getInstance().getCurrent() ?: return "Offline"
+		val account = Auth.getInstance().getCurrent()
+			?: return Component.translatable("imperium.title.offline").string
 		return account.name
 	}
 
