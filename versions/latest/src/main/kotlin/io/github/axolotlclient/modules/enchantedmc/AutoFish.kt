@@ -31,6 +31,8 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
+import io.github.axolotlclient.imperium.AfkAcknowledgement
+import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.mixin.FishingHookAccessor
 import io.github.axolotlclient.mixin.MinecraftClientAccessor
@@ -78,13 +80,23 @@ class AutoFish : AbstractModule() {
         category.add(enabled, delayMin, delayMax, autoRecast, pauseInMenus)
         AxolotlClientCommon.getInstance().getConfig().addCategory(category)
         toggleKey.`br$registerOnConsumeClick`(Runnable {
-            if (ServerGating.granted(ServerGating.AUTO_FISH)) {
+            if (!ServerGating.granted(ServerGating.AUTO_FISH)) {
+                // No server grant: the module stays locked (rule 1) — no dialog either.
+            } else if (!AfkAcknowledgement.isAcknowledgedForCurrentServer()) {
+                // Granted but the per-server AFK acknowledgement is still outstanding:
+                // "Read before enabling" first, enable only on Accept (rule 4).
+                AfkAcknowledgementScreen.show(client.gui.screen(), Runnable { enabled.set(true) })
+            } else {
                 enabled.toggle()
             }
         })
         // Server-denyable through the block_mods channel too (FeatureDisabler pattern).
         FeatureDisablerCommon.registerDeniable(ServerGating.AUTO_FISH, enabled)
-        Events.DISCONNECT.register(Runnable { this.resetState() })
+        // Spec #10 §3: automation turns OFF on disconnect (not merely resets its timers).
+        Events.DISCONNECT.register(Runnable {
+            enabled.set(false)
+            this.resetState()
+        })
     }
 
     override fun tick() {
@@ -98,6 +110,13 @@ class AutoFish : AbstractModule() {
 
         val player = client.player
         if (player == null) {
+            resetState()
+            return
+        }
+        // Spec #10 §3: automation turns OFF on death and on window focus loss — it must
+        // never resume unattended after either (the player re-enables it deliberately).
+        if (player.isDeadOrDying || !client.window.isFocused) {
+            enabled.set(false)
             resetState()
             return
         }

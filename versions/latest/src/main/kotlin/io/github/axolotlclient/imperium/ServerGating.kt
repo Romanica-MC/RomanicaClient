@@ -69,6 +69,13 @@ object ServerGating {
 	/** Generic rate-budget lock text for modules that do not carry their own key. */
 	const val RATE_LIMITED_KEY = "imperiumclient.gate.rate_limited"
 
+	/**
+	 * Lock text while a granted automation module awaits its AFK acknowledgement
+	 * for this server (docs/server-gated-features.md rule 4). The grant alone does
+	 * not open auto_fish/auto_click — see [AfkAcknowledgement].
+	 */
+	const val ACK_REQUIRED_KEY = "imperiumclient.gate.ack_required"
+
 	/** The three v2 tiers an id can resolve to. */
 	enum class Tier {
 		/** Usable (explicit allow, or singleplayer). */
@@ -113,7 +120,7 @@ object ServerGating {
 	@JvmOverloads
 	fun enforce(option: ForceableBooleanOption, moduleId: String, lockReasonKey: String, rateReasonKey: String = RATE_LIMITED_KEY) {
 		val session = ImperiumClientSession.getInstance()
-		val locked: Boolean
+		var locked: Boolean
 		var reason = lockReasonKey
 		when (tier(moduleId)) {
 			Tier.GRANTED -> locked = false
@@ -125,8 +132,19 @@ object ServerGating {
 			}
 			Tier.LOCKED -> locked = true
 		}
+		// The AFK acknowledgement (rule 4) is required IN ADDITION to the grant for
+		// auto_fish/auto_click: a granted-but-unacknowledged module stays locked with
+		// the ack reason until the dialog is accepted for this server. An external
+		// force-off (block_mods ban) still wins — never overwrite its reason.
+		val oursNow = lockReasonKey == option.reason || rateReasonKey == option.reason || ACK_REQUIRED_KEY == option.reason
+		if (!locked && AfkAcknowledgement.requiresAcknowledgement(moduleId)
+			&& !AfkAcknowledgement.isAcknowledgedForCurrentServer()
+			&& !(option.isForceOff && !oursNow)) {
+			locked = true
+			reason = ACK_REQUIRED_KEY
+		}
 		// LIMITED with budget left: same clearing path as GRANTED.
-		val ours = lockReasonKey == option.reason || rateReasonKey == option.reason
+		val ours = oursNow
 		if (locked) {
 			// Also re-set when the reason changes (lock <-> rate): the option may already be
 			// force-off with our OTHER key from a previous tier.
