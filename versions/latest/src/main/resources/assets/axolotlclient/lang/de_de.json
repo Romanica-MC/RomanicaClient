@@ -274,6 +274,7 @@
 	"imperium.menu.enabled_count": "%s aktiv",
 	"imperium.menu.blocked": "Von diesem Server blockiert",
 	"imperium.menu.pin": "Anheften",
+	"imperium.menu.setting_match": "Einstellung: %s",
 	"imperium.title.play": "Romanica spielen",
 	"imperium.title.players": "%s online",
 	"imperium.title.switch_account": "Konto wechseln",

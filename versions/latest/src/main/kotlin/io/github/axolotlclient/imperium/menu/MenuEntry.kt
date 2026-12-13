@@ -26,6 +26,7 @@ import java.util.Locale
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
+import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.api.options.OptionCategory
 import net.minecraft.world.item.ItemStack
 
@@ -50,6 +51,14 @@ class MenuEntry(
 	var cachedIcon: ItemStack? = null
 		private set
 
+	/**
+	 * Display label of the first setting that matched the current search, set by the
+	 * screen when it refilters (query change) so the card tag never resolves
+	 * translations per frame. Null when the module matched by name/id, the query is
+	 * blank, or no setting matched.
+	 */
+	var matchedSettingLabel: String? = null
+
 	fun cacheIcon(icon: ItemStack) {
 		if (cachedIcon == null) cachedIcon = icon
 	}
@@ -72,10 +81,51 @@ class MenuEntry(
 		}
 	}
 
-	fun matches(query: String): Boolean {
+	/** Option (lang) names of this entry's settings, in settings-page row order. */
+	fun settingNames(): List<String> {
+		val names = ArrayList<String>()
+		appendSettingNames(settings, names)
+		return names
+	}
+
+	private fun appendSettingNames(category: OptionCategory, names: MutableList<String>) {
+		for (option: Option<*> in category.options) {
+			names.add(option.name)
+		}
+		for (sub in category.subCategories) {
+			appendSettingNames(sub, names)
+		}
+	}
+
+	/**
+	 * True when [query] matches the module name/id, a translated setting label in
+	 * [settingLabels] (aligned with [settingNames], resolved by the caller on the
+	 * query-change path), or a setting's raw (lang-key) name.
+	 */
+	fun matches(query: String, settingLabels: List<String> = emptyList()): Boolean {
 		if (query.isBlank()) return true
 		val q = query.lowercase(Locale.ROOT).trim()
-		return name.lowercase(Locale.ROOT).contains(q) || id.lowercase(Locale.ROOT).contains(q)
+		if (name.lowercase(Locale.ROOT).contains(q) || id.lowercase(Locale.ROOT).contains(q)) return true
+		if (settingLabels.any { label: String -> label.lowercase(Locale.ROOT).contains(q) }) return true
+		return settingNames().any { optionName: String -> optionName.lowercase(Locale.ROOT).contains(q) }
+	}
+
+	/**
+	 * The display label of the first setting matching [query], for the card tag.
+	 * Null when the query is blank, the module itself matches, or no setting matches.
+	 */
+	fun settingMatchLabel(query: String, settingLabels: List<String>): String? {
+		if (query.isBlank()) return null
+		val q = query.lowercase(Locale.ROOT).trim()
+		if (name.lowercase(Locale.ROOT).contains(q) || id.lowercase(Locale.ROOT).contains(q)) return null
+		val names = settingNames()
+		for (i in names.indices) {
+			val label = settingLabels.getOrElse(i) { names[i] }
+			if (label.lowercase(Locale.ROOT).contains(q) || names[i].lowercase(Locale.ROOT).contains(q)) {
+				return label
+			}
+		}
+		return null
 	}
 
 	override fun equals(other: Any?): Boolean =

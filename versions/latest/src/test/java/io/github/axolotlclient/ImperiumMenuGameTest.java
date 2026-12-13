@@ -70,6 +70,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
+		settingSearchOnTitleScreen(context);
 		qoLCardBlockedOnlyOnDeny(context);
 
 		// Keybinds only fire in-game with no screen open, so test the menu from a world like a player would.
@@ -544,6 +545,66 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
+	 * Issue #43: searching a term that occurs only in a setting's translated label lists
+	 * the owning module's card with a setting tag, a blocked module keeps showing the
+	 * blocked reason instead, and opening the settings scrolls the first matching row
+	 * into view.
+	 */
+	private void settingSearchOnTitleScreen(ClientGameTestContext context) {
+		try {
+			ImperiumClientSession.getInstance().reset();
+			context.setScreen(() -> new ImperiumMenuScreen(null));
+			context.waitForScreen(ImperiumMenuScreen.class);
+			context.waitTicks(5);
+
+			// "duration color" occurs only in the Boosts HUD's Duration Color settings
+			// (never in its name or id), so the card is hidden unless settings match.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("duration color"));
+			context.waitTicks(3);
+			int boostsIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
+			check(boostsIndex >= 0, "searching a Boosts setting label (\"duration color\") should show the Boosts HUD card");
+			String boostsTag = context.computeOnClient(mc -> menu(mc).cardTagText(boostsIndex));
+			check(boostsTag != null && boostsTag.contains("Duration Color"),
+				"the Boosts card should carry a setting tag naming Duration Color, got " + boostsTag);
+			context.takeScreenshot("imperium-menu-setting-search");
+
+			// Same shape, but AutoFish is server-blocked without a grant: the blocked
+			// reason wins over the setting tag.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("recast delay"));
+			context.waitTicks(3);
+			int fishIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "autofish"));
+			check(fishIndex >= 0, "searching an AutoFish setting label (\"recast delay\") should show the auto-fish card");
+			check(context.computeOnClient(mc -> menu(mc).isCardBlocked(fishIndex)),
+				"the auto-fish card should render blocked without a server grant");
+			String fishTag = context.computeOnClient(mc -> menu(mc).cardTagText(fishIndex));
+			check(fishTag != null && !fishTag.contains("Recast"),
+				"a blocked card should show the blocked reason, not the setting tag, got " + fishTag);
+
+			// The Minimap's North Indicator row sits below the fold; opening its settings
+			// with the query active must scroll it into view under the halo.
+			context.runOnClient(mc -> menu(mc).setSearchQuery("north indicator"));
+			context.waitTicks(3);
+			int miniIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:minimaphud"));
+			check(miniIndex >= 0, "searching a Minimap setting label (\"north indicator\") should show the minimap card");
+			context.runOnClient(mc -> menu(mc).openSettings(miniIndex));
+			context.waitTicks(3);
+			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "the minimap settings panel should open");
+			check(context.computeOnClient(mc -> menu(mc).settingsScrollAmount()) > 0,
+				"opening settings for a setting-hit card should scroll to the matching row");
+			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
+			check(hitY >= 0, "the first matching row should be in view after opening settings, got y=" + hitY);
+			context.takeScreenshot("imperium-menu-setting-hit");
+			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
+			context.runOnClient(mc -> menu(mc).setSearchQuery(""));
+			context.waitTicks(2);
+		} finally {
+			context.setScreen(() -> null);
+			context.waitTicks(2);
+			ImperiumClientSession.getInstance().reset();
+		}
+	}
+
+	/**
 	 * The "UI font: Imperium / Minecraft" option (#15.9): Barlow is the default; switching to
 	 * Minecraft must re-measure labels with the vanilla font (and back), live, with the menu
 	 * already open. The run directory keeps config between runs, so pin both ends explicitly.
@@ -617,6 +678,14 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		for (int i = 0; i < entries.size(); i++) {
 			MenuEntry e = entries.get(i);
 			if (e.category().name().equals("HUD") && e.name().toLowerCase().contains(query)) return i;
+		}
+		return -1;
+	}
+
+	private static int indexOfId(ImperiumMenuScreen screen, String id) {
+		var entries = screen.visibleEntries();
+		for (int i = 0; i < entries.size(); i++) {
+			if (entries.get(i).id().equals(id)) return i;
 		}
 		return -1;
 	}
