@@ -36,6 +36,7 @@ import io.github.axolotlclient.bridge.events.types.ReceiveChatMessageEvent;
 import io.github.axolotlclient.util.ChatPeek;
 import io.github.axolotlclient.util.chat.ChatNamePing;
 import io.github.axolotlclient.util.chat.ChatScrollSmoothing;
+import io.github.axolotlclient.util.chat.ChatSelection;
 import io.github.axolotlclient.util.duck.ChatHudExtension;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -195,6 +196,9 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 		original.call(contents, signature, source, tag);
 		axolotlclient$compactLastEntry = allMessages.isEmpty() ? null : allMessages.getFirst();
 		axolotlclient$smoothChatKickForNewMessage();
+		// Line indices shift when history grows: a settled selection would point at the
+		// wrong lines. An in-progress drag is kept; it re-anchors by index while dragging.
+		ChatSelection.INSTANCE.onHistoryChanged();
 	}
 
 	/**
@@ -485,6 +489,19 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	}
 
 	/**
+	 * Selected chat lines (drag selection backing the range screenshot): the same per-line
+	 * backdrop fill the hover highlight uses, drawn behind the text of every selected line.
+	 * Only the focused (chat screen) pass can carry a selection.
+	 */
+	@Inject(method = "lambda$extractRenderState$1", at = @At("TAIL"))
+	private static void axolotlclient$selectionHighlight(int chatBottom, int entryHeight, ChatGraphicsAccess graphics, int chatWidth, float backgroundOpacity, GuiMessage.Line line, int lineIndex, float alpha, CallbackInfo ci) {
+		if (!(graphics instanceof ChatDrawingFocusedAccessAccessor) || !ChatSelection.isSelected(lineIndex)) {
+			return;
+		}
+		graphics.fill(-4, chatBottom - (lineIndex + 1) * entryHeight, chatWidth + 8, chatBottom - lineIndex * entryHeight, 0x40FFFFFF);
+	}
+
+	/**
 	 * Smooth chat, public render entry: advances the animation once per frame (later passes in
 	 * the same frame sample dt 0 and stay put) and — while an animation is actually in flight —
 	 * scissors the drawing to the chat rectangle so the fractional slide cannot bleed over the
@@ -624,6 +641,16 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	@Override
 	public float axolotlclient$getSmoothScrollCurrent() {
 		return axolotlclient$smoothScrollCurrent;
+	}
+
+	@Override
+	public int axolotlclient$getVisibleLineCount() {
+		return Math.max(0, Math.min(trimmedMessages.size() - chatScrollbarPos, getLinesPerPage()));
+	}
+
+	@Override
+	public int axolotlclient$getLineHeight() {
+		return getLineHeight();
 	}
 
 	@Override

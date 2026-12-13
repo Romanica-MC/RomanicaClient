@@ -29,6 +29,8 @@ import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.modules.screenshotUtils.ScreenshotCopying
 import io.github.axolotlclient.util.Util
+import io.github.axolotlclient.util.chat.ChatSelection
+import io.github.axolotlclient.util.duck.ChatHudExtension
 import io.github.axolotlclient.util.notifications.Notifications
 import net.minecraft.client.Minecraft
 import net.minecraft.client.Screenshot
@@ -44,9 +46,9 @@ import kotlin.math.roundToInt
 
 /**
  * The capture half of the chat screenshot button and keybind (issue #8): reads the main
- * render target back, crops it to the chat rectangle (or one chat line, for copy-as-image),
- * saves it under a `chat-` namespace in the screenshots directory, copies it to the
- * clipboard and shows a toast.
+ * render target back, crops it to the chat rectangle (a drag-selected range when the chat
+ * screen has one, or one chat line for copy-as-image), saves it under a `chat-` namespace
+ * in the screenshots directory, copies it to the clipboard and shows a toast.
  */
 object ChatScreenshot {
     /** A pixel rectangle inside a screenshot image. */
@@ -162,13 +164,23 @@ object ChatScreenshot {
         }
         val chatWidth = ChatComponent.getWidth(client.options.chatWidth().get())
         val chatScale = max(0.0, client.options.chatScale().get().toDouble())
-        val chatHeight = ceil(ChatComponent.getHeight(client.options.chatHeightFocused().get()) * chatScale).toInt()
-        val rect = cropRect(
-            target.width, target.height, client.getWindow().getGuiScale().toDouble(),
-            chatWidth, chatHeight, client.getWindow().getGuiScaledHeight(), 2
-        )
-        val fullFallback =
-            rect.width <= 1 || rect.height <= 1 || rect.width >= target.width - 1 && rect.height >= target.height - 1
+        val guiScale = client.getWindow().getGuiScale().toDouble()
+        val guiHeight = client.getWindow().getGuiScaledHeight()
+        val selection = ChatSelection.range
+        val rect: Rect
+        val fullFallback: Boolean
+        if (selection != null) {
+            // Selected range (drag in the chat screen): crop exactly those lines.
+            val lineHeight = (client.gui.hud.chat as ChatHudExtension).`axolotlclient$getLineHeight`()
+            val gui = ChatSelection.selectionRect(guiHeight, lineHeight, chatScale, chatWidth, 2, selection)
+            rect = regionRect(target.width, target.height, guiScale, gui.x, gui.y, gui.width, gui.height)
+            fullFallback = false
+        } else {
+            val chatHeight = ceil(ChatComponent.getHeight(client.options.chatHeightFocused().get()) * chatScale).toInt()
+            rect = cropRect(target.width, target.height, guiScale, chatWidth, chatHeight, guiHeight, 2)
+            fullFallback =
+                rect.width <= 1 || rect.height <= 1 || rect.width >= target.width - 1 && rect.height >= target.height - 1
+        }
         Screenshot.takeScreenshot(target) { image -> cropAndSave(image, rect, fullFallback) }
     }
 

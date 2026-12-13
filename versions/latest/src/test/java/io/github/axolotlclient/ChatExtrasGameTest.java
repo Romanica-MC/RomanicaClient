@@ -35,6 +35,7 @@ import io.github.axolotlclient.modules.chat.ChatPersistence;
 import io.github.axolotlclient.modules.chat.ChatScreenshot;
 import io.github.axolotlclient.modules.chat.QuickPhrases;
 import io.github.axolotlclient.util.chat.ChatScrollSmoothing;
+import io.github.axolotlclient.util.chat.ChatSelection;
 import io.github.axolotlclient.util.duck.ChatHudExtension;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -42,6 +43,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.multiplayer.chat.GuiMessageSource;
 import net.minecraft.network.chat.Component;
@@ -80,6 +85,7 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 			persistenceSaveRestoreLoop(context);
 			malformedSidecarRestore(context);
 			cropRectMath();
+			selectionDragMarksLines(context);
 			quickPhraseSendDrivesRealChat(context);
 			quickPhraseDenyLocksModule(context);
 		} finally {
@@ -90,6 +96,7 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 				QuickPhrases.getInstance().phrase1.set("gg");
 				QuickPhrases.getInstance().phrase2.set("");
 				ImperiumClientSession.getInstance().reset();
+				ChatSelection.INSTANCE.clear();
 				mc.gui.hud.getChat().clearMessages(true);
 			});
 		}
@@ -283,6 +290,49 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 			&& clamped.x() + clamped.width() <= 200 && clamped.y() + clamped.height() <= 100,
 			"crop rect must stay inside the image");
 		check(clamped.width() >= 1 && clamped.height() >= 1, "clamped crop must stay non-empty");
+	}
+
+	/**
+	 * Range screenshot selection: dragging over chat lines in the open chat screen selects the
+	 * covered range (line 0 = newest, bottom), releasing keeps it for the screenshot action,
+	 * and Escape clears it before it would close the screen. The events go through the real
+	 * screen, so this also proves the mixin's mouse overrides are wired.
+	 */
+	private void selectionDragMarksLines(ClientGameTestContext context) {
+		context.setScreen(() -> new ChatScreen("", false));
+		context.runOnClient(mc -> {
+			ChatComponent chat = mc.gui.hud.getChat();
+			doubleClear(mc);
+			chat.addClientSystemMessage(Component.literal("selection probe 1"));
+			chat.addClientSystemMessage(Component.literal("selection probe 2"));
+			chat.addClientSystemMessage(Component.literal("selection probe 3"));
+			chat.resetChatScroll();
+			ChatSelection.INSTANCE.clear();
+
+			ChatHudExtension duck = (ChatHudExtension) chat;
+			int lineHeight = duck.axolotlclient$getLineHeight();
+			double scale = mc.options.chatScale().get();
+			int bottom = mc.getWindow().getGuiScaledHeight() - 40;
+			int y0 = bottom - (int) (0.5 * lineHeight * scale);
+			int y2 = bottom - (int) (2.5 * lineHeight * scale);
+			MouseButtonInfo left = new MouseButtonInfo(0, 0);
+
+			Screen screen = mc.gui.screen();
+			check(screen != null, "the chat screen must be open");
+			screen.mouseClicked(new MouseButtonEvent(5, y0, left), false);
+			screen.mouseDragged(new MouseButtonEvent(5, y2, left), 0, y2 - y0);
+			var range = ChatSelection.INSTANCE.getRange();
+			check(range != null && range.getFirst() == 0 && range.getLast() == 2,
+				"dragging from line 0 to line 2 must select 0..2, got: " + range);
+			screen.mouseReleased(new MouseButtonEvent(5, y2, left));
+			check(ChatSelection.INSTANCE.getRange() != null,
+				"releasing the button must keep the selection for the screenshot action");
+			screen.keyPressed(new net.minecraft.client.input.KeyEvent(
+				com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
+			check(ChatSelection.INSTANCE.getRange() == null, "Escape must clear the selection");
+			ChatSelection.INSTANCE.clear();
+		});
+		context.setScreen(() -> null);
 	}
 
 	// ── Quick phrases ────────────────────────────────────────────────────────────

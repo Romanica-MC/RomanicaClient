@@ -28,6 +28,7 @@ import io.github.axolotlclient.modules.chat.ChatCopyCollector
 import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.ChatScreenshotButton
 import io.github.axolotlclient.util.chat.ChatAlgebra
+import io.github.axolotlclient.util.chat.ChatSelection
 import io.github.axolotlclient.util.duck.ChatHudExtension
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -55,7 +56,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
  * - chat algebra: a `=expr` in the box shows its result as a hint above the input, Tab inserts
  *   the result, and Enter submits the result instead of the expression (never sent);
  * - the copy context menu: right-clicking a chat line offers Copy text (plain), Copy with
- *   formatting (`§` codes) and Copy as image (that line rendered to a PNG on the clipboard).
+ *   formatting (`§` codes) and Copy as image (that line rendered to a PNG on the clipboard);
+ * - drag selection over chat lines: the screenshot keybind/button then captures just the
+ *   selected range instead of the whole chat box.
  *
  * Extends [Screen] (the FriendsOverlay pattern) so the inherited
  * `addRenderableWidget` is callable from the injected init code.
@@ -94,6 +97,7 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
 
     @Inject(method = ["init"], at = [At("TAIL")])
     private fun `axolotlclient$addChatScreenshotButton`(ci: CallbackInfo) {
+        ChatSelection.clear()
         if (!AxolotlClient.config().chatScreenshotButton.get()) {
             return
         }
@@ -111,6 +115,11 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
     private fun `axolotlclient$algebraKeys`(event: KeyEvent, ci: CallbackInfoReturnable<Boolean>) {
         if (copyMenuLine != null && event.key() == InputConstants.KEY_ESCAPE) {
             `axolotlclient$closeCopyMenu`()
+            ci.returnValue = true
+            return
+        }
+        if (event.key() == InputConstants.KEY_ESCAPE && ChatSelection.range != null) {
+            ChatSelection.clear()
             ci.returnValue = true
             return
         }
@@ -147,6 +156,51 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
         graphics.text(font, hint, 4, height - 24, 0xFFAAAAAA.toInt(), true)
     }
 
+    // ── chat line selection (range screenshot) ────────────────────────────────
+
+    @Unique
+    private fun `axolotlclient$chatLineAt`(mouseX: Double, mouseY: Double): Int? {
+        val client = Minecraft.getInstance()
+        val chatWidth = ChatComponent.getWidth(client.options.chatWidth().get())
+        if (mouseX < -4 || mouseX > chatWidth + 8) {
+            return null
+        }
+        val chat = client.gui.hud.chat as ChatHudExtension
+        return ChatSelection.lineAt(
+            mouseY.toInt(), height, chat.`axolotlclient$getLineHeight`(),
+            client.options.chatScale().get().toDouble(), chat.`axolotlclient$getVisibleLineCount`()
+        )
+    }
+
+    override fun mouseDragged(event: MouseButtonEvent, deltaX: Double, deltaY: Double): Boolean {
+        if (event.button() == 0) {
+            `axolotlclient$chatLineAt`(event.x(), event.y())?.let { ChatSelection.drag(it) }
+            if (ChatSelection.isSelecting()) {
+                return true
+            }
+        }
+        return super.mouseDragged(event, deltaX, deltaY)
+    }
+
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (event.button() == 0) {
+            ChatSelection.release()
+        }
+        return super.mouseReleased(event)
+    }
+
+    @Inject(method = ["mouseScrolled"], at = [At("HEAD")])
+    private fun `axolotlclient$clearSelectionOnScroll`(
+        mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double, ci: CallbackInfoReturnable<Boolean>
+    ) {
+        ChatSelection.clear()
+    }
+
+    @Inject(method = ["removed"], at = [At("HEAD")])
+    private fun `axolotlclient$clearSelectionOnClose`(ci: CallbackInfo) {
+        ChatSelection.clear()
+    }
+
     // ── copy context menu ──────────────────────────────────────────────────────
 
     @Inject(method = ["mouseClicked"], at = [At("HEAD")], cancellable = true)
@@ -159,6 +213,12 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
             }
             `axolotlclient$closeCopyMenu`()
             ci.returnValue = true
+            return
+        }
+        if (event.button() == 0) {
+            // A press on a chat line starts a selection; anywhere else (input row, camera
+            // button) the current selection is kept so the screenshot action can use it.
+            ChatSelection.press(`axolotlclient$chatLineAt`(event.x(), event.y()))
             return
         }
         if (event.button() != 1 || !AxolotlClient.config().chatCopyMenu.get()) {
