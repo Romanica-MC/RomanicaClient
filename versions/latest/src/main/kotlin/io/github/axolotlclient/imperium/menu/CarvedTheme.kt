@@ -319,6 +319,9 @@ object CarvedTheme {
 		if (contains(id, "worldedit")) return ItemStack(Items.WOODEN_AXE)
 		if (contains(id, "lowhp", "low hp")) return ItemStack(Items.ROSE_BUSH)
 		if (contains(id, "badge")) return ItemStack(Items.IRON_NUGGET)
+		// Authentication is excluded from the grid (SKIPPED_CHILDREN), but name its item
+		// explicitly so un-skipping it can never land on the generic "general" book.
+		if (contains(id, "auth")) return ItemStack(Items.OAK_DOOR)
 		if (contains(id, "account")) return ItemStack(Items.WRITTEN_BOOK)
 		if (contains(id, "pluralkit")) return ItemStack(Items.PAINTING)
 		if (contains(id, "screenshot")) return ItemStack(Items.GLOW_ITEM_FRAME)
