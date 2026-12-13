@@ -88,6 +88,35 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
 			check(total > 20, "menu should list the client's modules, got " + total);
 
+			// The harness window is 854x480 physical: at GUI scale 2 the GUI frame is 427px wide,
+			// so contentW is 248px (< 300) and the grid must already be 1 column here (#44).
+			// The 3-column band is proven below via an explicit resize instead.
+			int[] defaultGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1)};
+			});
+			check(defaultGrid[1] < 300, "scale-2 harness content width should be < 300px, got " + defaultGrid[1]);
+			check(defaultGrid[0] == 1, "scale-2 narrow grid should render 1 column, got " + defaultGrid[0]);
+			check(defaultGrid[2] == defaultGrid[3],
+				"scale-2 narrow grid should stack cards at the same x, got " + java.util.Arrays.toString(defaultGrid));
+			// Scrolling must still reach the last entry in the 1-column layout (band is sane at scale 2).
+			check(context.computeOnClient(mc -> menu(mc).maxScrollAmount()) > 0,
+				"1-column grid with many modules should scroll at scale 2");
+			context.runOnClient(mc -> menu(mc).scrollGridToEndForTest());
+			context.waitTicks(2);
+			int[] lastAtScale2 = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				int last = m.visibleEntries().size() - 1;
+				int[] center = m.cardBodyCenter(last);
+				int[] band = m.contentBand();
+				return new int[]{center[1], band[0], band[1]};
+			});
+			check(lastAtScale2[2] > lastAtScale2[1], "scale-2 content band should have positive height, got " + java.util.Arrays.toString(lastAtScale2));
+			check(lastAtScale2[0] >= lastAtScale2[1] && lastAtScale2[0] < lastAtScale2[2],
+				"last card should be inside the content band at max scroll (scale 2), y=" + lastAtScale2[0] + " band=[" + lastAtScale2[1] + "," + lastAtScale2[2] + ")");
+			context.runOnClient(mc -> menu(mc).clearGridScrollForTest());
+			context.waitTicks(2);
+
 			// Every module card must resolve its OWN vanilla item (the keyword mapping), not the
 			// category fallback; the test fails naming the offenders.
 			List<String> missing = context.computeOnClient(mc -> {
@@ -107,6 +136,38 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			// scale 2; scale 3 must not break the layout).
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
+				// Issue #44: in this 854x480 window at GUI scale 3 the GUI frame is 284x160, so
+				// contentW is ~105px. The grid must drop to 1 column (cards stacked, full-width
+				// names) instead of crushing two ~48px cards side by side with a 4px name span.
+				int[] narrowGrid = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1)};
+				});
+				check(narrowGrid[1] < 300, "scale-3 content width should be < 300px, got " + narrowGrid[1]);
+				check(narrowGrid[0] == 1, "narrow grid should render 1 column, got " + narrowGrid[0]);
+				check(narrowGrid[3] == narrowGrid[4],
+					"1-column grid should stack cards at the same x, got x0=" + narrowGrid[3] + " x1=" + narrowGrid[4]);
+				check(narrowGrid[2] == narrowGrid[1],
+					"1-column cards should span the full content width, cardW=" + narrowGrid[2] + " contentW=" + narrowGrid[1]);
+				// Scrolling in the 1-column layout must move the last entry up by maxScroll
+				// (the content band itself is degenerate at this height: wrapped segment chips
+				// already exceed the 160px frame, so band containment is asserted at scale 2).
+				double maxScroll3 = context.computeOnClient(mc -> menu(mc).maxScrollAmount());
+				check(maxScroll3 > 0, "1-column grid with many modules should scroll, maxScroll=" + maxScroll3);
+				int lastYBefore = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return m.cardBodyCenter(m.visibleEntries().size() - 1)[1];
+				});
+				context.runOnClient(mc -> menu(mc).scrollGridToEndForTest());
+				context.waitTicks(2);
+				int lastYAtEnd = context.computeOnClient(mc -> {
+					var m = menu(mc);
+					return m.cardBodyCenter(m.visibleEntries().size() - 1)[1];
+				});
+				check(lastYAtEnd < lastYBefore,
+					"scrolling to the end should move the last card up, before=" + lastYBefore + " atEnd=" + lastYAtEnd);
+				context.runOnClient(mc -> menu(mc).clearGridScrollForTest());
+				context.waitTicks(2);
 				context.takeScreenshot("imperium-menu-scale3");
 				context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
 				context.waitTicks(3);
@@ -125,6 +186,33 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> menu(mc).setSearchQuery(""));
 				context.waitTicks(2);
 			});
+
+			// Issue #44 wider bands: >=520px content renders 3 columns, 300-519px renders 2.
+			// Drive Screen.resize directly (a real window resize drops the player out of the
+			// world here), then restore the harness size.
+			int[] scale2Size = context.computeOnClient(mc -> new int[]{mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()});
+			context.runOnClient(mc -> menu(mc).resize(800, scale2Size[1]));
+			context.waitTicks(3);
+			int[] wideGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1), m.cardLeftPx(2)};
+			});
+			check(wideGrid[1] >= 520, "wide content width should be >= 520px, got " + wideGrid[1]);
+			check(wideGrid[0] == 3, "wide grid should render 3 columns, got " + wideGrid[0]);
+			check(wideGrid[2] < wideGrid[3] && wideGrid[3] < wideGrid[4],
+				"3-column grid should step card x across columns, got " + java.util.Arrays.toString(wideGrid));
+			context.runOnClient(mc -> menu(mc).resize(600, scale2Size[1]));
+			context.waitTicks(3);
+			int[] midGrid = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				return new int[]{m.gridColumns(), m.contentWidthPx(), m.cardLeftPx(0), m.cardLeftPx(1), m.cardLeftPx(2)};
+			});
+			check(midGrid[1] >= 300 && midGrid[1] < 520, "resized content width should be in the 300-519px band, got " + midGrid[1]);
+			check(midGrid[0] == 2, "mid-width grid should render 2 columns, got " + midGrid[0]);
+			check(midGrid[2] < midGrid[3] && midGrid[2] == midGrid[4],
+				"2-column grid should wrap the third card to the first column x, got " + java.util.Arrays.toString(midGrid));
+			context.runOnClient(mc -> menu(mc).resize(scale2Size[0], scale2Size[1]));
+			context.waitTicks(3);
 
 			// Blur off: the same frame falls back to the plain surface dim over the sharp world.
 			context.runOnClient(mc -> mc.options.menuBackgroundBlurriness().set(0));
