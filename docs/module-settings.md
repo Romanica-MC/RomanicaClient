@@ -28,7 +28,7 @@ text shadow, width/height, hide in F3, position, z-level) are listed once in
 
 ### chat_settings (ON)
 
-`smooth_chat` (boolean), `animation_duration` (number_input), `chat_algebra` (boolean), `filter_empty_messages` (boolean), `persistent_chat` (boolean), `hover_highlight` (boolean), `screenshot_chat` (keybinding), `peek_chat` (keybinding), `timestamp` (boolean), `timestamp_format` (dropdown), `highlight_ign` (boolean), `ping_ign` (boolean) **+ HUD style**
+`smooth_chat` (boolean), `animation_duration` (number_input), `chat_algebra` (boolean), `filter_empty_messages` (boolean), `persistent_chat` (boolean), `hover_highlight` (boolean), `screenshot_chat` (keybinding), `peek_chat` (keybinding), `timestamp` (boolean), `timestamp_format` (dropdown: HH:mm, HH:mm:ss, h:mm a, h:mm:ss a), `highlight_ign` (boolean), `ping_ign` (boolean), `ping_sound` (dropdown), `ping_volume` (number_input), `chat_background` (boolean), `chat_copy_menu` (boolean) **+ HUD style**
 
 ### chat_settings/compact_chat
 

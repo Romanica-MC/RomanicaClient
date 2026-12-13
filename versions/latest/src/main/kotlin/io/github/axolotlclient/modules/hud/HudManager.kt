@@ -96,9 +96,8 @@ class HudManager : HudManagerCommon() {
             // most N times per second and are re-submitted from the recording in between;
             // dynamic entries always render live. Mirrors HudManagerCommon.render's z-sorted
             // loop, partitioned so the cache can wrap each cacheable entry's render. The
-            // ordered list is the reusable scratch (no per-frame copy allocation).
-            val ordered = fillRenderOrder()
-            ordered.sortWith(Comparator.comparingInt { obj: HudEntry -> obj.getZLevel() })
+            // ordered list is the cached z-sort (rebuilt only on membership/z mutation).
+            val ordered = sortedRenderOrder()
             HudFrameCache.render(context, delta, ordered)
         }
         mc.pop()

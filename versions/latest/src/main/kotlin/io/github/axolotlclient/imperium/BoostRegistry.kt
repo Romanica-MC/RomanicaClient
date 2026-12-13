@@ -23,6 +23,7 @@
 package io.github.axolotlclient.imperium
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Active server-side boosts (Alpine "enchantedmc / boosts" parity). ImperiumMC has no boost
@@ -60,6 +61,25 @@ object BoostRegistry {
 
 	private val BOOSTS = ConcurrentHashMap<String, ActiveBoost>()
 
+	/**
+	 * Immutable cached snapshot: the sorted active list plus the wall-clock moment it
+	 * stops being valid (the soonest expiry in it, or [Long.MAX_VALUE] when empty).
+	 * One volatile holder so readers get list+validity in a single atomic read.
+	 */
+	private class Snapshot(val boosts: List<ActiveBoost>, val validUntilMs: Long)
+
+	@Volatile
+	private var snapshot = Snapshot(emptyList(), Long.MAX_VALUE)
+
+	/**
+	 * Serializes map mutations against snapshot recomputation, so a snapshot can never
+	 * miss a boost whose [put] already returned. Readers on the fast path stay lock-free.
+	 */
+	private val cacheLock = Any()
+
+	/** Times [active] actually re-sorted (evidence hook: per-frame calls must not re-sort). */
+	private val activeComputations = AtomicLong()
+
 	/** Register or refresh a boost that ends `durationMs` from now. */
 	@JvmStatic
 	fun start(id: String, name: String, durationMs: Long) {
@@ -69,26 +89,58 @@ object BoostRegistry {
 	/** Register or refresh a boost with an absolute epoch-millis expiry. */
 	@JvmStatic
 	fun put(id: String, name: String, endsAtEpochMs: Long) {
-		BOOSTS.put(id, ActiveBoost(id, name, endsAtEpochMs))
+		synchronized(cacheLock) {
+			BOOSTS.put(id, ActiveBoost(id, name, endsAtEpochMs))
+			snapshot = Snapshot(emptyList(), 0L)
+		}
 	}
 
 	@JvmStatic
 	fun remove(id: String) {
-		BOOSTS.remove(id)
+		synchronized(cacheLock) {
+			BOOSTS.remove(id)
+			snapshot = Snapshot(emptyList(), 0L)
+		}
 	}
 
 	@JvmStatic
 	fun clear() {
-		BOOSTS.clear()
+		synchronized(cacheLock) {
+			BOOSTS.clear()
+			snapshot = Snapshot(emptyList(), Long.MAX_VALUE)
+		}
 	}
 
-	/** Unexpired boosts, soonest-ending first. Prunes expired entries as a side effect. */
+	/**
+	 * Unexpired boosts, soonest-ending first. Prunes expired entries as a side effect.
+	 *
+	 * The sort is cached: while the snapshot is valid (no mutation since, and the soonest
+	 * expiry has not passed) this is one volatile read — the HUD calls it twice per frame.
+	 * Expiry pruning is deferred to the first call at/after the soonest cached expiry,
+	 * which is when it becomes observable anyway.
+	 */
 	@JvmStatic
 	fun active(): List<ActiveBoost> {
-		val now = System.currentTimeMillis()
-		BOOSTS.values.removeIf { boost: ActiveBoost -> boost.endsAtEpochMs() <= now }
-		return BOOSTS.values.stream()
-			.sorted(Comparator.comparingLong(ActiveBoost::endsAtEpochMs))
-			.toList()
+		val snap = snapshot
+		if (System.currentTimeMillis() < snap.validUntilMs) {
+			return snap.boosts
+		}
+		synchronized(cacheLock) {
+			val now = System.currentTimeMillis()
+			val current = snapshot
+			if (now < current.validUntilMs) {
+				return current.boosts
+			}
+			BOOSTS.values.removeIf { boost: ActiveBoost -> boost.endsAtEpochMs() <= now }
+			val sorted = BOOSTS.values.sortedBy { boost: ActiveBoost -> boost.endsAtEpochMs() }
+			val fresh = Snapshot(sorted, sorted.firstOrNull()?.endsAtEpochMs() ?: Long.MAX_VALUE)
+			snapshot = fresh
+			activeComputations.incrementAndGet()
+			return fresh.boosts
+		}
 	}
+
+	/** Times [active] actually re-sorted (evidence hook, same pattern as EnforcementService.hookPulse). */
+	@JvmStatic
+	fun activeComputations(): Long = activeComputations.get()
 }

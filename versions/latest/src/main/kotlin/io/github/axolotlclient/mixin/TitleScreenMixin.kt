@@ -115,7 +115,7 @@ abstract class TitleScreenMixin protected constructor() : Screen(Component.empty
                         Button.builder(
                             Component.translatable("api.new_version_available"),
                             ConfirmLinkScreen.confirmLink(
-                                this, URI.create("https://modrinth.com/mod/axolotlclient/versions")
+                                this, URI.create("https://romanica.net")
                             )
                         ).bounds(width - 90, buttonY, 80, 20).build()
                     )
@@ -224,13 +224,5 @@ abstract class TitleScreenMixin protected constructor() : Screen(Component.empty
             }
         }
         return original.call(instance, listener)
-    }
-
-    @Inject(method = ["init"], at = [At("HEAD")])
-    private fun checkAPIStart(ci: CallbackInfo) {
-        val account = Auth.getInstance().getCurrent()
-        if (!API.getInstance().isSocketConnected() && account != null && !account.isOffline) {
-            API.getInstance().startup(account)
-        }
     }
 }

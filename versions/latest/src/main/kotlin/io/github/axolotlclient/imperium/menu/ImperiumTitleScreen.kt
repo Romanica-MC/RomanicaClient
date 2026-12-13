@@ -32,7 +32,6 @@ import java.util.UUID
 
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
-import io.github.axolotlclient.AxolotlClientConfig.impl.util.ConfigStyles
 import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
@@ -139,6 +138,14 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
 		advanceFades(mouseX, mouseY)
 
+		// Navy gradient over the panorama (#23): frames vary from dark ground to blown-out
+		// sky, so the centre column and the footer need a guaranteed-readable floor.
+		// Transparent at the top, deepening to 65% navy (#0A1428) at the bottom band.
+		Theme.roundGradient(
+			graphics, 0, 0, width, height,
+			0x000A1428.toInt(), 0xA60A1428.toInt(), 0xA60A1428.toInt(), 0x000A1428.toInt(), 1f
+		)
+
 		drawAccountSwitcher(graphics, mouseX, mouseY)
 		drawCircles(graphics, mouseX, mouseY)
 
@@ -220,7 +227,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		pose.pushMatrix()
 		pose.translate((cx - w / 2).toFloat(), (cy - WORDMARK_H / 2).toFloat())
 		pose.scale(2f, 2f)
-		Theme.trackedCaps(graphics, font, "ROMANICA", 0, 0, Theme.TEXT_ACCENT)
+		Theme.trackedCaps(graphics, font, "ROMANICA", 0, 0, Theme.TEXT_ACCENT, shadow = true)
 		pose.popMatrix()
 	}
 
@@ -308,9 +315,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 				pressedKey = "circle$i"
 				when (action.third) {
 					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
-					Action.CLIENT -> minecraft!!.gui.setScreen(
-						ConfigStyles.createScreen(this, AxolotlClientCommon.getInstance().configManager.root)
-					)
+					Action.CLIENT -> minecraft!!.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(this))
 					Action.SITE -> openLink(SITE_URL)
 					Action.STORE -> openLink(STORE_URL)
 					Action.DISCORD -> openLink(DISCORD_URL)

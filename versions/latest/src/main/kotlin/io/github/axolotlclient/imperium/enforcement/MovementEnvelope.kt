@@ -192,6 +192,25 @@ object MovementEnvelope {
 		fun onBouncy(): Boolean = onBouncy
 
 		fun inGrace(): Boolean = inGrace
+
+		/**
+		 * Copy with the two volatile flight flags replaced by a live read. The snapshot is taken
+		 * at the end of the previous tick, but a riptide/elytra launch mid-tick sends its first
+		 * flight packet before the next snapshot — trusting the stale flags clamps that first
+		 * packet against the grounded envelope. Callers refresh these two flags live (see
+		 * `EnforcementService.sanitizeMovement`); every other field stays snapshot-based.
+		 */
+		fun withLiveFlags(gliding: Boolean, riptiding: Boolean): State {
+			if (this.gliding == gliding && this.riptiding == riptiding) {
+				return this
+			}
+			return State(
+				sprinting, onGround, airborneTicks,
+				speedAmplifier, jumpBoostAmplifier, onIce, inWater,
+				gliding, riptiding, vehicle, flying, levitation,
+				climbing, onBouncy, inGrace
+			)
+		}
 	}
 
 	/** Clamped delta plus which axes were touched (for logging). */

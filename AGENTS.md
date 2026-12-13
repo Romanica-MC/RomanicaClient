@@ -60,5 +60,5 @@ If you couldn't verify something, write **"Not verified: <what and why>"** in th
 
 - beta.24 shipped reporting `0.1.0-alpha.1` because the version fix landed after the build. **Before uploading a release, read `fabric.mod.json` inside the built jar** (`unzip -p <jar> fabric.mod.json`) and check that the version matches the tag.
 - `common/.../auth/MSApi.kt` uses AxolotlClient upstream's Azure app ID (`938592fc…`). It isn't ours. Never copy it into our own services. Romanica's Azure app is `8b0c9e33-b6ce-40ec-ac30-c85a35dd8163`.
-- The titles fix (colour loss, clipping) was reported "done" several times and still isn't on `main`. Done means merged, released and visible in a screenshot.
+- The titles fix (colour loss, clipping) was reported "done" several times before it actually landed on `main` (`b1e35f933`: `TitleHud` draws the styled `Component` and wraps long titles, pinned by `TitlesGameTest`). Done means merged, released and visible in a screenshot.
 - The domain cutover left code on `imperiummc.net` behind "cutover" comments. Migrations finish in one pass, with a grep to prove it.
