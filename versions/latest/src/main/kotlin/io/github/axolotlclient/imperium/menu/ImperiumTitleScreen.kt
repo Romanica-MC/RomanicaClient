@@ -44,7 +44,9 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import net.minecraft.client.gui.screens.ConnectScreen
 import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.gui.screens.options.OptionsScreen
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.client.multiplayer.resolver.ServerAddress
@@ -55,10 +57,12 @@ import net.minecraft.util.Mth
 
 /**
  * The v3 title screen (docs/design/README.md, mockup 04) over the vanilla rotating panorama:
- * an account switcher top-left, a row of 40px icon circles top-right (Modules, the client's
- * settings, romanica.net, the store, Discord, the vanilla menu), the emblem and wordmark
- * centred, a 400x50 Play Romanica button carrying the live player count from
- * romanica.net/api/server/status (silent when offline), and the Options/Quit row.
+ * an account switcher top-left (player name over the account type), a row of 40px icon circles
+ * top-right (Modules, the client's settings, romanica.net, the store, Discord, the vanilla
+ * menu), the emblem and wordmark centred, then the centre column in spec order: a 400x50 Play
+ * Romanica button carrying the live player count from romanica.net/api/server/status (silent
+ * when offline), Singleplayer and Multiplayer into the vanilla lists, and the Options/Quit row.
+ * The vanilla-menu circle stays as an extra route; it is no longer the only way in.
  *
  * Sizes are the spec's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
  * every vanilla [TitleScreen] for this screen unless the player asked for the vanilla menu via
@@ -95,7 +99,17 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		return account.name
 	}
 
-	private fun accountSubtitle(): String = Component.translatable("imperium.title.switch_account").string
+	// mockup 04: player name over the account type; the pill itself (click + chevron)
+	// stays the switch-account affordance
+	private fun accountSubtitle(): String {
+		val account = Auth.getInstance().getCurrent()
+		val key = if (account == null || account.isOffline) {
+			"imperium.title.account_offline"
+		} else {
+			"imperium.title.account_microsoft"
+		}
+		return Component.translatable(key).string
+	}
 
 	private fun accountW(): Int =
 		maxOf(
@@ -103,20 +117,49 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			ImperiumFonts.width(font, accountSubtitle())
 		) + HEAD + 5 + CHEVRON_W + 12
 
-	private fun emblemH(): Int = if (height >= 300) EMBLEM_H else EMBLEM_H_COMPACT
+	// Short windows (e.g. GUI scale 3 on a small framebuffer) compress the column:
+	// shorter buttons/gaps, and the emblem shrinks so the stack ends above the footer.
+	private fun tinyHeight(): Boolean = height < TINY_H
+
+	private fun buttonH(): Int = if (tinyHeight()) BUTTON_H_TINY else PLAY_H
+
+	private fun emblemGap(): Int = if (tinyHeight()) 2 else 6
+
+	private fun wordmarkGap(): Int = if (tinyHeight()) 4 else 12
+
+	private fun buttonGap(): Int = if (tinyHeight()) 2 else 5
+
+	private fun stackMinTop(): Int = if (tinyHeight()) 20 else 26
+
+	/** Everything below the emblem: wordmark + Play/Singleplayer/Multiplayer/Options-Quit rows. */
+	private fun stackBelowEmblem(): Int =
+		emblemGap() + WORDMARK_H + wordmarkGap() + buttonH() * 4 + buttonGap() * 3
+
+	private fun emblemH(): Int {
+		val tier = if (height >= EMBLEM_FULL_MIN_H) EMBLEM_H else EMBLEM_H_COMPACT
+		val budget = height - FOOTER_H - stackBelowEmblem() - stackMinTop()
+		return max(EMBLEM_MIN, min(tier, budget))
+	}
+
+	private fun stackHeight(): Int = emblemH() + stackBelowEmblem()
 
 	private fun stackTop(): Int {
-		val stack = emblemH() + 6 + WORDMARK_H + 12 + PLAY_H + 5 + ROW_H
-		return max(30, (height - stack) / 2 - 10)
+		val centred = (height - stackHeight()) / 2 - 10
+		val maxTop = height - FOOTER_H - stackHeight()
+		return centred.coerceIn(stackMinTop(), max(stackMinTop(), maxTop))
 	}
 
 	private fun emblemY(): Int = stackTop()
 
-	private fun wordmarkY(): Int = emblemY() + emblemH() + 6
+	private fun wordmarkY(): Int = emblemY() + emblemH() + emblemGap()
 
-	private fun playY(): Int = wordmarkY() + WORDMARK_H + 12
+	private fun playY(): Int = wordmarkY() + WORDMARK_H + wordmarkGap()
 
-	private fun rowY(): Int = playY() + PLAY_H + 5
+	private fun singleY(): Int = playY() + buttonH() + buttonGap()
+
+	private fun multiY(): Int = singleY() + buttonH() + buttonGap()
+
+	private fun rowY(): Int = multiY() + buttonH() + buttonGap()
 
 	private fun playX(): Int = width / 2 - PLAY_W / 2
 
@@ -148,16 +191,25 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		drawWordmark(graphics, width / 2, wordmarkY() + WORDMARK_H / 2)
 
 		drawBigButton(
-			graphics, mouseX, mouseY, playX(), playY(), PLAY_W, PLAY_H, "play",
+			graphics, mouseX, mouseY, playX(), playY(), PLAY_W, buttonH(), "play",
 			Component.translatable("imperium.title.play").string,
-			playerCountLine(), true
+			// the two-line play label does not fit the compressed tiny-height button
+			if (tinyHeight()) null else playerCountLine(), true
 		)
 		drawBigButton(
-			graphics, mouseX, mouseY, optionX(), rowY(), ROW_BTN_W, ROW_H, "options",
+			graphics, mouseX, mouseY, playX(), singleY(), PLAY_W, buttonH(), "singleplayer",
+			Component.translatable("imperium.title.singleplayer").string, null, false
+		)
+		drawBigButton(
+			graphics, mouseX, mouseY, playX(), multiY(), PLAY_W, buttonH(), "multiplayer",
+			Component.translatable("imperium.title.multiplayer").string, null, false
+		)
+		drawBigButton(
+			graphics, mouseX, mouseY, optionX(), rowY(), ROW_BTN_W, buttonH(), "options",
 			Component.translatable("options.title").string, null, false
 		)
 		drawBigButton(
-			graphics, mouseX, mouseY, quitX(), rowY(), ROW_BTN_W, ROW_H, "quit",
+			graphics, mouseX, mouseY, quitX(), rowY(), ROW_BTN_W, buttonH(), "quit",
 			Component.translatable("menu.quit").string, null, false
 		)
 
@@ -323,7 +375,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			}
 		}
 
-		if (my >= playY() && my < playY() + PLAY_H && mx >= playX() && mx < playX() + PLAY_W) {
+		if (my >= playY() && my < playY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
 			pressedKey = "play"
 			val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
 			ConnectScreen.startConnecting(
@@ -331,12 +383,22 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			)
 			return true
 		}
+		if (my >= singleY() && my < singleY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
+			pressedKey = "singleplayer"
+			minecraft!!.gui.setScreen(SelectWorldScreen(this))
+			return true
+		}
+		if (my >= multiY() && my < multiY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
+			pressedKey = "multiplayer"
+			minecraft!!.gui.setScreen(JoinMultiplayerScreen(this))
+			return true
+		}
 		if (hit(whatsNewX() - 9, whatsNewY(), whatsNewW() + 9, FOOTER_H + 4, mx, my)) {
 			pressedKey = "whatsnew"
 			openWhatsNew()
 			return true
 		}
-		if (my >= rowY() && my < rowY() + ROW_H) {
+		if (my >= rowY() && my < rowY() + buttonH()) {
 			if (mx >= optionX() && mx < optionX() + ROW_BTN_W) {
 				pressedKey = "options"
 				minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
@@ -363,6 +425,23 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	private fun hit(x: Int, y: Int, w: Int, h: Int, mx: Int, my: Int): Boolean =
 		mx >= x && mx < x + w && my >= y && my < y + h
+
+	// ── gametest hooks (issue #59, like the What's new accessors below) ──────────────────────
+
+	fun playCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, playY() + buttonH() / 2)
+
+	fun singleplayerCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, singleY() + buttonH() / 2)
+
+	fun multiplayerCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, multiY() + buttonH() / 2)
+
+	fun optionsCenter(): IntArray = intArrayOf(optionX() + ROW_BTN_W / 2, rowY() + buttonH() / 2)
+
+	/** Bottom edge of the centre column (Options/Quit row), for footer-clearance checks. */
+	fun titleStackBottom(): Int = rowY() + buttonH()
+
+	fun accountSubtitleText(): String = accountSubtitle()
+
+	fun accountCenter(): IntArray = intArrayOf(accountX() + accountW() / 2, accountY() + ACCOUNT_H / 2)
 
 	// ── What's new (issue #28) ───────────────────────────────────────────────────────────────
 
@@ -437,10 +516,12 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val x = circleX(CIRCLE_ACTIONS.size - 1 - i)
 			targets["circle$i"] = hit(x, circleY(), CIRCLE_D, CIRCLE_D)
 		}
-		targets["play"] = hit(playX(), playY(), PLAY_W, PLAY_H)
+		targets["play"] = hit(playX(), playY(), PLAY_W, buttonH())
+		targets["singleplayer"] = hit(playX(), singleY(), PLAY_W, buttonH())
+		targets["multiplayer"] = hit(playX(), multiY(), PLAY_W, buttonH())
 		targets["whatsnew"] = hit(whatsNewX(), whatsNewY(), whatsNewW(), FOOTER_H + 4, mouseX, mouseY)
-		targets["options"] = hit(optionX(), rowY(), ROW_BTN_W, ROW_H)
-		targets["quit"] = hit(quitX(), rowY(), ROW_BTN_W, ROW_H)
+		targets["options"] = hit(optionX(), rowY(), ROW_BTN_W, buttonH())
+		targets["quit"] = hit(quitX(), rowY(), ROW_BTN_W, buttonH())
 		for ((id, hovered) in targets) {
 			val t = hoverT[id] ?: 0f
 			val target = if (hovered) 1f else 0f
@@ -488,10 +569,14 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		private const val CIRCLE_GAP = 5
 		private const val EMBLEM_H = 125
 		private const val EMBLEM_H_COMPACT = 90
+		// full emblem only when the taller (four-row) column fits it comfortably
+		private const val EMBLEM_FULL_MIN_H = 340
+		private const val EMBLEM_MIN = 10
+		private const val TINY_H = 240
+		private const val BUTTON_H_TINY = 20
 		private const val WORDMARK_H = 18
 		private const val PLAY_W = 200
 		private const val PLAY_H = 25
-		private const val ROW_H = 25
 		private const val ROW_BTN_W = 97
 		private const val FOOTER_H = 14
 
