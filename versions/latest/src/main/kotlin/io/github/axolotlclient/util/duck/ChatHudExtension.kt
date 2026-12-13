@@ -54,4 +54,13 @@ interface ChatHudExtension {
      * segment from vanilla's clickable-text capture.
      */
     fun `axolotlclient$findLine`(sequence: FormattedCharSequence): GuiMessage.Line?
+
+    /**
+     * How many chat lines the focused chat currently shows (the window size, capped by the
+     * available history). Backs the chat selection's hit-test and range screenshot.
+     */
+    fun `axolotlclient$getVisibleLineCount`(): Int
+
+    /** Vanilla's local chat line height (font height plus line spacing), in chat-local units. */
+    fun `axolotlclient$getLineHeight`(): Int
 }
