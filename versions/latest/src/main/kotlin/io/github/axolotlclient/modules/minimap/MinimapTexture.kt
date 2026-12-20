@@ -156,6 +156,8 @@ class MinimapTexture(private val idPrefix: String = "minimap/map/v") {
 	private fun reset() {
 		colors.fill(0)
 		heights.fill(Int.MIN_VALUE)
+		// a cursor left over from a larger grid would index past the shrunk arrays in tick pass 2
+		sweepCursor = 0
 		markAllDirty()
 	}
 
