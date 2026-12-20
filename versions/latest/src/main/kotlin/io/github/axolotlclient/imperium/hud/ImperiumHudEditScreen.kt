@@ -64,6 +64,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 	constructor(parent: Screen?) : super(parent)
 
 	private var selected: HudEntry? = null
+	private var hoverChromeEntry: HudEntry? = null
 	private var helpOpen = false
 	private var contextMenu: HudEditorContextMenu? = null
 	private val history = HudEditorHistory()
@@ -122,11 +123,44 @@ class ImperiumHudEditScreen : HudEditScreen {
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
 		if (!v2()) return
+		drawHover(graphics, mouseX, mouseY)
 		drawSelection(graphics, mouseX, mouseY)
 		drawSnapHint(graphics)
 		drawToolbar(graphics, mouseX, mouseY)
 		drawHelp(graphics, mouseX, mouseY)
 		contextMenu?.render(graphics, font, mouseX, mouseY)
+	}
+
+	/**
+	 * Hover affordance for unselected entries (mockup 03): a 1px bronze outline and a name tag
+	 * above the element. The selected entry keeps the 2px outline and resize handles instead.
+	 */
+	private fun drawHover(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		hoverChromeEntry = null
+		if (isModificationActive()) return
+		val entry = HudManagerCommon.getInstance()!!.getEntryXY(mouseX, mouseY).orElse(null) ?: return
+		if (!entry.isEnabled() || entry === selected) return
+		val b = entry.getTrueBounds()
+		val x0 = b.x() - 1
+		val y0 = b.y() - 1
+		val x1 = b.xEnd() + 1
+		val y1 = b.yEnd() + 1
+		graphics.fill(x0, y0, x1, y0 + 1, Theme.ACCENT)
+		graphics.fill(x0, y1 - 1, x1, y1, Theme.ACCENT)
+		graphics.fill(x0, y0, x0 + 1, y1, Theme.ACCENT)
+		graphics.fill(x1 - 1, y0, x1, y1, Theme.ACCENT)
+
+		val label = entry.getName()
+		val tagW = font.width(label) + TAG_PAD * 2
+		val tagH = font.lineHeight + TAG_PAD_Y * 2
+		val tagX = (b.x() + b.width() / 2 - tagW / 2).coerceIn(0, (width - tagW).coerceAtLeast(0))
+		// Above the element, or below it when the element touches the top edge.
+		val above = b.y() - tagH - TAG_GAP
+		val tagY = if (above >= 0) above else b.yEnd() + TAG_GAP
+		Theme.roundRect(graphics, tagX, tagY, tagW, tagH, Theme.OVERLAY_CONTROL, tagH / 2f)
+		Theme.roundOutline(graphics, tagX, tagY, tagW, tagH, Theme.OVERLAY_BORDER, tagH / 2f)
+		graphics.text(font, label, tagX + TAG_PAD, tagY + TAG_PAD_Y, Theme.OVERLAY_TEXT, false)
+		hoverChromeEntry = entry
 	}
 
 	/** 2px bronze outline plus 10px square handles on the corners and edge midpoints. */
@@ -573,6 +607,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 	fun selectedEntryId(): String? = selected?.getId()?.toString()
 
 	@VisibleForTesting
+	fun hoverChromeEntryId(): String? = hoverChromeEntry?.getId()?.toString()
+
+	@VisibleForTesting
 	fun isHelpOpen(): Boolean = helpOpen
 
 	@VisibleForTesting
@@ -620,6 +657,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	companion object {
 		private const val HANDLE = 10
+		private const val TAG_PAD = 5
+		private const val TAG_PAD_Y = 2
+		private const val TAG_GAP = 3
 		private const val PILL_H = 16
 		private const val PILL_Y = 8
 		private const val PILL_PAD = 9
