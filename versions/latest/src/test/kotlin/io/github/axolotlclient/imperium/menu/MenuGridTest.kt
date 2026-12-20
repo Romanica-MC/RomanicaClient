@@ -23,6 +23,8 @@
 package io.github.axolotlclient.imperium.menu
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -50,5 +52,23 @@ class MenuGridTest {
 	fun wideContentKeepsThreeColumns() {
 		assertEquals(3, MenuGrid.v3Columns(520))
 		assertEquals(3, MenuGrid.v3Columns(781)) // 1920x1080 @ GUI scale 2 (default)
+	}
+
+	@Test
+	fun segmentChipsPackIntoBands() {
+		val widths = listOf(40, 50, 60, 30, 45)
+		assertArrayEquals(intArrayOf(0, 0, 0, 0, 0), MenuGrid.v3SegmentRows(widths, 500, 2))
+		assertArrayEquals(intArrayOf(0, 0, 1, 1, 2), MenuGrid.v3SegmentRows(widths, 100, 2))
+	}
+
+	@Test
+	fun narrowFrameExceedsSegmentBandCap() {
+		val chips = listOf(32, 38, 54, 40, 48, 50, 70, 50)
+		// 854x480 at GUI scale 3: a 105px content column cannot hold the chips in two bands.
+		val narrow = MenuGrid.v3SegmentRows(chips, 105, 2)
+		assertTrue(narrow.max() + 1 > MenuGrid.SEGMENT_MAX_BANDS)
+		// The same chips at GUI scale 2 (248px) stay within the cap, so the row is kept.
+		val scale2 = MenuGrid.v3SegmentRows(chips, 248, 2)
+		assertTrue(scale2.max() + 1 <= MenuGrid.SEGMENT_MAX_BANDS)
 	}
 }

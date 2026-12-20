@@ -59,6 +59,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		// The run directory keeps config between runs; pin the theme so screenshots are deterministic.
 		setTheme(context, MenuTheme.IMPERIUM);
+		context.runOnClient(mc -> AxolotlClient.config().menuUiFont.set(UiFont.IMPERIUM));
 		// The review's acceptance pins the screenshots to GUI scale 2 (the spec's measurements
 		// are CSS px at 1080p / scale 2).
 		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
@@ -83,6 +84,10 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			context.takeScreenshot("imperium-ingame-hud");
 
+			// #57: layout problems found at the narrow scales are collected (not thrown) so every
+			// screenshot is captured, then asserted together after the scale-2/scale-3 passes.
+			List<String> layoutProblems = new ArrayList<>();
+
 			context.getInput().pressKey(InputConstants.KEY_RSHIFT);
 			context.waitForScreen(ImperiumMenuScreen.class);
 			context.waitTicks(5);
@@ -91,6 +96,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.runOnClient(mc -> mc.options.menuBackgroundBlurriness().set(5));
 			context.waitTicks(5);
 			context.takeScreenshot("imperium-menu-all");
+			context.takeScreenshot("imperium-menu-scale2");
+			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
 			check(total > 20, "menu should list the client's modules, got " + total);
@@ -156,9 +163,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 					"1-column grid should stack cards at the same x, got x0=" + narrowGrid[3] + " x1=" + narrowGrid[4]);
 				check(narrowGrid[2] == narrowGrid[1],
 					"1-column cards should span the full content width, cardW=" + narrowGrid[2] + " contentW=" + narrowGrid[1]);
-				// Scrolling in the 1-column layout must move the last entry up by maxScroll
-				// (the content band itself is degenerate at this height: wrapped segment chips
-				// already exceed the 160px frame, so band containment is asserted at scale 2).
+				// Scrolling in the 1-column layout must move the last entry up by maxScroll.
 				double maxScroll3 = context.computeOnClient(mc -> menu(mc).maxScrollAmount());
 				check(maxScroll3 > 0, "1-column grid with many modules should scroll, maxScroll=" + maxScroll3);
 				int lastYBefore = context.computeOnClient(mc -> {
@@ -176,13 +181,23 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> menu(mc).clearGridScrollForTest());
 				context.waitTicks(2);
 				context.takeScreenshot("imperium-menu-scale3");
+				// #57: the chips must not exhaust the list and the first card must be in frame.
+				layoutProblems.addAll(context.computeOnClient(mc -> narrowLayoutProblems(menu(mc), "scale 3")));
+				// Category filtering still works at this width through the sidebar nav (the chip
+				// row is collapsed here), then back to ALL for the search that follows.
+				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.CHAT)));
+				context.waitTicks(3);
+				check(context.computeOnClient(mc -> menu(mc).visibleEntries().stream()
+					.allMatch(e -> e.category() == MenuCategory.CHAT)), "the sidebar nav should filter at GUI scale 3");
+				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.ALL)));
+				context.waitTicks(3);
 				context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
 				context.waitTicks(3);
 				int fpsAt3 = context.computeOnClient(mc -> indexOfAny(menu(mc), "fps"));
 				check(fpsAt3 >= 0, "searching \"fps\" should show the FPS card at GUI scale 3");
 				// At scale 3 this window is only 160 GUI px tall: the searched card can sit below
-				// the fold behind the wrapped segment chips, so the panel opens through the same
-				// hook a gear click ends in (openSettings) instead of raw coordinates.
+				// the fold, so the panel opens through the same hook a gear click ends in
+				// (openSettings) instead of raw coordinates.
 				int fpsAt3Card = fpsAt3;
 				context.runOnClient(mc -> menu(mc).openSettings(fpsAt3Card));
 				context.waitTicks(3);
@@ -193,6 +208,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.runOnClient(mc -> menu(mc).setSearchQuery(""));
 				context.waitTicks(2);
 			});
+			check(layoutProblems.isEmpty(), "v3 menu layout problems (#57): " + layoutProblems);
 
 			// Issue #44 wider bands: >=520px content renders 3 columns, 300-519px renders 2.
 			// Drive Screen.resize directly (a real window resize drops the player out of the
@@ -829,6 +845,75 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			context.waitTicks(3);
 		}
+	}
+
+	/**
+	 * #57: the v3 header must not run under the enabled badge or the search pill, and nothing
+	 * may draw left of the content column. Also proves the title/description truncate on a
+	 * word boundary instead of mid-word.
+	 */
+	private static List<String> headerProblems(ImperiumMenuScreen menu, String where) {
+		List<String> problems = new ArrayList<>();
+		int left = menu.cardLeftPx(0);
+		int contentW = menu.contentWidthPx();
+		int headerW = menu.headerWidthPx();
+		if (headerW <= 0) problems.add(where + ": header width " + headerW + " must stay positive");
+		int[] search = menu.searchPillBounds();
+		if (search != null) {
+			if (search[0] < left) {
+				problems.add(where + ": search pill starts at x=" + search[0] + ", left of the content column " + left);
+			}
+			if (search[0] + search[2] > left + contentW) {
+				problems.add(where + ": search pill ends at x=" + (search[0] + search[2]) + ", past the content column end " + (left + contentW));
+			}
+		}
+		int[] badge = menu.enabledBadgeBounds();
+		if (badge != null) {
+			int titleEnd = left + menu.headerTitleWidth();
+			if (badge[0] < left) problems.add(where + ": enabled badge starts at x=" + badge[0] + ", left of the content column " + left);
+			if (badge[0] < titleEnd + 4) problems.add(where + ": enabled badge at x=" + badge[0] + " overlaps the title ending at " + titleEnd);
+			if (search != null && badge[0] + badge[2] > search[0]) problems.add(where + ": enabled badge overlaps the search pill");
+		}
+		wordBoundaryProblems(problems, where, "title",
+			Component.translatable("imperium.menu.header.title").getString(), menu.headerTitleText());
+		wordBoundaryProblems(problems, where, "description",
+			Component.translatable("imperium.menu.header.description").getString(), menu.headerDescriptionText());
+		return problems;
+	}
+
+	private static void wordBoundaryProblems(List<String> problems, String where, String what, String full, String shown) {
+		if (shown.isEmpty()) {
+			problems.add(where + ": " + what + " is empty");
+			return;
+		}
+		if (!full.startsWith(shown)) {
+			problems.add(where + ": " + what + " '" + shown + "' is not a prefix of '" + full + "'");
+			return;
+		}
+		if (shown.length() < full.length() && full.charAt(shown.length()) != ' ') {
+			problems.add(where + ": " + what + " was cut mid-word: '" + shown + "'");
+		}
+	}
+
+	/**
+	 * #57: at the 284x160 GUI frame (854x480 window at GUI scale 3) the wrapped chips used to
+	 * exceed the frame, leaving contentH() negative and no card on screen.
+	 */
+	private static List<String> narrowLayoutProblems(ImperiumMenuScreen menu, String where) {
+		List<String> problems = headerProblems(menu, where);
+		int[] band = menu.contentBand();
+		if (band[1] <= band[0]) problems.add(where + ": content band is empty [" + band[0] + "," + band[1] + ")");
+		if (menu.segmentBandCount() > 2) problems.add(where + ": " + menu.segmentBandCount() + " segment chip bands exceed the 2-band cap");
+		if (!menu.visibleEntries().isEmpty()) {
+			int[] card = menu.cardBodyCenter(0);
+			if (card[1] < band[0] || card[1] >= band[1]) {
+				problems.add(where + ": first card center y=" + card[1] + " is outside the content band [" + band[0] + "," + band[1] + ")");
+			}
+			if (card[0] < menu.cardLeftPx(0) || card[0] >= menu.cardLeftPx(0) + menu.cardWidthPx()) {
+				problems.add(where + ": first card center x=" + card[0] + " is outside its card");
+			}
+		}
+		return problems;
 	}
 
 	private static void check(boolean condition, String message) {
