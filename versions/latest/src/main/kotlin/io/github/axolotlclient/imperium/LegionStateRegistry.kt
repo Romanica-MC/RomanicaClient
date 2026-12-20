@@ -88,10 +88,21 @@ object LegionStateRegistry {
 	@Volatile
 	private var memberNames: Set<String> = emptySet()
 
-	/** Test-friendly setter; also the exact entry point a future channel receiver will call. */
+	/**
+	 * Test-friendly setter; also the exact entry point a future channel receiver will call.
+	 * A blank name is a malformed push, so the last good snapshot is kept; negative
+	 * counts/power/level are clamped to zero rather than rendered verbatim.
+	 */
 	@JvmStatic
 	fun set(name: String, onlineMembers: Int, totalMembers: Int, power: Long, level: Int) {
-		state = LegionState(name, onlineMembers, totalMembers, power, level)
+		if (name.isBlank()) return
+		state = LegionState(
+			name,
+			onlineMembers.coerceAtLeast(0),
+			totalMembers.coerceAtLeast(0),
+			power.coerceAtLeast(0L),
+			level.coerceAtLeast(0)
+		)
 	}
 
 	/** Replaces the member-name set (API snapshot or a channel full push with names). */
@@ -104,15 +115,15 @@ object LegionStateRegistry {
 	@JvmStatic
 	fun isMember(username: String): Boolean = memberNames.contains(username.lowercase(Locale.ROOT))
 
-	/** Updates only the fields a delta push carries, keeping the rest of the snapshot. */
+	/** Updates only the fields a delta push carries, keeping the rest of the snapshot and clamping negatives. */
 	@JvmStatic
 	fun update(onlineMembers: Int?, power: Long?) {
 		val current = state ?: return // nothing to patch: wait for the next full snapshot
 		state = LegionState(
 			current.name(),
-			onlineMembers ?: current.onlineMembers(),
+			(onlineMembers ?: current.onlineMembers()).coerceAtLeast(0),
 			current.totalMembers(),
-			power ?: current.power(),
+			(power ?: current.power()).coerceAtLeast(0L),
 			current.level()
 		)
 	}

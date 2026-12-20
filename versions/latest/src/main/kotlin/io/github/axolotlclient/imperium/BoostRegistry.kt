@@ -86,9 +86,10 @@ object BoostRegistry {
 		put(id, name, System.currentTimeMillis() + durationMs)
 	}
 
-	/** Register or refresh a boost with an absolute epoch-millis expiry. */
+	/** Register or refresh a boost with an absolute epoch-millis expiry. Blank ids/names are malformed and dropped. */
 	@JvmStatic
 	fun put(id: String, name: String, endsAtEpochMs: Long) {
+		if (id.isBlank() || name.isBlank()) return
 		synchronized(cacheLock) {
 			BOOSTS.put(id, ActiveBoost(id, name, endsAtEpochMs))
 			snapshot = Snapshot(emptyList(), 0L)
