@@ -133,6 +133,8 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                     HudManagerCommon.HUD_RESCALE_GRAB_TOLERANCE, minOf(bounds.width(), bounds.height()) / 2
                 )
                 val toleranceSquared = tolerance * tolerance
+                val midX = bounds.x() + bounds.width() / 2
+                val midY = bounds.y() + bounds.height() / 2
                 var pending = ModificationMode.MOVE
                 if (supportsScaling) {
                     if (MathUtil.distSq(mouseX.toFloat(), mouseY.toFloat(), bounds.x().toFloat(), bounds.y().toFloat()) < toleranceSquared) {
@@ -156,6 +158,30 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                     ) {
                         // top-right
                         pending = ModificationMode.TOP_RIGHT
+                    } else if (MathUtil.distSq(
+                            mouseX.toFloat(), mouseY.toFloat(), midX.toFloat(), bounds.y().toFloat()
+                        ) < toleranceSquared
+                    ) {
+                        // top edge: height only
+                        pending = ModificationMode.TOP_MID
+                    } else if (MathUtil.distSq(
+                            mouseX.toFloat(), mouseY.toFloat(), midX.toFloat(), bounds.yEnd().toFloat()
+                        ) < toleranceSquared
+                    ) {
+                        // bottom edge: height only
+                        pending = ModificationMode.BOTTOM_MID
+                    } else if (MathUtil.distSq(
+                            mouseX.toFloat(), mouseY.toFloat(), bounds.x().toFloat(), midY.toFloat()
+                        ) < toleranceSquared
+                    ) {
+                        // left edge: width only
+                        pending = ModificationMode.LEFT_MID
+                    } else if (MathUtil.distSq(
+                            mouseX.toFloat(), mouseY.toFloat(), bounds.xEnd().toFloat(), midY.toFloat()
+                        ) < toleranceSquared
+                    ) {
+                        // right edge: width only
+                        pending = ModificationMode.RIGHT_MID
                     }
                 }
                 graphics.requestCursor(pending.type)
@@ -351,13 +377,46 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                         newHeight = mouseY - bounds.y()
                     }
 
+                    ModificationMode.TOP_MID -> {
+                        // top edge: height only
+                        newWidth = bounds.width().toDouble()
+                        newHeight = mouseY - bounds.yEnd()
+                    }
+
+                    ModificationMode.BOTTOM_MID -> {
+                        // bottom edge: height only
+                        newWidth = bounds.width().toDouble()
+                        newHeight = mouseY - bounds.y()
+                    }
+
+                    ModificationMode.LEFT_MID -> {
+                        // left edge: width only
+                        newWidth = mouseX - bounds.xEnd()
+                        newHeight = bounds.height().toDouble()
+                    }
+
+                    ModificationMode.RIGHT_MID -> {
+                        // right edge: width only
+                        newWidth = mouseX - bounds.x()
+                        newHeight = bounds.height().toDouble()
+                    }
+
                     else -> {
                         newWidth = bounds.width().toDouble()
                         newHeight = bounds.height().toDouble()
                     }
                 }
-                val newScale = current!!.getScale() *
-                    max(abs(newWidth).toFloat() / bounds.width(), abs(newHeight).toFloat() / bounds.height())
+                // Edge handles scale off their own axis only; corners keep the larger ratio.
+                val ratio = when (mode) {
+                    ModificationMode.TOP_MID, ModificationMode.BOTTOM_MID ->
+                        abs(newHeight).toFloat() / bounds.height()
+
+                    ModificationMode.LEFT_MID, ModificationMode.RIGHT_MID ->
+                        abs(newWidth).toFloat() / bounds.width()
+
+                    else -> max(abs(newWidth).toFloat() / bounds.width(), abs(newHeight).toFloat() / bounds.height())
+                }
+                val newScale = current!!.getScale() * ratio
                 current!!.setScale(max(0.1f, newScale))
                 if (mode == ModificationMode.TOP_LEFT) {
                     // top-left corner
@@ -371,6 +430,12 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                 } else if (mode == ModificationMode.TOP_RIGHT) {
                     // top-right corner
                     current!!.setY(bounds.yEnd() - current!!.getTrueHeight() + current!!.offsetTrueHeight())
+                } else if (mode == ModificationMode.TOP_MID) {
+                    // top edge: keep the bottom edge fixed
+                    current!!.setY(bounds.yEnd() - current!!.getTrueHeight() + current!!.offsetTrueHeight())
+                } else if (mode == ModificationMode.LEFT_MID) {
+                    // left edge: keep the right edge fixed
+                    current!!.setX(bounds.xEnd() - current!!.getTrueWidth() + current!!.offsetTrueWidth())
                 }
             }
             if (current!!.tickable()) {
@@ -385,8 +450,12 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
         NONE(CursorType.DEFAULT),
         MOVE(CursorTypes.RESIZE_ALL),
         TOP_LEFT(ExtraCursorTypes.RESIZE_NWSE),
+        TOP_MID(CursorTypes.RESIZE_NS),
         TOP_RIGHT(ExtraCursorTypes.RESIZE_NESW),
+        LEFT_MID(CursorTypes.RESIZE_EW),
+        RIGHT_MID(CursorTypes.RESIZE_EW),
         BOTTOM_LEFT(ExtraCursorTypes.RESIZE_NESW),
+        BOTTOM_MID(CursorTypes.RESIZE_NS),
         BOTTOM_RIGHT(ExtraCursorTypes.RESIZE_NWSE)
     }
 
