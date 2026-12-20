@@ -84,6 +84,10 @@ public class HudEditorGameTest implements FabricClientGameTest {
 
 			dragWithAltSkipsSnap(context, scale);
 
+			edgeHandlesResizeOneAxis(context, scale);
+
+			hoverChrome(context, scale);
+
 			contextMenu(context, scale);
 		}
 	}
@@ -256,6 +260,133 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 	}
 
+	/**
+	 * The four edge-midpoint handles resize on their own axis only: dragging across the edge
+	 * changes the scale, dragging along it must not, and the opposite edge stays pinned for
+	 * the top/left handles. Shrinking the right edge also has to work (a max() of both axis
+	 * ratios would ignore it because the untouched axis ratio is 1).
+	 */
+	private void edgeHandlesResizeOneAxis(ClientGameTestContext context, double scale) {
+		// Park the element at the quiet spot again so every handle target is deterministic.
+		context.runOnClient(mc -> {
+			HudEntry fps = fpsHud();
+			fps.clearBoundsDependencies();
+			fps.setPos((int) (mc.getWindow().getGuiScaledWidth() * 0.3), (int) (mc.getWindow().getGuiScaledHeight() * 0.3));
+			fps.setScale(1f);
+			fps.onBoundsUpdate();
+		});
+		context.waitTicks(2);
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		float base = context.computeOnClient(mc -> fpsHud().getScale());
+
+		// right-mid: horizontal drag grows the scale by the width ratio, vertical movement does nothing
+		int[] b = fpsBounds(context);
+		int handleY = b[1] + b[3] / 2;
+		float grown = dragHandle(context, scale, b[0] + b[2], handleY, b[0] + b[2] + 10, handleY);
+		check(grown > base + 0.01f, "the right-mid handle should grow the scale, " + base + " -> " + grown);
+		float expected = base * (b[2] + 10f) / b[2];
+		check(Math.abs(grown - expected) < 0.05f,
+			"the right-mid handle should scale by width only: expected ~" + expected + ", got " + grown);
+		context.getInput().setCursorPos((b[0] + b[2] + 10) * scale, (handleY + 10) * scale);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == grown,
+			"vertical movement must not change the scale while dragging the right-mid handle");
+		releaseDrag(context);
+		undo(context);
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == base, "undo should restore the base scale");
+
+		// right-mid inward: shrinking must resize too
+		b = fpsBounds(context);
+		handleY = b[1] + b[3] / 2;
+		float shrunk = dragHandle(context, scale, b[0] + b[2], handleY, b[0] + b[2] - 10, handleY);
+		check(shrunk < base - 0.01f, "dragging the right-mid handle inward should shrink, " + base + " -> " + shrunk);
+		releaseDrag(context);
+		undo(context);
+
+		// top-mid: vertical drag grows the scale, horizontal movement does nothing, bottom edge pinned
+		b = fpsBounds(context);
+		int handleX = b[0] + b[2] / 2;
+		int bottom = b[1] + b[3];
+		float taller = dragHandle(context, scale, handleX, b[1], handleX, b[1] - 6);
+		check(taller > base + 0.01f, "the top-mid handle should grow the scale, " + base + " -> " + taller);
+		context.getInput().setCursorPos((handleX + 10) * scale, (b[1] - 6) * scale);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == taller,
+			"horizontal movement must not change the scale while dragging the top-mid handle");
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getTrueBounds().yEnd()) - bottom) <= 1,
+			"the top-mid handle should keep the bottom edge fixed");
+		releaseDrag(context);
+		undo(context);
+
+		// left-mid: horizontal drag grows the scale, vertical movement does nothing, right edge pinned
+		b = fpsBounds(context);
+		handleY = b[1] + b[3] / 2;
+		int right = b[0] + b[2];
+		float wider = dragHandle(context, scale, b[0], handleY, b[0] - 8, handleY);
+		check(wider > base + 0.01f, "the left-mid handle should grow the scale, " + base + " -> " + wider);
+		context.getInput().setCursorPos((b[0] - 8) * scale, (handleY + 10) * scale);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == wider,
+			"vertical movement must not change the scale while dragging the left-mid handle");
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getTrueBounds().xEnd()) - right) <= 1,
+			"the left-mid handle should keep the right edge fixed");
+		releaseDrag(context);
+		undo(context);
+
+		// bottom-mid: vertical drag grows the scale, horizontal movement does nothing
+		b = fpsBounds(context);
+		handleX = b[0] + b[2] / 2;
+		float deeper = dragHandle(context, scale, handleX, b[1] + b[3], handleX, b[1] + b[3] + 6);
+		check(deeper > base + 0.01f, "the bottom-mid handle should grow the scale, " + base + " -> " + deeper);
+		context.getInput().setCursorPos((handleX + 10) * scale, (b[1] + b[3] + 6) * scale);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == deeper,
+			"horizontal movement must not change the scale while dragging the bottom-mid handle");
+		releaseDrag(context);
+		undo(context);
+
+		check(context.computeOnClient(mc -> fpsHud().getScale()) == base,
+			"every edge drag should undo back to the base scale");
+	}
+
+	/**
+	 * Hovering an unselected element draws the 1px bronze outline and the name tag above it
+	 * (mockup 03); the screenshots pin the look at GUI scales 2 and 3 next to the mockup.
+	 */
+	private void hoverChrome(ClientGameTestContext context, double scale) {
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).selectedEntryId()) == null, "ESC should clear the selection");
+
+		withGuiScale(context, 2, () -> {
+			checkHoverChrome(context, 2, "2");
+			context.takeScreenshot("hud-editor-v2-hover-scale2");
+		});
+		withGuiScale(context, 3, () -> {
+			checkHoverChrome(context, 3, "3");
+			context.takeScreenshot("hud-editor-v2-hover-scale3");
+		});
+
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).hoverChromeEntryId()) == null,
+			"the selected element should show handles, not the hover chrome");
+	}
+
+	private void checkHoverChrome(ClientGameTestContext context, int guiScale, String label) {
+		int[] centre = fpsCenter(context);
+		context.getInput().setCursorPos(centre[0] * (double) guiScale, centre[1] * (double) guiScale);
+		context.waitTicks(2);
+		String expected = context.computeOnClient(mc -> HudManager.getInstance()
+			.getEntryXY(centre[0], centre[1]).map(e -> e.getId().toString()).orElse(null));
+		String hovered = context.computeOnClient(mc -> editor(mc).hoverChromeEntryId());
+		check(expected != null, "the cursor should be over a HUD entry at GUI scale " + label);
+		check(expected.equals(hovered),
+			"hovering an unselected element at GUI scale " + label + " should draw its outline and name tag: expected "
+				+ expected + ", got " + hovered);
+	}
+
 	/** Context menu: anchor picker, reset, settings through the menu, done chip. */
 	private void contextMenu(ClientGameTestContext context, double scale) {
 		rightClickGui(context, scale, fpsCenter(context));
@@ -342,6 +473,31 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		});
 	}
 
+	private static int[] fpsBounds(ClientGameTestContext context) {
+		return context.computeOnClient(mc -> {
+			var b = fpsHud().getTrueBounds();
+			return new int[]{b.x(), b.y(), b.width(), b.height()};
+		});
+	}
+
+	/** Presses a handle, drags to the target and leaves the button held for the caller's checks. */
+	private static float dragHandle(
+		ClientGameTestContext context, double scale, int fromX, int fromY, int toX, int toY
+	) {
+		context.getInput().setCursorPos(fromX * scale, fromY * scale);
+		context.waitTicks(2); // rendering picks the pending resize mode from the hovered handle
+		context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(1);
+		context.getInput().setCursorPos(toX * scale, toY * scale);
+		context.waitTicks(2);
+		return context.computeOnClient(mc -> fpsHud().getScale());
+	}
+
+	private static void releaseDrag(ClientGameTestContext context) {
+		context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		context.waitTicks(2);
+	}
+
 	/**
 	 * The eight Romanica-added HUDs must not all default to (0, 0): turning several on
 	 * used to stack them on the same pixel (nitpick pass 2, item 4).
@@ -393,6 +549,35 @@ public class HudEditorGameTest implements FabricClientGameTest {
 
 	private static void setTheme(ClientGameTestContext context, MenuTheme theme) {
 		context.runOnClient(mc -> AxolotlClient.config().menuTheme.set(theme));
+	}
+
+	/**
+	 * Runs [body] with the window at a different GUI scale, then restores the original. The real
+	 * window resize drops the player out of the world here, so the open screen is relaid out via
+	 * [net.minecraft.client.gui.screens.Screen.resize] instead (the same route a real scale change
+	 * takes through Minecraft.resizeDisplay); HUD entry bounds are derived from the scaled window,
+	 * so they are refreshed too.
+	 */
+	private static void withGuiScale(ClientGameTestContext context, int scale, Runnable body) {
+		int previous = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
+		applyGuiScale(context, scale);
+		context.waitTicks(5);
+		try {
+			body.run();
+		} finally {
+			applyGuiScale(context, previous);
+			context.waitTicks(3);
+		}
+	}
+
+	private static void applyGuiScale(ClientGameTestContext context, int scale) {
+		context.runOnClient(mc -> {
+			mc.getWindow().setGuiScale(scale);
+			if (mc.gui.screen() != null) {
+				mc.gui.screen().resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+			HudManager.getInstance().getEntries().forEach(HudEntry::onBoundsUpdate);
+		});
 	}
 
 	private static void check(boolean condition, String message) {
