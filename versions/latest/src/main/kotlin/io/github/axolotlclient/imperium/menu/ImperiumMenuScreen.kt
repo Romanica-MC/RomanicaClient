@@ -188,11 +188,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				scroll = 0.0
 				refilter()
 			}
-			if (settingsEntry == null) {
+			if (settingsEntry == null && searchVisible()) {
 				addRenderableWidget(search)
 				// Typing should search straight away.
 				setInitialFocus(search)
-			} else {
+			} else if (settingsEntry != null) {
 				// Window resized while the settings panel is open: rebuild its widgets at the
 				// new layout but keep the panel (and the scroll position) open.
 				buildSettingsRows(settingsEntry!!.settings())
@@ -323,27 +323,28 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		segmentWidthCache = IntArray(labels.size) { ImperiumFonts.width(font, labels[it], ImperiumFonts.BARLOW_SEMIBOLD) }
 		val widths = segmentWidthCache.map { it + V3_SEG_PAD * 2 }
 		val maxRowW = contentW()
+		val rows = MenuGrid.v3SegmentRows(widths, maxRowW, V3_SEG_GAP)
+		val bands = if (rows.isEmpty()) 0 else rows.max() + 1
+		if (bands > MenuGrid.SEGMENT_MAX_BANDS) {
+			// #57: at GUI scale 3 in an 854x480 window the chips wrap into ~5 bands and push
+			// the card list out of the frame. The sidebar lists the same categories, so the
+			// chip row collapses rather than eating the content column.
+			segmentPos = arrayOfNulls(labels.size)
+			segmentBands = 0
+			return
+		}
 		val pos = arrayOfNulls<IntArray>(labels.size)
-		var row = 0
-		var rowStart = 0
-		var i = 1
-		while (i <= labels.size) {
-			val rowW = (rowStart until i).sumOf { widths[it] } + (i - rowStart - 1) * V3_SEG_GAP
-			if (i == labels.size || rowW + widths[i] + V3_SEG_GAP > maxRowW) {
-				// centre this row [rowStart, i)
-				val used = (rowStart until i).sumOf { widths[it] } + (i - rowStart - 1) * V3_SEG_GAP
-				var x = V3_SIDEBAR_W + (maxRowW - used) / 2
-				for (j in rowStart until i) {
-					pos[j] = intArrayOf(x, bandY() + row * (V3_SEG_H + V3_SEG_GAP))
-					x += widths[j] + V3_SEG_GAP
-				}
-				row++
-				rowStart = i
+		for (row in 0 until bands) {
+			val members = rows.indices.filter { rows[it] == row }
+			val used = members.sumOf { widths[it] } + (members.size - 1) * V3_SEG_GAP
+			var x = V3_SIDEBAR_W + (maxRowW - used) / 2
+			for (j in members) {
+				pos[j] = intArrayOf(x, bandY() + row * (V3_SEG_H + V3_SEG_GAP))
+				x += widths[j] + V3_SEG_GAP
 			}
-			i++
 		}
 		segmentPos = pos
-		segmentBands = row
+		segmentBands = bands
 	}
 
 	private fun segmentLabels(): List<String> =
@@ -370,6 +371,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun searchY(): Int = V3_HEADER_Y + 2
 
+	/**
+	 * The search pill only renders while it leaves a usable header beside it: at GUI scale 3
+	 * on an 854x480 window it would start left of the sidebar (#57).
+	 */
+	private fun searchVisible(): Boolean = searchX() >= contentX() + V3_MIN_HEADER_W + 6
+
 	/** First chip row's y; the settings back pill shares this line. */
 	private fun bandY(): Int = V3_CONTENT_Y + V3_CONTENT_PAD_TOP
 
@@ -381,10 +388,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (v3()) width - V3_SIDEBAR_W - V3_CONTENT_PAD * 2 else panelW - SIDEBAR_W - GAP * 2
 
 	/** The cards/rows list starts below the segment chips (or the back pill line). */
-	private fun listTopInset(): Int = V3_CONTENT_PAD_TOP + segmentBands * (V3_SEG_H + V3_SEG_GAP) + 6
+	private fun listTopInset(): Int {
+		// The settings page's back pill shares the segment line: keep at least one band so
+		// the live preview never covers it when the chips are collapsed (#57).
+		val bands = if (settingsEntry != null) max(1, segmentBands) else segmentBands
+		return V3_CONTENT_PAD_TOP + bands * (V3_SEG_H + V3_SEG_GAP) + 6
+	}
 
 	private fun contentH(): Int =
-		if (v3()) height - contentY() - listTopInset() - V3_LIST_BOTTOM_PAD
+		if (v3()) max(1, height - contentY() - listTopInset() - V3_LIST_BOTTOM_PAD)
 		else panelH - HEADER_H - FOOTER_H - GAP
 
 	private fun columns(): Int {
@@ -470,6 +482,41 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** Top and bottom of the scrollable content band, in GUI coordinates. */
 	@VisibleForTesting
 	fun contentBand(): IntArray = intArrayOf(contentY(), contentY() + contentH())
+
+	/** Number of wrapped segment-chip bands; 0 when the narrow layout hides the chips (#57). */
+	@VisibleForTesting
+	fun segmentBandCount(): Int = segmentBands
+
+	/** Width available to the content header's title/description (#57). */
+	@VisibleForTesting
+	fun headerWidthPx(): Int = headerWidth()
+
+	/** The search pill rect (x, y, w, h), or null when the narrow layout hides it (#57). */
+	@VisibleForTesting
+	fun searchPillBounds(): IntArray? =
+		if (searchVisible()) intArrayOf(searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H) else null
+
+	/** The enabled-count badge rect (x, y, w, h), or null when the narrow layout hides it (#57). */
+	@VisibleForTesting
+	fun enabledBadgeBounds(): IntArray? =
+		if (enabledBadgeVisible()) intArrayOf(badgeX(), V3_HEADER_Y + 3, enabledBadgeWidth(), V3_BADGE_H) else null
+
+	/** The header title as drawn (already truncated to [headerWidthPx]). */
+	@VisibleForTesting
+	fun headerTitleText(): String {
+		ensureHeaderCache()
+		return headerTitleTrunc
+	}
+
+	/** The header description as drawn (already truncated to [headerWidthPx]). */
+	@VisibleForTesting
+	fun headerDescriptionText(): String {
+		ensureHeaderCache()
+		return headerDescriptionTrunc
+	}
+
+	@VisibleForTesting
+	fun headerTitleWidth(): Int = ImperiumFonts.width(font, headerTitleTrunc, ImperiumFonts.BARLOW_SEMIBOLD)
 
 	@VisibleForTesting
 	fun maxScrollAmount(): Double = maxScroll()
@@ -686,8 +733,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		previewHudEntry = null
 		headerCacheW = -1 // the header switches back to the menu title; rebuild the cache
 		settingsScroll = 0.0
-		addRenderableWidget(search)
-		setInitialFocus(search)
+		if (searchVisible()) {
+			addRenderableWidget(search)
+			setInitialFocus(search)
+		}
 		AxolotlClientCommon.getInstance().saveConfig()
 	}
 
@@ -881,8 +930,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		graphics.fill(V3_SIDEBAR_W, 0, V3_SIDEBAR_W + 1, height, Theme.COMPONENT)
 
 		// search pill under the (borderless) EditBox
-		Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT_BG, V3_SEARCH_H / 2f)
-		Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT, V3_SEARCH_H / 2f)
+		if (searchVisible()) {
+			Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT_BG, V3_SEARCH_H / 2f)
+			Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT, V3_SEARCH_H / 2f)
+		}
 
 		if (settingsEntry != null) {
 			extractSettingsRowsBackgroundV3(graphics)
@@ -1334,44 +1385,74 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 	}
 
-	private fun extractHeaderV3(graphics: GuiGraphicsExtractor) {
-		// the header column squeezes on very small windows (GUI scale 3 on an 854x480 frame):
-		// both lines truncate to the space between the sidebar and the search pill.
-		val headerRight = if (settingsEntry == null) searchX() - 6 else width - V3_CONTENT_PAD
-		val headerW = headerRight - (V3_SIDEBAR_W + V3_CONTENT_PAD)
-		if (headerW != headerCacheW) {
-			headerCacheW = headerW
-			val title: String
-			val description: String
-			if (settingsEntry != null) {
-				title = settingsEntry!!.name()
-				description = Component.translatable(settingsEntry!!.category().translationKey()).string
-			} else {
-				title = Component.translatable("imperium.menu.header.title").string
-				description = Component.translatable("imperium.menu.header.description").string
-			}
-			headerTitleTrunc = ImperiumFonts.truncate(font, title, headerW, ImperiumFonts.BARLOW_SEMIBOLD)
-			headerDescriptionTrunc = ImperiumFonts.truncate(font, description, headerW)
+	/** Width the content header can use: up to the badge/search pill, or the content edge. */
+	private fun headerWidth(): Int {
+		val headerRight = when {
+			settingsEntry != null || !searchVisible() -> width - V3_CONTENT_PAD
+			enabledBadgeVisible() -> badgeX() - 4
+			else -> searchX() - 6
 		}
+		return headerRight - (V3_SIDEBAR_W + V3_CONTENT_PAD)
+	}
+
+	private fun ensureHeaderCache() {
+		val headerW = headerWidth()
+		if (headerW == headerCacheW) return
+		headerCacheW = headerW
+		val title: String
+		val description: String
+		if (settingsEntry != null) {
+			title = settingsEntry!!.name()
+			description = Component.translatable(settingsEntry!!.category().translationKey()).string
+		} else {
+			title = Component.translatable("imperium.menu.header.title").string
+			description = Component.translatable("imperium.menu.header.description").string
+		}
+		// #57: word-aware truncation - a squeezed header must not end mid-word.
+		headerTitleTrunc = ImperiumFonts.truncateWords(font, title, headerW, ImperiumFonts.BARLOW_SEMIBOLD)
+		headerDescriptionTrunc = ImperiumFonts.truncateWords(font, description, headerW)
+	}
+
+	private fun badgeX(): Int = searchX() - 6 - enabledBadgeWidth()
+
+	/** The badge only renders when it leaves a usable title beside it (#57). */
+	private fun enabledBadgeVisible(): Boolean =
+		settingsEntry == null && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
+
+	private fun enabledBadgeWidth(): Int =
+		ImperiumFonts.width(font, enabledBadgeText(), ImperiumFonts.BARLOW_SEMIBOLD) + 22
+
+	private fun enabledBadgeText(): String {
+		val count = enabledCount()
+		if (count != enabledBadgeCount) {
+			enabledBadgeCount = count
+			enabledBadgeText = Component.translatable("imperium.menu.enabled_count", count).string
+		}
+		return enabledBadgeText
+	}
+
+	private fun extractHeaderV3(graphics: GuiGraphicsExtractor) {
+		ensureHeaderCache()
 		graphics.text(font, ImperiumFonts.semibold(headerTitleTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y, Theme.TEXT, false)
 		graphics.text(font, ImperiumFonts.label(headerDescriptionTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y + 11, Theme.TEXT_SECONDARY, false)
 
-		if (settingsEntry == null) {
-			// search affordance over the pill + the enabled-count badge
+		if (settingsEntry != null) return
+		// search affordance over the pill + the enabled-count badge
+		if (searchVisible()) {
 			Theme.drawGlyph(graphics, Theme.GLYPH_SEARCH, searchX() + 7, searchY() + 4, Theme.TEXT_TERTIARY)
-			val count = enabledCount()
-			if (count != enabledBadgeCount) {
-				enabledBadgeCount = count
-				enabledBadgeText = Component.translatable("imperium.menu.enabled_count", count).string
-			}
-			val text = enabledBadgeText
-			val w = ImperiumFonts.width(font, text, ImperiumFonts.BARLOW_SEMIBOLD) + 22
-			val x = searchX() - 6 - w
-			Theme.roundRect(graphics, x, V3_HEADER_Y + 3, w, V3_BADGE_H, Theme.SECONDARY, V3_BADGE_H / 2f)
-			Theme.roundOutline(graphics, x, V3_HEADER_Y + 3, w, V3_BADGE_H, Theme.ACCENT_SOFT, V3_BADGE_H / 2f)
-			Theme.drawGlyph(graphics, Theme.GLYPH_BOLT, x + 6, V3_HEADER_Y + 3 + (V3_BADGE_H - Theme.GLYPH_BOLT.size) / 2, Theme.TEXT_ACCENT)
-			graphics.text(font, ImperiumFonts.semibold(text), x + 14, V3_HEADER_Y + 3 + (V3_BADGE_H - font.lineHeight + 1) / 2, Theme.TEXT_ACCENT, false)
 		}
+		val badge = enabledBadgeBounds() ?: return
+		val text = enabledBadgeText()
+		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.SECONDARY, V3_BADGE_H / 2f)
+		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.ACCENT_SOFT, V3_BADGE_H / 2f)
+		Theme.drawGlyph(
+			graphics, Theme.GLYPH_BOLT, badge[0] + 6,
+			badge[1] + (V3_BADGE_H - Theme.GLYPH_BOLT.size) / 2, Theme.TEXT_ACCENT
+		)
+		graphics.text(
+			font, ImperiumFonts.semibold(text), badge[0] + 14,
+			badge[1] + (V3_BADGE_H - font.lineHeight + 1) / 2, Theme.TEXT_ACCENT, false
+		)
 	}
 
 	private fun extractSegmentsV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -2074,6 +2155,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_SEARCH_W = 150         // 300 px search pill, height 36 -> 18
 		private const val V3_SEARCH_H = 18
 		private const val V3_SEARCH_ICON_W = 9
+		private const val V3_MIN_HEADER_W = 60      // narrowest header that still reads before hiding the search/badge (#57)
 		private const val V3_BADGE_H = 16
 		private const val V3_ROW_R = 6f             // 44 px rows, radius 12 -> 6
 		private const val V3_SETTINGS_HEADER_H = 10 // 28x2 accent dash + 14 px label

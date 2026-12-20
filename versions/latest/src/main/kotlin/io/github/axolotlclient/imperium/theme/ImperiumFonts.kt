@@ -76,6 +76,27 @@ object ImperiumFonts {
 		font.width(label(text, fontId))
 
 	/**
+	 * The longest prefix of [text] that fits [maxWidth] in the given font, cut at a word
+	 * boundary: unlike [truncate] a squeezed label never ends mid-word (#57). Returns ""
+	 * when not even the first word fits.
+	 */
+	@JvmStatic
+	@JvmOverloads
+	fun truncateWords(font: Font, text: String, maxWidth: Int, fontId: Identifier = BARLOW): String {
+		if (maxWidth <= 0) return ""
+		if (width(font, text, fontId) <= maxWidth) return text
+		var end = text.length
+		while (end > 0) {
+			val space = text.lastIndexOf(' ', end - 1)
+			if (space <= 0) return ""
+			end = space
+			val candidate = text.substring(0, end)
+			if (width(font, candidate, fontId) <= maxWidth) return candidate
+		}
+		return ""
+	}
+
+	/**
 	 * The longest prefix of [text] that fits [maxWidth] in the given font. `Font.plainSubstrByWidth`
 	 * slices by the default font's metrics, which drifts on wider UI glyphs, so slice here.
 	 */

@@ -32,9 +32,35 @@ object MenuGrid {
 	const val THREE_COL_MIN_W = 520
 	const val TWO_COL_MIN_W = 300
 
+	/** v3 segment chips: more bands than this would push the card list out of the frame (#57). */
+	const val SEGMENT_MAX_BANDS = 2
+
 	fun v3Columns(contentW: Int): Int = when {
 		contentW >= THREE_COL_MIN_W -> 3
 		contentW >= TWO_COL_MIN_W -> 2
 		else -> 1
+	}
+
+	/**
+	 * Row index of each v3 segment chip when packed greedily into rows of at most
+	 * [maxRowW] px with [gap] between chips (#57). The caller hides the chips when the
+	 * row count exceeds [SEGMENT_MAX_BANDS]: the sidebar lists the same categories.
+	 */
+	fun v3SegmentRows(chipWidths: List<Int>, maxRowW: Int, gap: Int): IntArray {
+		val rows = IntArray(chipWidths.size)
+		var row = 0
+		var rowW = 0
+		for (i in chipWidths.indices) {
+			val w = chipWidths[i]
+			val needed = if (rowW == 0) w else rowW + gap + w
+			if (rowW > 0 && needed > maxRowW) {
+				row++
+				rowW = w
+			} else {
+				rowW = needed
+			}
+			rows[i] = row
+		}
+		return rows
 	}
 }
