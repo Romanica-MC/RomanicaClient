@@ -69,6 +69,7 @@ public class MinimapGameTest implements FabricClientGameTest {
 			testMovementShiftsContent(context, world);
 			testZoomChangeResamples(context);
 			testGridSizingFollowsShapeAndRotation(context);
+			testGridShrinkBelowSweepCursor(context);
 			testRenderPathAndWaypoints(context);
 			testWaypointClampGateAndZoomKeys(context);
 			testTextureIdsReleased(context);
@@ -153,6 +154,39 @@ public class MinimapGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> hud().getTexture().getGridSize()) == 128,
 			"circle never needs the oversize grid");
+	}
+
+	/**
+	 * Regression (#42): on the oversize 192 grid the rolling sweep cursor advances past
+	 * 128*128=16384; shrinking the grid back to 128 must not leave the cursor indexing the
+	 * smaller arrays. Waits for one full sweep wrap (cursor back near 0), then runs 40
+	 * steady-state ticks (512 texels/tick, sweep only) so the cursor sits past 16384,
+	 * then switches CIRCLE. Old code throws ArrayIndexOutOfBoundsException in tick pass 2
+	 * once the post-shrink dirty fill drains its budget; fixed code resamples cleanly.
+	 */
+	private void testGridShrinkBelowSweepCursor(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			hud().shape.set(MinimapHud.Shape.SQUARE);
+			hud().rotation.set(MinimapHud.Rotation.FOLLOW_CAMERA);
+		});
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> hud().getTexture().getGridSize()) == 192,
+			"precondition: square + follow-camera grid is 192");
+		context.waitFor(mc -> !hud().getTexture().hasPendingWork());
+		long wrapsBefore = context.computeOnClient(mc -> hud().getTexture().sweepCompletions());
+		context.waitFor(mc -> hud().getTexture().sweepCompletions() > wrapsBefore);
+		context.waitTicks(40); // steady sweep: cursor now ~20480, past the 128 grid size 16384
+		context.runOnClient(mc -> hud().shape.set(MinimapHud.Shape.CIRCLE));
+		context.waitTicks(12); // shrink + dirty fill (8192/tick) + first sweep ticks on the new grid
+		check(context.computeOnClient(mc -> hud().getTexture().getGridSize()) == 128,
+			"circle shrink must rebuild at 128");
+		check(context.computeOnClient(mc -> hud().isEnabled()),
+			"minimap must stay enabled after shrinking below the sweep cursor");
+		int sampled = context.computeOnClient(mc -> hud().getTexture().sampledTexels());
+		check(sampled > 128 * 128 / 2,
+			"shrunk grid must resample terrain, got " + sampled + "/16384 texels");
+		check(!context.computeOnClient(mc -> hud().getTexture().hasPendingWork()),
+			"shrunk grid resample must complete within the waited ticks");
 	}
 
 	private void testRenderPathAndWaypoints(ClientGameTestContext context) {
