@@ -31,7 +31,7 @@ import io.github.axolotlclient.bridge.BridgeVersion
 @Retention(AnnotationRetention.RUNTIME)
 annotation class RequiresImpl(
     val min: BridgeVersion = BridgeVersion.V1_8,
-    val max: BridgeVersion = BridgeVersion.V26_3
+    val max: BridgeVersion = BridgeVersion.V26_4
 ) {
     @Target(AnnotationTarget.CLASS)
     @Retention(AnnotationRetention.RUNTIME)
