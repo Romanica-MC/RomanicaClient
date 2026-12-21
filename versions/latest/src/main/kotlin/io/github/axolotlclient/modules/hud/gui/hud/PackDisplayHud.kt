@@ -37,11 +37,12 @@ import io.github.axolotlclient.util.DrawUtil
 import io.github.axolotlclient.util.DrawUtil.drawString
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.pipeline.RenderPipelines
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.contents.TranslatableContents
 import net.minecraft.resources.Identifier
+import net.minecraft.client.gui.GuiPipeline
 
 class PackDisplayHud : TextHudEntry(120, 18, true) {
 
@@ -122,7 +123,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
         val supplier = pack.getRootResource("pack.png")!!
         val stream = supplier.get()
         val id = Identifier.fromNamespaceAndPath(ID.namespace, ID.path + "/" + pack.packId())
-        mc.textureManager.register(id, DynamicTexture({ id.toString() }, NativeImage.read(stream)))
+        DynamicTexture(id, NativeImage.read(stream)).register(mc.textureManager)
         stream.close()
         var name = displayName.string
         if (trimExtension.get()) {
@@ -209,7 +210,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
 
         fun render(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
             if (!iconsOnly.get()) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, 16, 16, 16, 16)
+                graphics.blit(GuiPipeline.TEXTURED, texture, x, y, 0f, 0f, 16, 16, 16, 16)
             }
             drawString(graphics, name, x + 18, y + 16 / 2 - 9 / 2, textColor.get().toInt(), shadow.get())
             if (description != null) {

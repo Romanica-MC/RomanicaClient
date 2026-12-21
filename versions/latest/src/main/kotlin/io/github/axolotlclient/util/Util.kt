@@ -27,7 +27,6 @@ import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfig.api.util.Graphics
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.GraphicsOption
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.StringUtil
@@ -72,9 +71,9 @@ object Util {
                 reuse = img!!.pixels.width == graphics.width && img.pixels.height == graphics.height
             }
             if (!reuse) {
-                texture = DynamicTexture(id::toString, NativeImage.read(graphics.pixelData))
+                texture = DynamicTexture(id, NativeImage.read(graphics.pixelData))
                 textures.put(id, texture)?.close()
-                Minecraft.getInstance().textureManager.register(id, texture)
+                texture.register()
             } else {
                 texture = textures[id]!!
                 for (x in 0 until graphics.width) {

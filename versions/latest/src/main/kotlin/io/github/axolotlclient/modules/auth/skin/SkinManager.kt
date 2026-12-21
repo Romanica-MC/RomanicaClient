@@ -34,7 +34,7 @@ import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.mixin.skins.SkinTextureDownloaderAccessor
 import io.github.axolotlclient.util.ClientColors
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.resources.Identifier
 
 class SkinManager {
@@ -84,8 +84,8 @@ class SkinManager {
         }
 
         try {
-            val tex = DynamicTexture({ rl.toString() }, NativeImage.read(skin.image()))
-            Minecraft.getInstance().textureManager.register(rl as Identifier, tex)
+            val tex = DynamicTexture(rl as Identifier, NativeImage.read(skin.image()))
+            tex.register()
         } catch (e: IOException) {
             throw UncheckedIOException(e)
         }
@@ -100,8 +100,8 @@ class SkinManager {
         }
 
         try {
-            val tex = DynamicTexture({ rl.toString() }, NativeImage.read(cape.image()))
-            Minecraft.getInstance().textureManager.register(rl as Identifier, tex)
+            val tex = DynamicTexture(rl as Identifier, NativeImage.read(cape.image()))
+            tex.register()
         } catch (e: IOException) {
             throw UncheckedIOException(e)
         }

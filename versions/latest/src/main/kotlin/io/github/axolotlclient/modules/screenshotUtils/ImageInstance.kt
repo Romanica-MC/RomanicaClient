@@ -31,7 +31,7 @@ import com.google.common.hash.Hashing
 import com.mojang.blaze3d.platform.NativeImage
 import io.github.axolotlclient.AxolotlClientCommon
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.texture.DynamicTexture
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.resources.Identifier
 
 interface ImageInstance {
@@ -123,7 +123,7 @@ interface ImageInstance {
     companion object {
         private fun register(id: Identifier, img: NativeImage) {
             Minecraft.getInstance().execute(Runnable {
-                Minecraft.getInstance().textureManager.register(id, DynamicTexture({ id.toString() }, img))
+                DynamicTexture(id, img).register()
             })
         }
     }

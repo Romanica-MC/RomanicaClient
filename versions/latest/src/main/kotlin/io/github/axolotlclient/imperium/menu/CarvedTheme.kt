@@ -28,13 +28,14 @@ import com.mojang.blaze3d.platform.NativeImage
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.pipeline.RenderPipelines
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.client.resources.model.sprite.SpriteId
 import net.minecraft.resources.Identifier
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * The carved imperial visual identity (W4-A): chiseled stone panels, bronze hairlines and engraved
@@ -106,7 +107,7 @@ object CarvedTheme {
 				var tx = x
 				while (tx < x + texWidth) {
 					val blitWidth = minOf(BAKE_SIZE, x + texWidth - tx)
-					graphics.blit(RenderPipelines.GUI_TEXTURED, baked, tx, ty, 0f, 0f, blitWidth, blitHeight, BAKE_SIZE, BAKE_SIZE)
+					graphics.blit(GuiPipeline.TEXTURED, baked, tx, ty, 0f, 0f, blitWidth, blitHeight, BAKE_SIZE, BAKE_SIZE)
 					tx += BAKE_SIZE
 				}
 				ty += BAKE_SIZE
@@ -117,7 +118,7 @@ object CarvedTheme {
 			while (ty + 16 <= y + height) {
 				var tx = x
 				while (tx + 16 <= x + width) {
-					graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, tx, ty, 16, 16)
+					graphics.blitSprite(GuiPipeline.TEXTURED, sprite, tx, ty, 16, 16)
 					tx += 16
 				}
 				ty += 16
@@ -162,8 +163,8 @@ object CarvedTheme {
 			}
 		}
 		image.close()
-		val texture = DynamicTexture({ STONE_BAKE_ID.toString() }, baked)
-		client.textureManager.register(STONE_BAKE_ID, texture)
+		val texture = DynamicTexture(STONE_BAKE_ID, baked)
+		texture.register(client.textureManager)
 		bakedStone = STONE_BAKE_ID
 		return STONE_BAKE_ID
 	}
