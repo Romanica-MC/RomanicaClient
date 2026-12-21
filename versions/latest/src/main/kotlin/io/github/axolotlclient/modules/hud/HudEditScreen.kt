@@ -89,8 +89,11 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
     }
 
     // Carved chrome (menu.theme = CARVED): a chiseled stone strip framing the editor's tools.
-    override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractBackground(graphics, mouseX, mouseY, delta)
+    override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractBackground(graphics)
         if (AxolotlClient.config().menuTheme.get() != AxolotlClientConfigCommon.MenuTheme.CARVED) {
             return
         }
@@ -106,8 +109,11 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
         CarvedTheme.engravedText(graphics, font, hint, width - 8 - font.width(hint), 9, CarvedTheme.MUTED)
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
 
         val entry: HudEntry?
         if (current != null && mode != ModificationMode.NONE) {

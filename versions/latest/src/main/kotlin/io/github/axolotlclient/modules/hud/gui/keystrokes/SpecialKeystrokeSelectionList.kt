@@ -67,14 +67,15 @@ class SpecialKeystrokeSelectionList(val keyBindsScreen: AddSpecialKeystrokeScree
                 .build()
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val i = scrollBarX() - 10
             val j = getContentY() - 2
             val k = i - 5 - this.addButton.width
             this.addButton.setPosition(k, j)
-            this.addButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.addButton.extractRenderState(guiGraphicsExtractor)
             guiGraphicsExtractor.pose().pushMatrix()
             val rect = keystroke.getRenderPosition()
             val scale = min(getContentHeight() / rect.height().toFloat(), 100 / rect.width().toFloat())

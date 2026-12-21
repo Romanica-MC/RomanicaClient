@@ -121,18 +121,15 @@ class UsernameManagementScreen(private val parent: Screen?) : Screen(Component.t
                 return listOf(visibility, delete)
             }
 
-            override fun extractContent(
-                graphics: GuiGraphicsExtractor,
-                mouseX: Int,
-                mouseY: Int,
-                hovered: Boolean,
-                tickDelta: Float
-            ) {
+            override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val tickDelta = graphics.partialTicks()
                 val deleteX = this@UsernameListWidget.scrollBarX() - delete.width - 10
                 delete.setPosition(deleteX, contentY - 2)
                 visibility.setPosition(deleteX - visibility.width - 5, contentY - 2)
-                delete.extractRenderState(graphics, mouseX, mouseY, tickDelta)
-                visibility.extractRenderState(graphics, mouseX, mouseY, tickDelta)
+                delete.extractRenderState(graphics)
+                visibility.extractRenderState(graphics)
                 graphics.text(font, username, contentX, contentYMiddle - 9 / 2, -1)
             }
 

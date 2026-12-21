@@ -67,7 +67,7 @@ abstract class EntityMixin {
         val prevYaw = getYRot()
         var pitch = prevPitch + (mouseDeltaY * 0.15).toFloat()
         var yaw = prevYaw + (mouseDeltaX * 0.15).toFloat()
-        pitch = Mth.clamp(pitch, -90.0f, 90.0f)
+        pitch = (pitch).coerceIn(-90.0f, 90.0f)
         Events.PLAYER_DIRECTION_CHANGE.invoker().accept(PlayerDirectionChangeEvent(prevPitch, prevYaw, pitch, yaw))
     }
 }

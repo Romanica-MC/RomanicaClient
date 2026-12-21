@@ -63,8 +63,11 @@ class FriendsScreen(private val parent: Screen?) : Screen(Component.translatable
         super.extractBlurredBackground(graphics)
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
         graphics.centeredText(this.font, this.title, this.width / 2, 15, -1)
     }
 
@@ -139,7 +142,7 @@ class FriendsScreen(private val parent: Screen?) : Screen(Component.translatable
                 20,
                 {
                     OnlineOptionsScreen.confirmFriendsListEnabled(
-                        this.minecraft, { this.minecraft.gui.setScreen(FriendsOverlayScreen(this)) }, this
+                        this.minecraft, { this.minecraft.gui.setScreen(FriendsOverlayScreen(this.minecraft, this)) }, this
                     )
                 },
                 !this.minecraft.isDemo
@@ -254,12 +257,12 @@ class FriendsScreen(private val parent: Screen?) : Screen(Component.translatable
         val entry: UserListWidget.UserListEntry? = widget!!.selected
         chatButton!!.active = entry != null && (current == Tab.ALL || current == Tab.ONLINE)
 
-        removeButton!!.visible = true
+        removeButton!!.setVisible(true)
         unblockButton!!.active = (entry != null).also { removeButton!!.active = it }
-        denyButton!!.visible = false
-        acceptButton!!.visible = false
-        unblockButton!!.visible = false
-        cancelButton!!.visible = false
+        denyButton!!.setVisible(false)
+        acceptButton!!.setVisible(false)
+        unblockButton!!.setVisible(false)
+        cancelButton!!.setVisible(false)
         if (current == Tab.ONLINE) {
             onlineTab!!.active = false
             allTab!!.active = true
@@ -275,13 +278,13 @@ class FriendsScreen(private val parent: Screen?) : Screen(Component.translatable
             onlineTab!!.active = true
             allTab!!.active = true
             blockedTab!!.active = true
-            removeButton!!.visible = false
+            removeButton!!.setVisible(false)
 
             if (entry != null && entry.isOutgoingRequest) {
-                cancelButton!!.visible = true
+                cancelButton!!.setVisible(true)
             } else {
-                denyButton!!.visible = true
-                acceptButton!!.visible = true
+                denyButton!!.setVisible(true)
+                acceptButton!!.setVisible(true)
             }
             denyButton!!.active = (entry != null).also { acceptButton!!.active = it }
         } else if (current == Tab.BLOCKED) {
@@ -289,8 +292,8 @@ class FriendsScreen(private val parent: Screen?) : Screen(Component.translatable
             onlineTab!!.active = true
             allTab!!.active = true
             pendingTab!!.active = true
-            removeButton!!.visible = false
-            unblockButton!!.visible = true
+            removeButton!!.setVisible(false)
+            unblockButton!!.setVisible(true)
         }
     }
 

@@ -36,7 +36,7 @@ import io.github.axolotlclient.modules.hud.util.DrawPosition
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.LerpingBossEvent
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.Mth
@@ -45,6 +45,7 @@ import net.minecraft.util.Util
 import net.minecraft.world.BossEvent
 import kotlin.math.min
 import kotlin.math.roundToInt
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -128,10 +129,10 @@ class BossBarHud : TextHudEntry(184, 80, false) {
         graphics: GuiGraphicsExtractor, x: Int, y: Int, bar: BossEvent, width: Int,
         textures: Array<Identifier>, alternativeTextures: Array<Identifier>
     ) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, textures[bar.color.ordinal], 182, 5, 0, 0, x, y, width, 5)
+        graphics.blitSprite(GuiPipeline.TEXTURED, textures[bar.color.ordinal], 182, 5, 0, 0, x, y, width, 5)
         if (bar.overlay != BossEvent.BossBarOverlay.PROGRESS) {
             graphics.blitSprite(
-                RenderPipelines.GUI_TEXTURED, alternativeTextures[bar.overlay.ordinal - 1], 182, 5, 0,
+                GuiPipeline.TEXTURED, alternativeTextures[bar.overlay.ordinal - 1], 182, 5, 0,
                 0, x, y, width, 5
             )
         }

@@ -104,9 +104,10 @@ class SessionStatsHudEntryConfigScreen(private val parent: Screen?) : Screen(tr(
 
         override fun narratables(): List<NarratableEntry> = listOf(name, showHide, up, down)
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, isHovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, isHovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val x = contentX
             val y = contentY
             name.setPosition(x, y + contentHeight / 2 - name.height / 2)
@@ -121,10 +122,10 @@ class SessionStatsHudEntryConfigScreen(private val parent: Screen?) : Screen(tr(
             down.active = index != size - 1
             up.active = index != 0
 
-            name.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
-            down.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
-            up.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
-            showHide.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            name.extractRenderState(guiGraphicsExtractor)
+            down.extractRenderState(guiGraphicsExtractor)
+            up.extractRenderState(guiGraphicsExtractor)
+            showHide.extractRenderState(guiGraphicsExtractor)
         }
 
         override fun children(): List<GuiEventListener> = listOf(name, showHide, up, down)

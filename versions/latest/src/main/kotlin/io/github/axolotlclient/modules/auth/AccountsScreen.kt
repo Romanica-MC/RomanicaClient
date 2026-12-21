@@ -38,8 +38,11 @@ class AccountsScreen(private val parent: Screen?) : Screen(Component.translatabl
     private var refreshButton: Button? = null
     private var skinsButton: Button? = null
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
         graphics.centeredText(this.font, this.title, this.width / 2, 33 / 2, -1)
     }
 

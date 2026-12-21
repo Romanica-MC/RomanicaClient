@@ -86,9 +86,7 @@ class LoadingImageScreen(
             active = false
         }
 
-        override fun extractWidgetRenderState(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-        ) {
+        override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
             guiGraphicsExtractor.fill(x, y, right, bottom, bgColor)
             drawHorizontalGradient(
                 guiGraphicsExtractor, x, y, bottom,

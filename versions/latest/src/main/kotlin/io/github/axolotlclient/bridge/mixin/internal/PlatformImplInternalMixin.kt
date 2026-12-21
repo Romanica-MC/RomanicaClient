@@ -46,7 +46,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.PlayerInfo
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.resources.language.I18n
 import net.minecraft.core.Holder
 import net.minecraft.network.chat.Component
@@ -63,6 +63,7 @@ import net.minecraft.world.scores.Team
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.Overwrite
 import java.util.Objects
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(PlatformImplInternal.Companion::class, remap = false)
 abstract class PlatformImplInternalMixin {
@@ -224,7 +225,7 @@ abstract class PlatformImplInternalMixin {
 	@Overwrite
 	fun createTexture(option: GraphicsOption): AxoSprite = AxoSpriteImpl { _, stack, sX, sY, sW, sH, _ ->
 		stack.blit(
-			RenderPipelines.GUI_TEXTURED,
+			GuiPipeline.TEXTURED,
 			Util.getTexture(option), sX, sY, 0f, 0f,
 			sW, sH, option.get().width, option.get().height
 		)

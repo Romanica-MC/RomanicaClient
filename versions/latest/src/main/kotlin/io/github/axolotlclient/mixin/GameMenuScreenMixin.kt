@@ -41,7 +41,7 @@ import net.minecraft.client.gui.layouts.GridLayout
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import org.spongepowered.asm.mixin.Mixin
@@ -51,6 +51,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArg
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 import java.util.Objects
 import java.util.function.Supplier
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(PauseScreen::class)
 abstract class GameMenuScreenMixin protected constructor(title: Component) : Screen(title) {
@@ -84,10 +85,10 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                     Button.OnPress { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) },
                     Button.CreateNarration { supplier: Supplier<net.minecraft.network.chat.MutableComponent> -> supplier.get() }
                 ) {
-                    override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+                    override fun extractContents(graphics: GuiGraphicsExtractor) {
                         extractDefaultSprite(graphics)
                         graphics.blit(
-                            RenderPipelines.GUI_TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
+                            GuiPipeline.TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
                             this.x + 2, this.y + 2, 0f, 0f, this.width - 4, this.height - 4, this.width - 4, this.height - 4
                         )
                     }

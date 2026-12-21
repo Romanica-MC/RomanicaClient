@@ -25,13 +25,14 @@ package io.github.axolotlclient.util
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientConfigCommon.LowHpTintStyle
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
 import net.minecraft.util.Mth
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import kotlin.math.roundToInt
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * low_hp_tint (Alpine parity): a red vignette (or flat tint) over the screen when the
@@ -56,7 +57,7 @@ object LowHpTint {
             return 0.0f
         }
         val span = maxOf(1.0f, threshold - 1.0f)
-        return Mth.clamp((threshold - health) / span, 0.0f, 1.0f)
+        return ((threshold - health) / span).coerceIn(0.0f, 1.0f)
     }
 
     /**
@@ -70,7 +71,7 @@ object LowHpTint {
         if (!adaptive) {
             return baseAlpha
         }
-        val min = Mth.clamp(minOpacityPercent / 100.0f, 0.0f, 1.0f)
+        val min = (minOpacityPercent / 100.0f).coerceIn(0.0f, 1.0f)
         val factor = maxOf(min, intensityFor(health, threshold))
         return (baseAlpha * factor).roundToInt()
     }
@@ -113,7 +114,7 @@ object LowHpTint {
                 darkening(strength, ARGB.blue(base))
             )
             graphics.blit(
-                RenderPipelines.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0f, 0.0f,
+                GuiPipeline.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0f, 0.0f,
                 width, height, width, height, mask
             )
         } else {

@@ -28,7 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfig.api.options.OptionCategory
 import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
@@ -39,7 +39,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.modules.AbstractModule
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.entity.state.CreeperRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
@@ -300,11 +300,7 @@ class ExplosionBoxes private constructor() : AbstractModule() {
          */
         private val QUADS = RenderType.create(
             "explosion_box_quads",
-            RenderSetup.builder(
-                RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-                    .withLocation(Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "explosion_box_quads"))
-                    .withDepthStencilState(DepthStencilState.DEFAULT).build()
-            )
+            RenderSetup.builder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
                 .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
                 .createRenderSetup()
         )

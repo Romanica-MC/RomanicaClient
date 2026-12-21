@@ -84,8 +84,11 @@ class ChangelogScreen(
 		buildCards()
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+		super.extractRenderState(graphics)
 
 		// dimmed page like the menu shell's overlay cards
 		Theme.roundRect(graphics, 0, 0, width, height, Theme.OVERLAY_SHADOW, 0f)
@@ -211,7 +214,7 @@ class ChangelogScreen(
 			built.add(card)
 		}
 		cards = built
-		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+		scroll = (scroll).coerceIn(0.0, maxScroll())
 	}
 
 	private fun cardX(): Int = width / 2 - cardW() / 2
@@ -227,7 +230,7 @@ class ChangelogScreen(
 	// ── input ────────────────────────────────────────────────────────────────────────────────
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
-		scroll = Mth.clamp(scroll - scrollY * SCROLL_STEP, 0.0, maxScroll())
+		scroll = (scroll - scrollY * SCROLL_STEP).coerceIn(0.0, maxScroll())
 		return true
 	}
 

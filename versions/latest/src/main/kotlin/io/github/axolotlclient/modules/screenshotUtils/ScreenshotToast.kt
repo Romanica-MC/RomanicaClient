@@ -31,7 +31,8 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.toasts.Toast
 import net.minecraft.client.gui.components.toasts.ToastManager
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
+import net.minecraft.client.gui.GuiPipeline
 
 class ScreenshotToast(private val image: ImageInstance) : Toast, ToastExtension {
     private val width: Int =
@@ -55,7 +56,7 @@ class ScreenshotToast(private val image: ImageInstance) : Toast, ToastExtension 
         guiGraphicsExtractor.fill(0, 0, width(), height(), color)
         val prog = MathUtil.lerp(MathUtil.clamp(visibilityTime / 300f, 0f, 1f), 1f, 0f)
         guiGraphicsExtractor.blit(
-            RenderPipelines.GUI_TEXTURED, image.id, 1, 1, 0f, 0f, width, TOAST_HEIGHT, width, TOAST_HEIGHT
+            GuiPipeline.TEXTURED, image.id, 1, 1, 0f, 0f, width, TOAST_HEIGHT, width, TOAST_HEIGHT
         )
         guiGraphicsExtractor.`br$fillRect`(
             1, 1, width, TOAST_HEIGHT, ClientColors.ARGB.color(prog * ClientColors.ARGB.alphaFloat(color), color)

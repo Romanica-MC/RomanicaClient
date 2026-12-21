@@ -51,11 +51,14 @@ import java.util.function.Supplier
 class CreditsScreen(private val parent: Screen?) :
     Screen(Component.translatable("credits")) {
 
-    private val bgm: SoundInstance = SimpleSoundInstance.forUI(SoundEvents.MUSIC_DISC_CHIRP.value(), 1f, 1f)
+    private val bgm: SoundInstance = SimpleSoundInstance.forUI(SoundEvents.MUSIC_DISC_CHIRP, 1f, 1f)
     private val haF = HeaderAndFooterLayout(this)
     private var initialized = false
 
-    override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
         if (AxolotlClient.config().someNiceBackground.get()) { // Credit to pridelib for the colors
             graphics.fill(0, 0, width, height / 6, 0xFFff0018.toInt())
             graphics.fill(0, height / 6, width, height * 2 / 6, 0xFFffa52c.toInt())
@@ -64,7 +67,7 @@ class CreditsScreen(private val parent: Screen?) :
             graphics.fill(0, height / 2, width, height * 2 / 3, 0xFF008018.toInt())
             graphics.fill(0, height * 5 / 6, width, height, 0xFF86007d.toInt())
         } else {
-            super.extractBackground(graphics, mouseX, mouseY, delta)
+            super.extractBackground(graphics)
         }
     }
 
@@ -156,8 +159,8 @@ class CreditsScreen(private val parent: Screen?) :
         ) {
             private val hoveredMessage: Component = message.copy().withColor(ClientColors.SELECTOR_RED.toInt())
 
-            override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-                if (isHoveredOrFocused) {
+            override fun extractContents(graphics: GuiGraphicsExtractor) {
+                if ((isHovered() || isFocused)) {
                     DrawUtil.outlineRect(graphics, x, y, width, height, ClientColors.ERROR.toInt())
                 }
                 //int i = this.active ? (isHoveredOrFocused ? ClientColors.SELECTOR_RED.toInt() : -1) : 10526880;
@@ -166,19 +169,16 @@ class CreditsScreen(private val parent: Screen?) :
             }
 
             override fun getMessage(): Component {
-                return if (isHoveredOrFocused) hoveredMessage else super.getMessage()
+                return if ((isHovered() || isFocused)) hoveredMessage else super.getMessage()
             }
         }
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovered: Boolean,
-            tickDelta: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val tickDelta = graphics.partialTicks()
             c.setPosition(contentX, contentY)
-            c.extractRenderState(graphics, mouseX, mouseY, tickDelta)
+            c.extractRenderState(graphics)
         }
 
         override fun children(): List<GuiEventListener> {
@@ -210,7 +210,7 @@ class CreditsScreen(private val parent: Screen?) :
                         )
                     )
                 } else {
-                    addRenderableOnly(
+                    addRenderableWidget(
                         StringWidget(
                             width / 2 - textWidth / 2, startY, textWidth, 12,
                             Component.literal(t).withColor(ClientColors.SELECTOR_GREEN.toInt()), font
@@ -225,8 +225,11 @@ class CreditsScreen(private val parent: Screen?) :
             )
         }
 
-        override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-            super.extractBackground(graphics, mouseX, mouseY, delta)
+        override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+            super.extractBackground(graphics)
             DrawUtil.fillRect(
                 graphics, 100, 50, width - 200, height - 100,
                 ClientColors.DARK_GRAY.withAlpha(127).toInt()
@@ -237,8 +240,11 @@ class CreditsScreen(private val parent: Screen?) :
             )
         }
 
-        override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-            super.extractRenderState(graphics, mouseX, mouseY, delta)
+        override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+            super.extractRenderState(graphics)
             DrawUtil.drawCenteredString(graphics, font, credit.name, width / 2, 57, -16784327, true)
         }
 
@@ -249,13 +255,7 @@ class CreditsScreen(private val parent: Screen?) :
 
     private inner class SpacerTitle(private val name: String) : Entry() {
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovered: Boolean,
-            tickDelta: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
             DrawUtil.drawCenteredString(graphics, font, name, contentXMiddle, contentY, -128374, true)
         }
 

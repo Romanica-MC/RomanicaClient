@@ -49,10 +49,11 @@ import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.client.multiplayer.resolver.ServerAddress
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.resources.DefaultPlayerSkin
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * The v3 title screen (docs/design/README.md, mockup 04) over the vanilla rotating panorama:
@@ -174,12 +175,17 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	// ── rendering ─────────────────────────────────────────────────────────────────────────────
 
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
 		// panorama + blur + menu background, unchanged
-		super.extractBackground(graphics, mouseX, mouseY, delta)
+		super.extractBackground(graphics)
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
 		advanceFades(mouseX, mouseY)
 
 		// Navy gradient over the panorama (#23): frames vary from dark ground to blown-out
@@ -195,7 +201,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		// centre column: emblem, wordmark
 		val eh = emblemH()
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, emblemY(), 0f, 0f, eh, eh, 128, 128, 128, 128)
+		graphics.blit(GuiPipeline.TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, emblemY(), 0f, 0f, eh, eh, 128, 128, 128, 128)
 		drawWordmark(graphics, width / 2, wordmarkY() + WORDMARK_H / 2)
 
 		drawBigButton(
@@ -508,7 +514,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	private fun advanceFades(mouseX: Int, mouseY: Int) {
 		val now = System.currentTimeMillis()
-		val dt = if (lastFrameMs == 0L) 0f else Mth.clamp((now - lastFrameMs) / 1000f, 0f, 0.1f)
+		val dt = if (lastFrameMs == 0L) 0f else ((now - lastFrameMs) / 1000f).coerceIn(0f, 0.1f)
 		lastFrameMs = now
 		if (AxolotlClient.config().menuReduceMotion.get()) {
 			return

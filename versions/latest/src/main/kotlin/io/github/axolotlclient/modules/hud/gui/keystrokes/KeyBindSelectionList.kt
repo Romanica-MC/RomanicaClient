@@ -41,6 +41,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.navigation.FocusNavigationEvent
 import net.minecraft.network.chat.Component
 import org.apache.commons.lang3.ArrayUtils
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class KeyBindSelectionList(
     val keyBindsScreen: KeyBindSelectionScreen, minecraft: Minecraft,
@@ -72,9 +73,7 @@ class KeyBindSelectionList(
     inner class CategoryEntry(val name: Component) : Entry() {
         private val width: Int = this@KeyBindSelectionList.minecraft.font.width(this.name)
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
             guiGraphicsExtractor.text(
                 this@KeyBindSelectionList.minecraft.font, this.name,
                 this@KeyBindSelectionList.width / 2 - this.width / 2, getContentY() + getContentHeight() - 9 - 1, -1
@@ -86,7 +85,7 @@ class KeyBindSelectionList(
         override fun children(): List<GuiEventListener> = emptyList()
 
         override fun narratables(): List<NarratableEntry> = ImmutableList.of(object : NarratableEntry {
-            override fun narrationPriority(): NarrationPriority = NarrationPriority.HOVERED
+            override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority = NarrationPriority.HOVERED
 
             override fun updateNarration(narrationElementOutput: NarrationElementOutput) {
                 narrationElementOutput.add(NarratedElementType.TITLE, this@CategoryEntry.name)
@@ -112,17 +111,18 @@ class KeyBindSelectionList(
             changeButton.active = !(keyBindsScreen.stroke.key != null && key === keyBindsScreen.stroke.key)
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val i = scrollBarX() - 10
             val j = getContentY() - 2
             val k = i - 5 - this.changeButton.width
             this.changeButton.setPosition(k, j)
-            this.changeButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.changeButton.extractRenderState(guiGraphicsExtractor)
             this.nameWidget.setRectangle(getContentWidth() * 3 / 8, getContentHeight(), getContentX(), getContentY())
             this.nameWidget.setMaxWidth(getContentWidth() * 3 / 8, StringWidget.TextOverflow.SCROLLING)
-            this.nameWidget.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.nameWidget.extractRenderState(guiGraphicsExtractor)
             guiGraphicsExtractor.text(
                 minecraft.font, boundKey, getContentX() + getContentWidth() / 2 - minecraft.font.width(boundKey) / 2,
                 getContentY() + getContentHeight() / 2 - 9 / 2, Colors.GRAY.toInt()

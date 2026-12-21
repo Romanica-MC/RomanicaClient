@@ -57,9 +57,12 @@ class KeystrokePositioningScreen(private val parent: Screen?, private val hud: K
         mouseDown = false
     }
 
-    override fun extractBackground(guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+    override fun extractBackground(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
         guiGraphicsExtractor.pose().pushMatrix()
-        super.extractBackground(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+        super.extractBackground(guiGraphicsExtractor)
         HudManager.getInstance()!!.renderPlaceholder(guiGraphicsExtractor, partialTick)
         guiGraphicsExtractor.pose().popMatrix()
         extractTransparentBackground(guiGraphicsExtractor)
@@ -87,8 +90,11 @@ class KeystrokePositioningScreen(private val parent: Screen?, private val hud: K
         )
     }
 
-    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        super.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
+        super.extractRenderState(guiGraphicsExtractor)
         if (editing != null) {
             drawStroke(guiGraphicsExtractor, mouseX, mouseY, editing)
         } else {

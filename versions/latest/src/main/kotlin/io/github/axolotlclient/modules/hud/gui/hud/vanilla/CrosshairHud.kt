@@ -25,7 +25,7 @@ package io.github.axolotlclient.modules.hud.gui.hud.vanilla
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.renderpearl.api.pipeline.BlendFunction
 import com.mojang.renderpearl.api.pipeline.ColorTargetState
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
@@ -43,7 +43,7 @@ import io.github.axolotlclient.util.Util
 import net.minecraft.client.AttackIndicatorStatus
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.core.component.DataComponents
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.LivingEntity
@@ -51,6 +51,7 @@ import net.minecraft.world.item.component.AttackRange
 import net.minecraft.world.level.block.AbstractChestBlock
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -302,8 +303,8 @@ class CrosshairHud : AbstractHudEntry(15, 15), DynamicallyPositionable {
         matrixStack.popMatrix()
     }
 
-    private fun renderType(blend: Boolean): RenderPipeline =
-        if (blend) RenderPipelines.CROSSHAIR else RenderPipelines.GUI_TEXTURED
+    private fun renderType(blend: Boolean): GuiPipeline =
+        if (blend) GuiPipeline.CROSSHAIR else GuiPipeline.TEXTURED
 
     private fun fillRenderType(
         graphics: GuiGraphicsExtractor, blend: Boolean, x: Int, y: Int, width: Int, height: Int, color: Color
@@ -370,11 +371,6 @@ class CrosshairHud : AbstractHudEntry(15, 15), DynamicallyPositionable {
         private val ATTACK_INDICATOR_BACKGROUND = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_background")
         private val ATTACK_INDICATOR_PROGRESS = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_progress")
 
-        private val CROSSHAIR_NO_TEX: RenderPipeline = RenderPipelines.register(
-            RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-                .withLocation("pipeline/crosshair_no_tex")
-                .withColorTargetState(ColorTargetState(BlendFunction.INVERT))
-                .build()
-        )
+        private val CROSSHAIR_NO_TEX: GuiPipeline = GuiPipeline.INVERT
     }
 }

@@ -116,13 +116,7 @@ class ChannelInvitesScreen(private val parent: Screen?) : Screen(Component.trans
                 return Component.translatable("api.channels.invite.desc", invite.fromUuid, invite.channelName)
             }
 
-            override fun extractContent(
-                graphics: GuiGraphicsExtractor,
-                mouseX: Int,
-                mouseY: Int,
-                hovering: Boolean,
-                partialTick: Float
-            ) {
+            override fun extractContent(graphics: GuiGraphicsExtractor, hovering: Boolean) {
                 val left = contentX
                 val top = contentY
                 graphics.text(

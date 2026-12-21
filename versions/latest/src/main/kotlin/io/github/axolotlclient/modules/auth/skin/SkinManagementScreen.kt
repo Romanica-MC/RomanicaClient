@@ -68,7 +68,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
@@ -78,6 +78,7 @@ import org.joml.Matrix3x2f
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import net.minecraft.client.gui.GuiPipeline
 
 class SkinManagementScreen(private val parent: Screen?, private val account: Account) :
     Screen(Component.translatable("skins.manage")) {
@@ -131,19 +132,19 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
         cur.setPosition((width / 4f - currentWidth / 2).toInt(), (height / 2f - currentHeight / 2).toInt())
 
         if (!capesTab) {
-            cList.visible = false
+            cList.setVisible(false)
             cList.active = false
         } else {
-            sList.visible = false
+            sList.setVisible(false)
             sList.active = false
         }
         val navBar = ArrayList<AbstractWidget>()
         val skinsTab = Button.builder(Component.translatable("skins.nav.skins")) { btn ->
             navBar.forEach { w -> if (w !== btn) w.active = true }
             btn.active = false
-            sList.visible = true
+            sList.setVisible(true)
             sList.active = true
-            cList.visible = false
+            cList.setVisible(false)
             cList.active = false
             capesTab = false
         }.pos(max(width * 3 / 4 - 102, width / 2 + 2), headerHeight).width(min(100, width / 4 - 2)).build()
@@ -151,9 +152,9 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
         val capesTabBtn = Button.builder(Component.translatable("skins.nav.capes")) { btn ->
             navBar.forEach { w -> if (w !== btn) w.active = true }
             btn.active = false
-            sList.visible = false
+            sList.setVisible(false)
             sList.active = false
-            cList.visible = true
+            cList.setVisible(true)
             cList.active = true
             this.capesTab = true
         }.pos(width * 3 / 4 + 2, headerHeight).width(min(100, width / 4 - 2)).build()
@@ -516,9 +517,10 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
 
         override fun narratables(): List<NarratableEntry> = widgets
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             var x = getX()
             if (widgets.isEmpty()) return
             val count = widgets.size
@@ -526,7 +528,7 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
             for (w in widgets) {
                 w.setPosition(x, getContentY())
                 w.setWidth(padding)
-                w.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                w.extractRenderState(guiGraphicsExtractor)
                 x += w.width + 5
             }
         }
@@ -567,9 +569,9 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
                 setTooltip(Tooltip.create(message, Component.empty()))
             }
 
-            override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+            override fun extractContents(graphics: GuiGraphicsExtractor) {
                 extractDefaultSprite(graphics)
-                graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, this.x + 2, this.y + 2, 7, 7)
+                graphics.blitSprite(GuiPipeline.TEXTURED, sprite, this.x + 2, this.y + 2, 7, 7)
             }
         }
 
@@ -716,9 +718,10 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
 
         private fun applyEasing(x: Float): Float = x * x * x
 
-        override fun extractWidgetRenderState(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-        ) {
+        override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val y = getY() + 4
             val x = getX() + 2
             skinWidget.setPosition(x, y)
@@ -746,25 +749,25 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
                     if (equipping) 0xFFFF0088.toInt() else ClientColors.SELECTOR_GREEN.toInt(), 0
                 ).submit()
             }
-            skinWidget.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            skinWidget.extractRenderState(guiGraphicsExtractor)
             var actionButtonY = getY() + 2
             for (button in actionButtons) {
                 button.setPosition(skinWidget.getRight() - button.getWidth(), actionButtonY)
-                if (isHovered() || button.isHoveredOrFocused()) {
-                    button.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                if (isHovered() || (button.isHovered() || button.isFocused)) {
+                    button.extractRenderState(guiGraphicsExtractor)
                 }
                 actionButtonY += button.getHeight() + 2
             }
             if (label != null) {
                 label.setPosition(x, skinWidget.getBottom() + 6)
-                label.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                label.extractRenderState(guiGraphicsExtractor)
                 label.setWidth(getWidth() - 4)
                 equipButton.setPosition(x, label.getBottom() + 2)
             } else {
                 equipButton.setPosition(x, skinWidget.getBottom() + 4)
             }
             equipButton.setWidth(getWidth() - 4)
-            equipButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            equipButton.extractRenderState(guiGraphicsExtractor)
 
             if (isHovered()) {
                 DrawUtil.outlineRect(guiGraphicsExtractor, getX(), getY(), getWidth(), getHeight(), -1)
@@ -841,7 +844,7 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
                 val matrix = Matrix3x2f(graphics.pose())
                 val area = graphics.scissorStack.peek()
                 return GradientHoleRectangleRenderState(
-                    RenderPipelines.GUI, TextureSetup.noTexture(), matrix, x0, y0, x1, y1, gradientWidth, col1, col2,
+                    GuiPipeline.DEFAULT, TextureSetup.noTexture(), matrix, x0, y0, x1, y1, gradientWidth, col1, col2,
                     area, getBounds(x0, y0, x1, y1, matrix, area)
                 )
             }

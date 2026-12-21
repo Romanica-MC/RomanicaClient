@@ -48,7 +48,7 @@ import net.minecraft.client.gui.screens.LoadingDotsText
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.ComponentUtils
@@ -59,6 +59,7 @@ import net.minecraft.server.network.EventLoopGroupHolder
 import net.minecraft.util.FormattedCharSequence
 import net.minecraft.util.Util
 import org.slf4j.Logger
+import net.minecraft.client.gui.GuiPipeline
 
 class FriendsMultiplayerSelectionList(
     private val screen: FriendsMultiplayerScreen,
@@ -151,13 +152,7 @@ class FriendsMultiplayerSelectionList(
             return Component.literal(user.name!!)
         }
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovering: Boolean,
-            partialTick: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovering: Boolean) {
             if (user.isSystem()) {
                 val fronters: MutableComponent = Component.literal(
                     user.system!!.fronters!!.stream().map { member: PkSystem.Member -> member.displayName }
@@ -247,13 +242,9 @@ class FriendsMultiplayerSelectionList(
             }
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovering: Boolean,
-            partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
             if (this.serverDataField.state() == ServerData.State.INITIAL) {
                 this.serverDataField.setState(ServerData.State.PINGING)
                 this.serverDataField.motd = CommonComponents.EMPTY
@@ -292,7 +283,7 @@ class FriendsMultiplayerSelectionList(
             }
 
             guiGraphicsExtractor.text(this.minecraft.font, this.serverDataField.name, contentX + ICON_WIDTH + 3, contentY + 1, -1)
-            val list: List<FormattedCharSequence> = this.minecraft.font.split(this.serverDataField.motd, this@FriendsMultiplayerSelectionList.width - ICON_WIDTH - 2)
+            val list: List<FormattedCharSequence> = this.minecraft.font.split(this.serverDataField.motd ?: Component.empty(), this@FriendsMultiplayerSelectionList.width - ICON_WIDTH - 2)
 
             for (i in 0 until minOf(list.size, 2)) {
                 guiGraphicsExtractor.text(
@@ -301,7 +292,7 @@ class FriendsMultiplayerSelectionList(
             }
 
             guiGraphicsExtractor.blit(
-                RenderPipelines.GUI_TEXTURED, this.icon.textureLocation(), contentX, contentY,
+                GuiPipeline.TEXTURED, this.icon.textureLocation(), contentX, contentY,
                 0.0f, 0.0f, ICON_WIDTH, ICON_HEIGHT, ICON_WIDTH, ICON_HEIGHT
             )
             val texture: Identifier = Auth.getInstance().getSkinTexture(user)
@@ -326,7 +317,7 @@ class FriendsMultiplayerSelectionList(
             val statusIcon = this.statusIcon
             if (statusIcon != null) {
                 guiGraphicsExtractor.blitSprite(
-                    RenderPipelines.GUI_TEXTURED, statusIcon, i, contentY, STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT
+                    GuiPipeline.TEXTURED, statusIcon, i, contentY, STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT
                 )
             }
 
@@ -373,11 +364,11 @@ class FriendsMultiplayerSelectionList(
                     guiGraphicsExtractor.fill(contentX, contentY, contentX + ICON_WIDTH, contentY + ICON_HEIGHT, -1601138544)
                     if (l < ICON_WIDTH && l > ICON_WIDTH / 2) {
                         guiGraphicsExtractor.blitSprite(
-                            RenderPipelines.GUI_TEXTURED, JOIN_HIGHLIGHTED_SPRITE, contentX, contentY, ICON_WIDTH, ICON_HEIGHT
+                            GuiPipeline.TEXTURED, JOIN_HIGHLIGHTED_SPRITE, contentX, contentY, ICON_WIDTH, ICON_HEIGHT
                         )
                     } else {
                         guiGraphicsExtractor.blitSprite(
-                            RenderPipelines.GUI_TEXTURED, JOIN_SPRITE, contentX, contentY, ICON_WIDTH, ICON_HEIGHT
+                            GuiPipeline.TEXTURED, JOIN_SPRITE, contentX, contentY, ICON_WIDTH, ICON_HEIGHT
                         )
                     }
                 }
@@ -433,27 +424,27 @@ class FriendsMultiplayerSelectionList(
                 ServerData.State.PINGING -> mutableComponent.append(PINGING_STATUS)
                 ServerData.State.INCOMPATIBLE -> {
                     mutableComponent.append(INCOMPATIBLE_STATUS)
-                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.version.narration", this.serverDataField.version))
-                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd))
                 }
                 ServerData.State.UNREACHABLE -> mutableComponent.append(NO_CONNECTION_STATUS)
                 else -> {
                     mutableComponent.append(ONLINE_STATUS)
-                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.ping.narration", this.serverDataField.ping))
-                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                    mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd))
                     if (this.serverDataField.players != null) {
-                        mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                        mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                         mutableComponent.append(
                             Component.translatable(
                                 "multiplayer.status.player_count.narration",
                                 this.serverDataField.players!!.online(), this.serverDataField.players!!.max()
                             )
                         )
-                        mutableComponent.append(CommonComponents.NARRATION_SEPARATOR)
+                        mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                         mutableComponent.append(
                             ComponentUtils.formatList(this.serverDataField.playerList, Component.literal(", "))
                         )
@@ -529,13 +520,7 @@ class FriendsMultiplayerSelectionList(
     class LoadingHeader : Entry() {
         private val minecraft: Minecraft = Minecraft.getInstance()
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovering: Boolean,
-            partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
             val i = contentYMiddle - 9 / 2
             val string: String = LoadingDotsText.get(Util.getMillis())
             guiGraphicsExtractor.text(

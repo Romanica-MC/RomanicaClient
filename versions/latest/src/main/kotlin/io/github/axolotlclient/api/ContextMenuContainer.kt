@@ -35,6 +35,7 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import org.jetbrains.annotations.NotNull
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class ContextMenuContainer : Renderable, GuiEventListener, NarratableEntry {
 
@@ -48,7 +49,10 @@ class ContextMenuContainer : Renderable, GuiEventListener, NarratableEntry {
         return menu != null
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
         menu?.extractRenderState(graphics, mouseX, mouseY, delta)
     }
 
@@ -123,8 +127,8 @@ class ContextMenuContainer : Renderable, GuiEventListener, NarratableEntry {
         return menu?.rectangle ?: super<GuiEventListener>.getRectangle()
     }
 
-    override fun narrationPriority(): NarrationPriority {
-        return menu?.narrationPriority() ?: NarrationPriority.NONE
+    override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority {
+        return menu?.narrationPriority(trigger) ?: NarrationPriority.NONE
     }
 
     override fun updateNarration(builder: NarrationElementOutput) {

@@ -52,7 +52,7 @@ abstract class MutableComponentMixin : Component, AxoText.Mutable {
 	override fun `br$copy`(): AxoText.Mutable = copy()
 
 	override fun `br$visit`(handler: BiConsumer<String, AxoText.Style>) {
-		visit(
+		visitUnbounded(
 			FormattedText.StyledContentConsumer<Any> { style: Style, asString: String ->
 				handler.accept(asString, style)
 				Optional.empty()

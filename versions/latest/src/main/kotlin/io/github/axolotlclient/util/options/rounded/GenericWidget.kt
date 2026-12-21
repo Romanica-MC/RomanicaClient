@@ -24,10 +24,18 @@ package io.github.axolotlclient.util.options.rounded
 
 import io.github.axolotlclient.AxolotlClientConfig.impl.ui.rounded.widgets.RoundedButtonWidget
 import io.github.axolotlclient.util.options.GenericOption
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 
 class GenericWidget(x: Int, y: Int, width: Int, height: Int, option: GenericOption) :
     RoundedButtonWidget(
         x, y, width, height, Component.translatable(option.label),
         { option.get()!!.onClick() }
-    )
+    ) {
+
+    // The config library is still the 26.3 build: its widgets implement the old
+    // extractContents(graphics, mouseX, mouseY, delta). 26.4 made the 1-arg form abstract.
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+        super.extractContents(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks())
+    }
+}

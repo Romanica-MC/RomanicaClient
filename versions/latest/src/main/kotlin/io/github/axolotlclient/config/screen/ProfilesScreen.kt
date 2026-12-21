@@ -89,13 +89,7 @@ class ProfilesScreen(private val parent: Screen?) :
             return emptyList()
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovering: Boolean,
-            partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
         }
 
         override fun children(): List<GuiEventListener> {
@@ -184,21 +178,18 @@ class ProfilesScreen(private val parent: Screen?) :
                 }.width(50).build()
             }
 
-            override fun extractContent(
-                guiGraphicsExtractor: GuiGraphicsExtractor,
-                mouseX: Int,
-                mouseY: Int,
-                hovering: Boolean,
-                partialTick: Float
-            ) {
+            override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
                 var i = scrollBarX() - removeButton.width - 4
                 val j = contentY - 2
                 this.removeButton.setPosition(i, j)
-                this.removeButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                this.removeButton.extractRenderState(guiGraphicsExtractor)
 
                 i -= duplicateButton.width
                 duplicateButton.setPosition(i, j)
-                duplicateButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                duplicateButton.extractRenderState(guiGraphicsExtractor)
 
                 val current = Profiles.getInstance().getCurrent() === profile
                 loadButton.setMessage(if (current) CURRENT_TEXT else LOAD_BUTTON_TITLE)
@@ -207,13 +198,13 @@ class ProfilesScreen(private val parent: Screen?) :
                 removeButton.active = active
                 i -= loadButton.width
                 this.loadButton.setPosition(i, j)
-                this.loadButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                this.loadButton.extractRenderState(guiGraphicsExtractor)
                 i -= exportButton.width
                 exportButton.setPosition(i, j)
-                exportButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                exportButton.extractRenderState(guiGraphicsExtractor)
                 profileName.setWidth(i - contentX - 4)
                 profileName.setPosition(contentX, j)
-                profileName.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                profileName.extractRenderState(guiGraphicsExtractor)
             }
 
             override fun children(): List<GuiEventListener> {
@@ -255,19 +246,16 @@ class ProfilesScreen(private val parent: Screen?) :
                 return listOf(addButton, importButton)
             }
 
-            override fun extractContent(
-                guiGraphicsExtractor: GuiGraphicsExtractor,
-                mouseX: Int,
-                mouseY: Int,
-                hovering: Boolean,
-                partialTick: Float
-            ) {
+            override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
                 var i = scrollBarX() - contentWidth / 2 - 10 - addButton.width + 2
                 val j = contentY - 2
                 this.addButton.setPosition(i, j)
-                this.addButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                this.addButton.extractRenderState(guiGraphicsExtractor)
                 this.importButton.setPosition(addButton.right + 2, j)
-                this.importButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                this.importButton.extractRenderState(guiGraphicsExtractor)
             }
 
             override fun children(): List<GuiEventListener> {
@@ -294,21 +282,18 @@ class ProfilesScreen(private val parent: Screen?) :
                 return listOf(label, importButton)
             }
 
-            override fun extractContent(
-                graphics: GuiGraphicsExtractor,
-                mouseX: Int,
-                mouseY: Int,
-                hovered: Boolean,
-                a: Float
-            ) {
+            override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val a = graphics.partialTicks()
                 var i = scrollBarX() - importButton.width - 4
                 val j = contentY - 2
                 importButton.setPosition(i, j)
-                importButton.extractRenderState(graphics, mouseX, mouseY, a)
+                importButton.extractRenderState(graphics)
                 i -= label.width
                 label.setMaxWidth(i - contentX - 4, StringWidget.TextOverflow.SCROLLING)
                 label.setPosition(contentX, j)
-                label.extractRenderState(graphics, mouseX, mouseY, a)
+                label.extractRenderState(graphics)
             }
 
             override fun children(): List<GuiEventListener> {

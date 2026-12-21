@@ -180,7 +180,7 @@ class ChannelSettingsScreen(
         val textButton = SpriteIconButton.builder(
             Component.translatable("slider.text_input"),
             {
-                if (slider.visible) {
+                if (slider.isVisible()) {
                     text.setPosition(slider.x, slider.y)
                     text.setWidth(slider.width)
                     text.setHeight(slider.height)
@@ -188,15 +188,15 @@ class ChannelSettingsScreen(
                 } else {
                     runCatching { slider.setValue(text.value.toDouble()) }
                 }
-                slider.visible = !slider.visible
-                text.visible = !slider.visible
+                slider.setVisible(!slider.isVisible())
+                text.setVisible(!slider.isVisible())
             },
             true
         ).sprite(Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "cursor"), 8, 8).size(20, 20).build()
         val assembly = LinearLayout.horizontal().spacing(2)
         assembly.addChild(slider)
         assembly.addChild(textButton)
-        text.visible = false
+        text.setVisible(false)
         addRenderableWidget(text)
         layoutConsumer.accept(assembly)
         return Consumer { v: Boolean ->

@@ -35,8 +35,11 @@ class AddOfflineScreen(private val parent: Screen?) : Screen(Component.translata
 
     private var nameInput: EditBox? = null
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, i: Int, j: Int, f: Float) {
-        super.extractRenderState(graphics, i, j, f)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val i = graphics.mouseX()
+    val j = graphics.mouseY()
+    val f = graphics.partialTicks()
+        super.extractRenderState(graphics)
         graphics.text(
             font, Component.translatable("auth.add.offline.name"), (width / 2f - 100).toInt(),
             (height / 2f - 20).toInt(), -1

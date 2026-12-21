@@ -25,7 +25,7 @@ package io.github.axolotlclient.util
 import com.mojang.blaze3d.vertex.PoseStack
 import com.mojang.blaze3d.vertex.VertexConsumer
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfigCommon
@@ -34,7 +34,7 @@ import io.github.axolotlclient.modules.hud.util.Rectangle
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
@@ -52,11 +52,7 @@ object DrawUtil {
 
     private val QUADS: RenderType = RenderType.create(
         "blockoutline_quads",
-        RenderSetup.builder(
-            RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
-                .withLocation(Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "blockoutline_quads"))
-                .withDepthStencilState(DepthStencilState.DEFAULT).build()
-        )
+        RenderSetup.builder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
             .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
             .createRenderSetup()
     )

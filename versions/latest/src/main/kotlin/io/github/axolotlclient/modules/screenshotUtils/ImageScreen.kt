@@ -46,9 +46,10 @@ import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.layouts.SpacerElement
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
+import net.minecraft.client.gui.GuiPipeline
 
 class ImageScreen private constructor(
     private val parent: Screen?, private val image: ImageInstance, private val freeOnClose: Boolean
@@ -229,11 +230,9 @@ class ImageScreen private constructor(
             active = false
         }
 
-        override fun extractWidgetRenderState(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-        ) {
+        override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
             guiGraphicsExtractor.blit(
-                RenderPipelines.GUI_TEXTURED, image.id, x, y, 0f, 0f, this.width, this.height, this.width, this.height
+                GuiPipeline.TEXTURED, image.id, x, y, 0f, 0f, this.width, this.height, this.width, this.height
             )
         }
 

@@ -279,7 +279,7 @@ class KeystrokeHud : TextHudEntry(53, 61, true), ProfileAware {
             else ClientColors.blend(pressedTextColor.get(), textColor.get(), getPercentPressed())
 
         private fun getPercentPressed(): Float =
-            if (start == -1L) 1f else Mth.clamp((McUtil.getMillis() - start).toFloat() / getAnimTime(), 0f, 1f)
+            if (start == -1L) 1f else ((McUtil.getMillis() - start).toFloat() / getAnimTime()).coerceIn(0f, 1f)
 
         fun render(matrices: GuiGraphicsExtractor) {
             renderStroke(matrices)

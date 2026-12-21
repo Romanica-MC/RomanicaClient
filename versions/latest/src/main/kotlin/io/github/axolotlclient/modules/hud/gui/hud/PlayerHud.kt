@@ -72,7 +72,7 @@ class PlayerHud : PlayerHudCommon() {
         } else if (client.player != null && client.player!!.isFallFlying) {
             // Elytra!
             val j = client.player!!.fallFlyingTicks + 1f
-            val k = Mth.clamp(j * j / 100.0f, 0.0f, 1.0f)
+            val k = (j * j / 100.0f).coerceIn(0.0f, 1.0f)
 
             val pitch = k * (-90.0f - client.player!!.xRot) + 90
             val height = client.player!!.bbHeight

@@ -48,13 +48,15 @@ import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.navigation.FocusNavigationEvent
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.MouseButtonEvent
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.sounds.SoundManager
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import net.minecraft.client.gui.GuiPipeline
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class CropImageScreen internal constructor(
     private val parent: Screen?, private val image: ImageInstance, private val freeOnClose: Boolean
@@ -197,15 +199,16 @@ class CropImageScreen internal constructor(
         hfl.visitWidgets(this::addRenderableWidget)
     }
 
-    override fun extractRenderState(
-        guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-    ) {
-        super.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
+        super.extractRenderState(guiGraphicsExtractor)
         guiGraphicsExtractor.blit(
-            RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, 0, hfl.headerHeight - 2, 0.0f, 0.0f, this.width, 2, 32, 2
+            GuiPipeline.TEXTURED, Screen.HEADER_SEPARATOR, 0, hfl.headerHeight - 2, 0.0f, 0.0f, this.width, 2, 32, 2
         )
         guiGraphicsExtractor.blit(
-            RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - hfl.footerHeight, 0.0f, 0.0f,
+            GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - hfl.footerHeight, 0.0f, 0.0f,
             this.width, 2, 32, 2
         )
     }
@@ -303,9 +306,9 @@ class CropImageScreen internal constructor(
             updateEditBoxContents()
         }
 
-        override fun extractWidgetRenderState(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-        ) {
+        override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
             guiGraphicsExtractor.`br$pushMatrix`()
             guiGraphicsExtractor.`br$pushScissor`(x, y, width, height)
             guiGraphicsExtractor.`br$translateMatrix`(this@CropImageScreen.width / 2f, this@CropImageScreen.height / 2f)
@@ -313,7 +316,7 @@ class CropImageScreen internal constructor(
             guiGraphicsExtractor.`br$scaleMatrix`(scale, scale)
             guiGraphicsExtractor.`br$translateMatrix`(-this@CropImageScreen.width / 2f, -this@CropImageScreen.height / 2f)
             guiGraphicsExtractor.blit(
-                RenderPipelines.GUI_TEXTURED, image.id, imgX, imgY, 0f, 0f, imgWidth, imgHeight, imgWidth, imgHeight
+                GuiPipeline.TEXTURED, image.id, imgX, imgY, 0f, 0f, imgWidth, imgHeight, imgWidth, imgHeight
             )
             // Can we have a stencil buffer please?
             guiGraphicsExtractor.`br$scaleMatrix`(1 / scale, 1 / scale)
@@ -409,7 +412,7 @@ class CropImageScreen internal constructor(
 
         override fun nextFocusPath(event: FocusNavigationEvent): ComponentPath? = null
 
-        override fun narrationPriority(): NarrationPriority = NarrationPriority.NONE
+        override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority = NarrationPriority.NONE
 
         fun getCopyOfSelection(): NativeImage {
             val trueDragX = Math.round((dragX - imgX) / imgWidth * image.image.width)

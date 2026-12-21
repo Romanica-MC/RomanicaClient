@@ -42,8 +42,11 @@ class ChatListScreen(override val parent: Screen?) :
     override val self: Screen
         get() = this
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
 
         graphics.centeredText(font, title, width / 2, 20, -1)
         graphics.centeredText(font, Component.translatable("api.chat.dms"), width / 2 + 80, 40, -1)
@@ -71,7 +74,7 @@ class ChatListScreen(override val parent: Screen?) :
             groups.addChannels(list!!)
             dms.addChannels(list)
         }
-        addRenderableOnly(container)
+        addRenderableWidget(container)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {

@@ -35,8 +35,11 @@ import net.minecraft.util.FormattedCharSequence
 
 class NewsScreen(private val parent: Screen?) : Screen(Component.translatable("api.notes.title")) {
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
 
         graphics.centeredText(font, title, width / 2, 20, -1)
     }
@@ -71,7 +74,7 @@ class NewsScreen(private val parent: Screen?) : Screen(Component.translatable("a
             return contentHeight
         }
 
-        override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+        override fun extractContents(graphics: GuiGraphicsExtractor) {
             var y = getY() + 2
             for (chsq in lines) {
                 graphics.text(font, chsq, getX() + 2, y, -1)

@@ -62,7 +62,7 @@ class FeatureDisabler : FeatureDisablerCommon() {
         companion object {
             @JvmField
             val CODEC: StreamCodec<ByteBuf, FeaturePayload> =
-                ByteBufCodecs.fromCodec(Codec.STRING.listOf().xmap(::FeaturePayload, FeaturePayload::features))
+                ByteBufCodecs.fromCodecTrusted(Codec.STRING.listOf().xmap(::FeaturePayload, FeaturePayload::features))
         }
     }
 

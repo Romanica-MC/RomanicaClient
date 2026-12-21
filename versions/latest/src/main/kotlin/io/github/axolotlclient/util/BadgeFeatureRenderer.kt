@@ -23,9 +23,9 @@
 package io.github.axolotlclient.util
 
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import io.github.axolotlclient.AxolotlClientCommon
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.renderer.feature.FeatureFrameContext
 import net.minecraft.client.renderer.feature.FeatureRendererType
 import net.minecraft.client.renderer.feature.RenderTypeFeatureRenderer
@@ -61,11 +61,7 @@ class BadgeFeatureRenderer : RenderTypeFeatureRenderer<BadgeFeatureRenderer.Subm
 
         private val TEXTURED_TYPE: RenderType = RenderType.create(
             "axolotlclient_textured_quads",
-            RenderSetup.builder(
-                RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
-                    .withLocation(Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "pipeline/badge"))
-                    .withDepthStencilState(DepthStencilState.DEFAULT).build()
-            )
+            RenderSetup.builder(GuiPipeline.of(GuiRenderPipelineVariant.TEXTURED).pipeline())
                 .withTexture("Sampler0", AxolotlClientCommon.BADGE_PATH as Identifier)
                 .setTextureTransform(TextureTransform.DEFAULT_TEXTURING)
                 .createRenderSetup()
