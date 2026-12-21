@@ -10,12 +10,16 @@ plugins {
 
 // Must match the Kotlin version of fabric-language-kotlin (see the modImplementation
 // dependency below), and the JVM target must match the Java 25 toolchain of this project.
-val fabricLanguageKotlin = "1.14.2+kotlin.2.4.21"
+val fabricLanguageKotlin = "1.14.4+kotlin.2.5.0"
 
-val minecraftVersion = "26.3"
-val minecraftFriendly = "26.3"
-val modmenu = "18.0.0-alpha.8"
-val fapi = "0.161.0+26.3"
+val minecraftVersion = "26.4"
+val minecraftFriendly = "26.4"
+val modmenu = "22.0.0-rc.1"
+val fapi = "0.169.4+26.4"
+
+// AxolotlClient-config has no 26.4 artifact yet (the owner Maven 404s 3.1.16+26.4).
+// The 26.4 probe compiled against the 26.3 build; keep it pinned here until one exists.
+val configMinecraft = "26.3"
 group = project.property("maven_group") as String
 version = "${project.property("version")}+$minecraftFriendly"
 base.archivesName = project.property("archives_base_name") as String
@@ -77,9 +81,9 @@ dependencies {
 	// runtime on the client (declared in fabric.mod.json depends, NOT jar-in-jar).
 	implementation("net.fabricmc:fabric-language-kotlin:$fabricLanguageKotlin")
 
-	implementation("io.github.axolotlclient:AxolotlClient-config:${project.property("config")}+$minecraftFriendly")
-	include("io.github.axolotlclient:AxolotlClient-config:${project.property("config")}+$minecraftFriendly")
-	implementation(include("io.github.axolotlclient:AxolotlClient-config-rounded:${project.property("config")}+$minecraftFriendly")!!)
+	implementation("io.github.axolotlclient:AxolotlClient-config:${project.property("config")}+$configMinecraft")
+	include("io.github.axolotlclient:AxolotlClient-config:${project.property("config")}+$configMinecraft")
+	implementation(include("io.github.axolotlclient:AxolotlClient-config-rounded:${project.property("config")}+$configMinecraft")!!)
 
 	compileOnly("com.terraformersmc:modmenu:$modmenu")
 
