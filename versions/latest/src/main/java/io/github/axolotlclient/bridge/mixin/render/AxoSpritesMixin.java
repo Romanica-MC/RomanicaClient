@@ -26,7 +26,7 @@ import io.github.axolotlclient.AxolotlClientCommon;
 import io.github.axolotlclient.bridge.impl.AxoSpriteImpl;
 import io.github.axolotlclient.bridge.render.AxoSprite;
 import io.github.axolotlclient.bridge.render.AxoSprites;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -70,11 +70,11 @@ public abstract class AxoSpritesMixin {
 		var furnaceOffId = Identifier.withDefaultNamespace("textures/block/furnace_front.png");
 		var furnaceOnId = Identifier.withDefaultNamespace("textures/block/furnace_front_on.png");
 		var magnetId = Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "magnet");
-		BADGE = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(RenderPipelines.GUI_TEXTURED, badgeId, sX, sY, 0, 0, sW, sH, 16, 16, color);
-		BARRIER_ITEM_ICON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(RenderPipelines.GUI_TEXTURED, barrierId, sX, sY, 0, 0, sW, sH, 16, 16, color);
-		FURNACE_OFF = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(RenderPipelines.GUI_TEXTURED, furnaceOffId, sX, sY, 0, 0, sW, sH, 16, 16, color);
-		FURNACE_ON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(RenderPipelines.GUI_TEXTURED, furnaceOnId, sX, sY, 0, 0, sW, sH, 16, 16, color);
-		MAGNET_ICON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blitSprite(RenderPipelines.GUI_TEXTURED, magnetId, sX, sY, sW, sH, color);
+		BADGE = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(GuiPipeline.TEXTURED, badgeId, sX, sY, 0, 0, sW, sH, 16, 16, color);
+		BARRIER_ITEM_ICON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(GuiPipeline.TEXTURED, barrierId, sX, sY, 0, 0, sW, sH, 16, 16, color);
+		FURNACE_OFF = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(GuiPipeline.TEXTURED, furnaceOffId, sX, sY, 0, 0, sW, sH, 16, 16, color);
+		FURNACE_ON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blit(GuiPipeline.TEXTURED, furnaceOnId, sX, sY, 0, 0, sW, sH, 16, 16, color);
+		MAGNET_ICON = (AxoSpriteImpl) (client, stack, sX, sY, sW, sH, color) -> stack.blitSprite(GuiPipeline.TEXTURED, magnetId, sX, sY, sW, sH, color);
 		info.cancel();
 	}
 }
