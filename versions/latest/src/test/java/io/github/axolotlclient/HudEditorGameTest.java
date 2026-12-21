@@ -283,11 +283,14 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		// right-mid: horizontal drag grows the scale by the width ratio, vertical movement does nothing
 		int[] b = fpsBounds(context);
 		int handleY = b[1] + b[3] / 2;
+		int left = b[0];
 		float grown = dragHandle(context, scale, b[0] + b[2], handleY, b[0] + b[2] + 10, handleY);
 		check(grown > base + 0.01f, "the right-mid handle should grow the scale, " + base + " -> " + grown);
 		float expected = base * (b[2] + 10f) / b[2];
 		check(Math.abs(grown - expected) < 0.05f,
 			"the right-mid handle should scale by width only: expected ~" + expected + ", got " + grown);
+		check(Math.abs(fpsBounds(context)[0] - left) <= 1,
+			"the right-mid handle should keep the left edge fixed");
 		context.getInput().setCursorPos((b[0] + b[2] + 10) * scale, (handleY + 10) * scale);
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> fpsHud().getScale()) == grown,
@@ -299,8 +302,11 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		// right-mid inward: shrinking must resize too
 		b = fpsBounds(context);
 		handleY = b[1] + b[3] / 2;
+		left = b[0];
 		float shrunk = dragHandle(context, scale, b[0] + b[2], handleY, b[0] + b[2] - 10, handleY);
 		check(shrunk < base - 0.01f, "dragging the right-mid handle inward should shrink, " + base + " -> " + shrunk);
+		check(Math.abs(fpsBounds(context)[0] - left) <= 1,
+			"shrinking from the right-mid handle should keep the left edge fixed");
 		releaseDrag(context);
 		undo(context);
 
@@ -337,17 +343,38 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		// bottom-mid: vertical drag grows the scale, horizontal movement does nothing
 		b = fpsBounds(context);
 		handleX = b[0] + b[2] / 2;
+		int top = b[1];
 		float deeper = dragHandle(context, scale, handleX, b[1] + b[3], handleX, b[1] + b[3] + 6);
 		check(deeper > base + 0.01f, "the bottom-mid handle should grow the scale, " + base + " -> " + deeper);
 		context.getInput().setCursorPos((handleX + 10) * scale, (b[1] + b[3] + 6) * scale);
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> fpsHud().getScale()) == deeper,
 			"horizontal movement must not change the scale while dragging the bottom-mid handle");
+		check(Math.abs(fpsBounds(context)[1] - top) <= 1,
+			"the bottom-mid handle should keep the top edge fixed");
 		releaseDrag(context);
 		undo(context);
 
 		check(context.computeOnClient(mc -> fpsHud().getScale()) == base,
 			"every edge drag should undo back to the base scale");
+
+		handleChromeScreenshots(context);
+	}
+
+	/**
+	 * The selection chrome (2px bronze outline plus 10px handles on the corners and edge
+	 * midpoints) at GUI scales 2 and 3, next to the hover screenshots and mockup 03.
+	 */
+	private void handleChromeScreenshots(ClientGameTestContext context) {
+		for (int guiScale : new int[]{2, 3}) {
+			withGuiScale(context, guiScale, () -> {
+				clickGui(context, guiScale, fpsCenter(context));
+				context.waitTicks(2);
+				check(context.computeOnClient(mc -> editor(mc).selectedEntryId()) != null,
+					"the element should be selected at GUI scale " + guiScale);
+				context.takeScreenshot("hud-editor-v2-handles-scale" + guiScale);
+			});
+		}
 	}
 
 	/**
