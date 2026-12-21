@@ -40,7 +40,7 @@ import net.minecraft.client.gui.GuiPipeline
  * accessors (and the record's equals/hashCode/toString semantics) are spelled out here instead.
  */
 class HorizontalGradientRectangleRenderState(
-    private val pipeline: RenderPipeline,
+    private val pipeline: GuiPipeline,
     private val textureSetup: TextureSetup,
     private val pose: Matrix3x2f,
     private val x0: Int,
@@ -64,7 +64,7 @@ class HorizontalGradientRectangleRenderState(
         vertexConsumer.addVertexWith2DPose(this.pose, this.x1.toFloat(), this.y0.toFloat()).setColor(this.col2)
     }
 
-    override fun pipeline(): RenderPipeline = pipeline
+    override fun pipeline(): GuiPipeline = pipeline
 
     override fun textureSetup(): TextureSetup = textureSetup
 

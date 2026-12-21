@@ -97,7 +97,7 @@ class ChatsSidebar(override val parent: Screen?) :
         }
 
         super.extractRenderState(graphics)
-        contextMenu.extractRenderState(graphics, mouseX, mouseY, delta)
+        contextMenu.extractRenderState(graphics)
 
         animate()
         graphics.pose().popMatrix()

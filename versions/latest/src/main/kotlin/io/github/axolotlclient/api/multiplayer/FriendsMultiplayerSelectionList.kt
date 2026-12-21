@@ -427,7 +427,7 @@ class FriendsMultiplayerSelectionList(
                     mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.version.narration", this.serverDataField.version))
                     mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
-                    mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd))
+                    mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd ?: Component.empty()))
                 }
                 ServerData.State.UNREACHABLE -> mutableComponent.append(NO_CONNECTION_STATUS)
                 else -> {
@@ -435,7 +435,7 @@ class FriendsMultiplayerSelectionList(
                     mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                     mutableComponent.append(Component.translatable("multiplayer.status.ping.narration", this.serverDataField.ping))
                     mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
-                    mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd))
+                    mutableComponent.append(Component.translatable("multiplayer.status.motd.narration", this.serverDataField.motd ?: Component.empty()))
                     if (this.serverDataField.players != null) {
                         mutableComponent.append(CommonComponents.NARRATION_SEPARATOR ?: Component.empty())
                         mutableComponent.append(

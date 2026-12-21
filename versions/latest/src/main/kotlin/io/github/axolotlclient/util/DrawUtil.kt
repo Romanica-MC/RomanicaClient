@@ -34,7 +34,9 @@ import io.github.axolotlclient.modules.hud.util.Rectangle
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.GuiPipeline
 import net.minecraft.client.renderer.pipeline.RenderPipelines
+import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant
 import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
@@ -52,7 +54,7 @@ object DrawUtil {
 
     private val QUADS: RenderType = RenderType.create(
         "blockoutline_quads",
-        RenderSetup.builder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
+        RenderSetup.nonOitBuilder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
             .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
             .createRenderSetup()
     )

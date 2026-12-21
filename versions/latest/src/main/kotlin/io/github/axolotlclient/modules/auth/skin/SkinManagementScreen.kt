@@ -790,7 +790,7 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
      * by the original record and are not reproduced.
      */
     private class GradientHoleRectangleRenderState(
-        private val pipeline: com.mojang.renderpearl.api.pipeline.RenderPipeline,
+        private val pipeline: GuiPipeline,
         private val textureSetup: TextureSetup,
         private val pose: Matrix3x2f,
         private val x0: Int, private val y0: Int, private val x1: Int, private val y1: Int,
@@ -799,7 +799,7 @@ class SkinManagementScreen(private val parent: Screen?, private val account: Acc
         private val bounds: ScreenRectangle?
     ) : GuiElementRenderState {
 
-        override fun pipeline(): com.mojang.renderpearl.api.pipeline.RenderPipeline = pipeline
+        override fun pipeline(): GuiPipeline = pipeline
 
         override fun textureSetup(): TextureSetup = textureSetup
 

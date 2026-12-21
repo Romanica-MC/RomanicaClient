@@ -129,7 +129,7 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
         }
         HudManager.getInstance()!!.renderPlaceholder(graphics, delta)
         if (renderWidgetFocusOutline() && focused is HudEntryWidget) {
-            (focused as HudEntryWidget).extractRenderState(graphics, mouseX, mouseY, delta)
+            (focused as HudEntryWidget).extractRenderState(graphics)
         }
         if (entry != null) {
             val bounds = entry.getTrueBounds()

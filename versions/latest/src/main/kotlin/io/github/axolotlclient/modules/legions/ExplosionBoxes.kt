@@ -39,7 +39,9 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.modules.AbstractModule
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiPipeline
 import net.minecraft.client.renderer.pipeline.RenderPipelines
+import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.entity.state.CreeperRenderState
 import net.minecraft.client.renderer.entity.state.EntityRenderState
@@ -300,7 +302,7 @@ class ExplosionBoxes private constructor() : AbstractModule() {
          */
         private val QUADS = RenderType.create(
             "explosion_box_quads",
-            RenderSetup.builder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
+            RenderSetup.nonOitBuilder(GuiPipeline.of(GuiRenderPipelineVariant.DEFAULT).pipeline())
                 .setLayeringTransform(LayeringTransform.VIEW_OFFSET_Z_LAYERING)
                 .createRenderSetup()
         )

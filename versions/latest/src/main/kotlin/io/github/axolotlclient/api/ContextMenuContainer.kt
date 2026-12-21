@@ -53,7 +53,7 @@ class ContextMenuContainer : Renderable, GuiEventListener, NarratableEntry {
     val mouseX = graphics.mouseX()
     val mouseY = graphics.mouseY()
     val delta = graphics.partialTicks()
-        menu?.extractRenderState(graphics, mouseX, mouseY, delta)
+        menu?.extractRenderState(graphics)
     }
 
     override fun isFocused(): Boolean {
