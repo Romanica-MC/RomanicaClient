@@ -269,6 +269,7 @@
 	"imperium.menu.edit_hud": "Editar HUD",
 	"imperium.menu.profiles": "Perfis",
 	"imperium.menu.all_settings": "Todas as configurações",
+	"imperium.menu.store": "Loja",
 	"imperium.menu.header.title": "Módulos",
 	"imperium.menu.header.description": "Ative e configure tudo o que o cliente faz",
 	"imperium.menu.enabled_count": "%s ativados",

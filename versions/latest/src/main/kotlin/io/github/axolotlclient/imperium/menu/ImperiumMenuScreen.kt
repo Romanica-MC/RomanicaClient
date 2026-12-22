@@ -43,6 +43,7 @@ import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
+import io.github.axolotlclient.modules.auth.Auth
 import io.github.axolotlclient.modules.hud.HudEditScreen
 import io.github.axolotlclient.modules.hud.HudManagerCommon
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
@@ -100,6 +101,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private lateinit var editHudButton: ImperiumButton
 	private lateinit var profilesButton: ImperiumButton
 	private lateinit var allSettingsButton: ImperiumButton
+	private lateinit var storeButton: ImperiumButton
 
 	// v3 adaptive metrics (recomputed in init: the sidebar compresses on short windows and the
 	// segment chips wrap when the content column cannot hold them in one row).
@@ -225,6 +227,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
 		) { openGeneralSettings() }
+		storeButton = ImperiumButton(
+			buttonX, buttonY - 24, 80, 20, Component.translatable("imperium.menu.store")
+		) { StoreLinks.open(this, Auth.getInstance().getCurrent()) }
 
 		if (settingsEntry == null) {
 			addRenderableWidget(search)
@@ -232,6 +237,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			addRenderableWidget(editHudButton)
 			addRenderableWidget(profilesButton)
 			addRenderableWidget(allSettingsButton)
+			addRenderableWidget(storeButton)
 		} else {
 			buildSettingsRows(settingsEntry!!.settings())
 			addSettingsWidgets()
@@ -301,7 +307,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		navTop = V3_PAD + V3_HEADER_H + V3_NAV_TOP
 		val navCount = MenuCategory.entries.size
 		footerCompact = height < 460
-		val footerBlock = if (footerCompact) V3_PILL_COMPACT else 3 * V3_PILL_H + 2 * V3_PILL_GAP
+		val footerBlock = if (footerCompact) V3_PILL_COMPACT else V3_FOOTER_PILLS * V3_PILL_H + (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
 		val available = height - navTop - footerBlock - V3_PILL_TOP - V3_PAD
 		var itemH = V3_NAV_H
 		var gap = V3_NAV_GAP
@@ -456,7 +462,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private fun navItemY(index: Int): Int = navTop + index * (navItemH + navGap)
 
 	private fun navClipBottom(): Int = if (footerCompact) height - V3_PAD - V3_PILL_COMPACT - V3_PILL_TOP
-	else height - V3_PAD - (3 * V3_PILL_H + 2 * V3_PILL_GAP) - V3_PILL_TOP
+	else height - V3_PAD - (V3_FOOTER_PILLS * V3_PILL_H + (V3_FOOTER_PILLS - 1) * V3_PILL_GAP) - V3_PILL_TOP
 
 	private fun maxNavScroll(): Double {
 		val navBottom = navTop + MenuCategory.entries.size * navItemH + (MenuCategory.entries.size - 1) * navGap
@@ -520,6 +526,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun maxScrollAmount(): Double = maxScroll()
+
+	/** Centre of the footer Store pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun storePillCenter(): IntArray = if (footerCompact) {
+		val x = V3_PAD + (V3_FOOTER_PILLS - 1) * (V3_PILL_COMPACT + V3_SEG_GAP)
+		val y = height - V3_PAD - V3_PILL_COMPACT
+		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
+	} else {
+		intArrayOf(V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2, height - V3_PAD - V3_PILL_H / 2)
+	}
 
 	/** Scrolls the grid to its end (test hook; restores via [clearGridScrollForTest]). */
 	@VisibleForTesting
@@ -1276,6 +1292,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			editHudButton.visible = false
 			profilesButton.visible = false
 			allSettingsButton.visible = false
+			storeButton.visible = false
 		}
 		if (settingsEntry != null) {
 			graphics.enableScissor(contentX(), settingsScrollTop(), contentX() + contentW(), settingsScrollBottom())
@@ -1341,11 +1358,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		graphics.disableScissor()
 
-		// footer pills: edit hud / profiles / all settings
+		// footer pills: edit hud / profiles / all settings / store
 		val actions = arrayOf(
 			Component.translatable("imperium.menu.edit_hud").string to Theme.GLYPH_HUD,
 			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
-			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR
+			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
+			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
 		)
 		if (footerCompact) {
 			val y = height - V3_PAD - V3_PILL_COMPACT
@@ -1364,7 +1382,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			}
 		} else {
 			val w = V3_SIDEBAR_W - V3_PAD * 2
-			var y = height - V3_PAD - 3 * V3_PILL_H - 2 * V3_PILL_GAP
+			var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
 			for (i in actions.indices) {
 				val (label, glyph) = actions[i]
 				val hovered = mxInPill(mouseX, mouseY, V3_PAD, y, w, V3_PILL_H)
@@ -1752,14 +1770,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			targets["back"] = if (overBackPillV3(mouseX, mouseY)) 1f else 0f
 		} else if (footerCompact) {
 			val y = height - V3_PAD - V3_PILL_COMPACT
-			for (i in 0 until 3) {
+			for (i in 0 until V3_FOOTER_PILLS) {
 				val x = V3_PAD + i * (V3_PILL_COMPACT + V3_SEG_GAP)
 				targets["pill:$i"] = if (mxInPill(mouseX, mouseY, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT)) 1f else 0f
 			}
 		} else {
 			val w = V3_SIDEBAR_W - V3_PAD * 2
-			var y = height - V3_PAD - 3 * V3_PILL_H - 2 * V3_PILL_GAP
-			for (i in 0 until 3) {
+			var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+			for (i in 0 until V3_FOOTER_PILLS) {
 				targets["pill:$i"] = if (mxInPill(mouseX, mouseY, V3_PAD, y, w, V3_PILL_H)) 1f else 0f
 				y += V3_PILL_H + V3_PILL_GAP
 			}
@@ -1894,7 +1912,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (mx < V3_SIDEBAR_W && mx >= V3_PAD) {
 			if (footerCompact) {
 				val y = height - V3_PAD - V3_PILL_COMPACT
-				if (my >= y && my < y + V3_PILL_COMPACT && mx < V3_PAD + 3 * V3_PILL_COMPACT + 2 * V3_SEG_GAP) {
+				if (my >= y && my < y + V3_PILL_COMPACT && mx < V3_PAD + V3_FOOTER_PILLS * V3_PILL_COMPACT + (V3_FOOTER_PILLS - 1) * V3_SEG_GAP) {
 					pressedKey = "pill:" + (mx - V3_PAD) / (V3_PILL_COMPACT + V3_SEG_GAP)
 					when ((mx - V3_PAD) / (V3_PILL_COMPACT + V3_SEG_GAP)) {
 						0 -> {
@@ -1909,17 +1927,22 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							openGeneralSettings()
 							return true
 						}
+						3 -> {
+							StoreLinks.open(this, Auth.getInstance().getCurrent())
+							return true
+						}
 					}
 				}
 			} else {
-				var y = height - V3_PAD - 3 * V3_PILL_H - 2 * V3_PILL_GAP
-				for (i in 0 until 3) {
+				var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+				for (i in 0 until V3_FOOTER_PILLS) {
 					if (my >= y && my < y + V3_PILL_H) {
 						pressedKey = "pill:$i"
 						when (i) {
 							0 -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
 							1 -> minecraft!!.gui.setScreen(ProfilesScreen(this))
 							2 -> openGeneralSettings()
+							3 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 						}
 						return true
 					}
@@ -2140,6 +2163,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
+		private const val V3_FOOTER_PILLS = 4
 		private const val V3_CONTENT_PAD = 22       // 44 px content padding
 		private const val V3_CONTENT_PAD_TOP = 4
 		private const val V3_HEADER_Y = 15          // content header at 314/30 -> +22/+15

@@ -63,18 +63,15 @@ object ChangelogService {
 	private var fetchedOnce = false
 
 	/**
-	 * Opens a URI outside the game, anchored to the screen that asked for it (MC's own
-	 * confirm-link dialog, the same voice as the title screen's other links). Overridable
-	 * so the gametest can verify the fallback without a desktop browser on CI; production
-	 * code never reassigns it.
+	 * Opens a URI outside the game, anchored to the screen that asked for it. This is the
+	 * shared [io.github.axolotlclient.imperium.UrlOpener] seam, kept under its old name so
+	 * existing callers and the gametest's get/set still work; new code uses `UrlOpener`.
 	 */
-	@Volatile
 	@JvmStatic
-	var urlOpener: (net.minecraft.client.gui.screens.Screen?, URI) -> Unit =
-		{ screen, uri ->
-			if (screen != null) {
-				net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(screen, uri)
-			}
+	var urlOpener: (net.minecraft.client.gui.screens.Screen?, URI) -> Unit
+		get() = io.github.axolotlclient.imperium.UrlOpener.opener
+		set(value) {
+			io.github.axolotlclient.imperium.UrlOpener.opener = value
 		}
 
 	/**
@@ -141,7 +138,7 @@ object ChangelogService {
 
 	/** Opens the website changelog when the in-client view cannot be shown. */
 	fun openWebsiteChangelog(screen: net.minecraft.client.gui.screens.Screen?) {
-		urlOpener(screen, URI.create(WEBSITE_CHANGELOG_URL))
+		io.github.axolotlclient.imperium.UrlOpener.open(screen, URI.create(WEBSITE_CHANGELOG_URL))
 	}
 
 	/**
