@@ -20,6 +20,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 ### Added
 
 - A "What's new" entry on the title screen with an unread dot (issue #28).
+- A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server (issue #85).
 
 ### Changed
 

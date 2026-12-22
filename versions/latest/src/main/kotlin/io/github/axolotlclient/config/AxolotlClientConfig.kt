@@ -43,6 +43,7 @@ import io.github.axolotlclient.imperium.AfkAcknowledgement
 import io.github.axolotlclient.imperium.emotes.EmoteWheelConfig
 import io.github.axolotlclient.imperium.enforcement.EnforcementConfig
 import io.github.axolotlclient.imperium.media.MediaConfig
+import io.github.axolotlclient.imperium.onboarding.FirstJoinGuidance
 import io.github.axolotlclient.mixin.OverlayTextureAccessor
 import io.github.axolotlclient.util.ClientColors
 import io.github.axolotlclient.util.FarmingProtections
@@ -143,6 +144,11 @@ class AxolotlClientConfig : AxolotlClientConfigCommon() {
 
         // AFK acknowledgements for gated automation (rule 4): per-server keys, internal state.
         config.add(AfkAcknowledgement.category)
+
+        // First-join guidance (issue #85): master switch, "show it again", and the seen set.
+        config.add(FirstJoinGuidance.category)
+        // The seen set is internal state, never a setting: persist it with the hidden options.
+        hidden.add(FirstJoinGuidance.seen)
 
         // Wave 5 media: emote wheel slots (W5-A) and the now-playing toggle (W5-B).
         config.add(EmoteWheelConfig.category)
