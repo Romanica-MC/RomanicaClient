@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.axolotlclient.imperium.menu.StoreLinksTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-22T07:19:19.329Z" hostname="MR-WONDERFUL" time="0.01">
+  <properties/>
+  <testcase name="blankAndUnknownNamesFallBackToThePlainLink()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.001"/>
+  <testcase name="openGoesThroughTheUrlOpenerSeam()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.002"/>
+  <testcase name="offlineAccountsFallBackToThePlainLink()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.0"/>
+  <testcase name="noDocumentedParameterMeansThePlainLink()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.0"/>
+  <testcase name="signedInAccountNameIsUsedWhenAParameterIsDocumented()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.002"/>
+  <testcase name="documentedParameterGetsAnEscapedName()" classname="io.github.axolotlclient.imperium.menu.StoreLinksTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
