@@ -31,6 +31,9 @@ import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
 import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.UrlOpener;
+import io.github.axolotlclient.imperium.account.AccountScreen;
+import io.github.axolotlclient.imperium.account.FakeAccountOverviewApi;
+import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
@@ -104,6 +107,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.takeScreenshot("imperium-menu-all");
 			context.takeScreenshot("imperium-menu-scale2");
 			storePillOpensTheStore(context);
+			accountPillOpensTheAccountScreen(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -478,6 +482,75 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		} finally {
 			UrlOpener.setOpener(original);
 		}
+	}
+
+	/**
+	 * Issue #87: the menu's Account entry opens the read-only account view, and the view's
+	 * state mapping renders success, error and empty without network (the API is injected).
+	 */
+	private void accountPillOpensTheAccountScreen(ClientGameTestContext context) {
+		clickGui(context, context.computeOnClient(mc -> menu(mc).accountPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof AccountScreen,
+			"the Account pill must open AccountScreen, got " + context.computeOnClient(mc -> mc.gui.screen()));
+		context.takeScreenshot("imperium-account-offline");
+
+		ClientApi.CosmeticsSnapshot cosmetics = new ClientApi.CosmeticsSnapshot(
+			List.of("hat_crown", "hat_halo", "trail_flame", "kill_boom", "mystery"),
+			"trail_flame", "hat_crown", "kill_boom", null);
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(1234.5, 20.0, 0.0, 3.25);
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(cosmetics), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check("ready".equals(context.computeOnClient(mc -> account(mc).cosmeticsStateName())),
+			"successful cosmetics must map to the ready state");
+		check("ready".equals(context.computeOnClient(mc -> account(mc).balancesStateName())),
+			"successful balances must map to the ready state");
+		check(context.computeOnClient(mc -> account(mc).cosmeticsGroupCount()) == 4,
+			"the seeded cosmetics must render 4 groups (hat, trail, kill, other), got "
+				+ context.computeOnClient(mc -> account(mc).cosmeticsGroupCount()));
+		check(context.computeOnClient(mc -> account(mc).balanceRowCount()) == 4,
+			"all four wallets must render, got " + context.computeOnClient(mc -> account(mc).balanceRowCount()));
+		context.takeScreenshot("imperium-account-overview");
+
+		withGuiScale(context, 3, () -> {
+			context.waitTicks(3);
+			context.takeScreenshot("imperium-account-overview-scale3");
+		});
+
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.HttpError(503), ClientApi.FetchResult.NetworkError.INSTANCE)));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> account(mc).cosmeticsStateName()).startsWith("unavailable:"),
+			"an HTTP error must render an unavailable state, not a crash");
+		check(context.computeOnClient(mc -> account(mc).balancesStateName()).startsWith("unavailable:"),
+			"a network error must render an unavailable state, not a crash");
+		context.takeScreenshot("imperium-account-error");
+
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(new ClientApi.CosmeticsSnapshot(List.of(), null, null, null, null)),
+			new ClientApi.FetchResult.Ok<>(new ClientApi.BalancesSnapshot(0.0, 0.0, 0.0, 0.0)))));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check("empty".equals(context.computeOnClient(mc -> account(mc).cosmeticsStateName())),
+			"no owned cosmetics must map to the empty state");
+		check(context.computeOnClient(mc -> account(mc).balanceRowCount()) == 4,
+			"zero balances must still render all four wallets");
+		context.takeScreenshot("imperium-account-empty");
+
+		// Back to the menu for the rest of the suite.
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+	}
+
+	private static AccountScreen account(Minecraft mc) {
+		if (mc.gui.screen() instanceof AccountScreen screen) {
+			return screen;
+		}
+		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
 	}
 
 	/**
