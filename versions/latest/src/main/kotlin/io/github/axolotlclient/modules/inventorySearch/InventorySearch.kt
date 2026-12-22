@@ -166,7 +166,7 @@ class InventorySearch : AbstractModule() {
             }
         }
         // Drawn after the slot tints, still below the carried item and the tooltip.
-        searchField!!.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick)
+        searchField!!.extractWidgetRenderState(graphics)
     }
 
     fun onScreenRemoved() {
@@ -196,7 +196,7 @@ class InventorySearch : AbstractModule() {
         val x = leftPos + (imageWidth - width) / 2
         val y = if (searchBarPosition.get() == BarPosition.TOP) topPos - height - 4 else topPos + imageHeight + 4
         searchField!!.setX(x)
-        searchField!!.setY(Mth.clamp(y, 2, max(2, screen.height - height - 2)))
+        searchField!!.setY((y).coerceIn(2, max(2, screen.height - height - 2)))
     }
 
     private fun matches(slot: Slot, query: String): Boolean {

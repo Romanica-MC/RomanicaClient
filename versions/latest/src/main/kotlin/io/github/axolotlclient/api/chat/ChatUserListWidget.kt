@@ -96,13 +96,7 @@ class ChatUserListWidget(
             return Component.literal(user.name!!)
         }
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovered: Boolean,
-            tickDelta: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
             val x = contentX
             val y = contentY
             val entryWidth = contentWidth

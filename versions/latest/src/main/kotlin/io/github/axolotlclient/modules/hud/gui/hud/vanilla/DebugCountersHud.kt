@@ -31,6 +31,7 @@ import io.github.axolotlclient.modules.hud.util.DrawPosition
 import io.github.axolotlclient.util.DrawUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.debug.DebugFact
 import net.minecraft.resources.Identifier
 import kotlin.math.max
 
@@ -54,14 +55,17 @@ class DebugCountersHud : TextHudEntry(115, 32, true) {
         if (showCCount.get()) {
             xEnd = max(
                 xEnd,
-                DrawUtil.drawString(graphics, mc.levelExtractor.sectionStatistics() ?: "", lineX, lineY, textColor.get().toInt(), shadow.get())
+                DrawUtil.drawString(graphics, sectionStatistics(), lineX, lineY, textColor.get().toInt(), shadow.get())
             )
             lineY += 10
         }
         if (showECount.get()) {
             xEnd = max(
                 xEnd,
-                DrawUtil.drawString(graphics, mc.levelExtractor.entityStatistics() ?: "", lineX, lineY, textColor.get().toInt(), shadow.get())
+                DrawUtil.drawString(
+                    graphics, "E: ${mc.levelExtractor.renderedEntityCount}/${mc.levelExtractor.totalEntityCount}",
+                    lineX, lineY, textColor.get().toInt(), shadow.get()
+                )
             )
             lineY += 10
         }
@@ -129,6 +133,16 @@ class DebugCountersHud : TextHudEntry(115, 32, true) {
         if (boundsChanged) {
             onBoundsUpdate()
         }
+    }
+
+    private fun sectionStatistics(): String {
+        val parts = mutableListOf<String>()
+        mc.levelExtractor.sectionStatistics { label, consumer ->
+            val fact = DebugFact()
+            consumer.accept(fact)
+            parts += "$label: ${fact.result().string}"
+        }
+        return parts.joinToString(" ")
     }
 
     override fun getId(): Identifier = ID

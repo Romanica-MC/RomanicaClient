@@ -120,8 +120,10 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	// ── rendering ─────────────────────────────────────────────────────────────────────────────
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+		super.extractRenderState(graphics)
+		val mouseX = graphics.mouseX()
+		val mouseY = graphics.mouseY()
 		if (!v2()) return
 		drawHover(graphics, mouseX, mouseY)
 		drawSelection(graphics, mouseX, mouseY)

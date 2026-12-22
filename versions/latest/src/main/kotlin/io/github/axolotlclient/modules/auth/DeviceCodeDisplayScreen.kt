@@ -30,9 +30,10 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
+import net.minecraft.client.gui.GuiPipeline
 
 class DeviceCodeDisplayScreen(private val parent: Screen?, data: DeviceFlowData) :
     Screen(Component.translatable("auth.add")) {
@@ -79,8 +80,11 @@ class DeviceCodeDisplayScreen(private val parent: Screen?, data: DeviceFlowData)
         )
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
 
         graphics.centeredText(font, title, width / 2, 25, -1)
 
@@ -101,7 +105,7 @@ class DeviceCodeDisplayScreen(private val parent: Screen?, data: DeviceFlowData)
         if (height - y > 40) {
             val qrImageSize = height - y - 20
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED, qrCode, width / 2 - qrImageSize / 2, y, 0f, 0f,
+                GuiPipeline.TEXTURED, qrCode, width / 2 - qrImageSize / 2, y, 0f, 0f,
                 qrImageSize, qrImageSize, qrImageSize, qrImageSize
             )
         }

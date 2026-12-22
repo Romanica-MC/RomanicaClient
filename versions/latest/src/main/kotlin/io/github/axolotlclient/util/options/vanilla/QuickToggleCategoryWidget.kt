@@ -60,14 +60,17 @@ class QuickToggleCategoryWidget(x: Int, y: Int, width: Int, height: Int, categor
         return super.isMouseOver(mouseX, mouseY)
     }
 
-    override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractContents(graphics, mouseX, mouseY, delta)
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractContents(graphics)
 
         val button = enabledButton
         if (button != null) {
             button.y = y + 2
             button.update()
-            button.extractRenderState(graphics, mouseX, mouseY, delta)
+            button.extractRenderState(graphics)
         }
     }
 
@@ -82,7 +85,7 @@ class QuickToggleCategoryWidget(x: Int, y: Int, width: Int, height: Int, categor
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         val button = enabledButton
-        if (button != null && button.isHoveredOrFocused) {
+        if (button != null && (button.isHovered() || button.isFocused)) {
             playDownSound(Minecraft.getInstance().soundManager)
             button.onPress(event)
             return true

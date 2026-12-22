@@ -47,13 +47,13 @@
 		"imperiumclient-enforcement.mixins.json"
 	],
 	"custom": {
-		"axolotlclient:bridge_impl_version": "V26_3"
+		"axolotlclient:bridge_impl_version": "V26_4"
 	},
 	"depends": {
-		"fabricloader": ">=0.18.0",
-		"minecraft": "~26.3-",
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
 		"fabric-api": "*",
-		"fabric-language-kotlin": ">=1.14.2",
+		"fabric-language-kotlin": ">=1.14.4",
 		"axolotlclientconfig": "*",
 		"axolotlclient-common": "*"
 	},

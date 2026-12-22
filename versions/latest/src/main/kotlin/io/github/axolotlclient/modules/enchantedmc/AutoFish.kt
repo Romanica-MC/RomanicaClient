@@ -157,7 +157,7 @@ class AutoFish : AbstractModule() {
         val max = max(delayMin.get(), delayMax.get())
         val base = min + random.nextInt(max - min + 1)
         val jittered = base * (0.8 + random.nextDouble() * 0.4)
-        return Mth.clamp(jittered.roundToInt(), min, max)
+        return (jittered.roundToInt()).coerceIn(min, max)
     }
 
     private fun resetState() {

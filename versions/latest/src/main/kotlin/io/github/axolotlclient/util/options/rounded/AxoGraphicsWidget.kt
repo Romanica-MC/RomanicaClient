@@ -28,6 +28,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.ui.rounded.widgets.Graph
 import io.github.axolotlclient.AxolotlClientConfig.impl.ui.rounded.widgets.RoundedButtonWidget
 import io.github.axolotlclient.util.notifications.Notifications
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.InputWithModifiers
 import net.minecraft.network.chat.Component
@@ -39,6 +40,12 @@ class AxoGraphicsWidget(x: Int, y: Int, width: Int, height: Int, private val opt
 
     override fun onPress(input: InputWithModifiers) {
         Minecraft.getInstance().gui.setScreen(AxoGraphicsEditorScreen(Minecraft.getInstance().gui.screen(), this.option))
+    }
+
+    // The config library is still the 26.3 build: its widgets implement the old
+    // extractContents(graphics, mouseX, mouseY, delta). 26.4 made the 1-arg form abstract.
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+        super.extractContents(graphics, graphics.mouseX(), graphics.mouseY(), graphics.partialTicks())
     }
 
     class AxoGraphicsEditorScreen(parent: Screen?, private val option: GraphicsOption) :

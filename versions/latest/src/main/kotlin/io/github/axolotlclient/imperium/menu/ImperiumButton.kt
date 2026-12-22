@@ -80,7 +80,9 @@ class ImperiumButton(
 		defaultButtonNarrationText(output)
 	}
 
-	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
 		if (!visible) return
 		val reduceMotion = AxolotlClient.config().menuReduceMotion.get()
 		val hovered = isActive && isMouseOver(mouseX.toDouble(), mouseY.toDouble())

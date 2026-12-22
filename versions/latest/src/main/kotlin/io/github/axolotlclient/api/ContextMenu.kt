@@ -40,6 +40,7 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.ComponentUtils
 import net.minecraft.network.chat.Style
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class ContextMenu protected constructor(private val children: List<AbstractButton>) :
     ContainerEventHandler, Renderable, NarratableEntry {
@@ -90,7 +91,10 @@ class ContextMenu protected constructor(private val children: List<AbstractButto
         focused?.setFocused(true)
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
         if (!rendering) {
             y = mouseY
             x = mouseX
@@ -109,7 +113,7 @@ class ContextMenu protected constructor(private val children: List<AbstractButto
         DrawUtil.outlineRect(graphics, xStart, yStart, width + 1, y - yStart + 1, -1)
         for (c in children) {
             c.setWidth(width)
-            c.extractRenderState(graphics, mouseX, mouseY, delta)
+            c.extractRenderState(graphics)
         }
         graphics.pose().popMatrix()
     }
@@ -118,7 +122,7 @@ class ContextMenu protected constructor(private val children: List<AbstractButto
         return getChildAt(mouseX, mouseY).isPresent
     }
 
-    override fun narrationPriority(): NarrationPriority {
+    override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority {
         return if (isFocused) NarrationPriority.FOCUSED else NarrationPriority.HOVERED
     }
 
@@ -182,7 +186,7 @@ class ContextMenu protected constructor(private val children: List<AbstractButto
         override fun onPress(input: InputWithModifiers) {
         }
 
-        override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        override fun extractContents(graphics: GuiGraphicsExtractor) {
             extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE))
         }
 
@@ -204,8 +208,8 @@ class ContextMenu protected constructor(private val children: List<AbstractButto
         private val inactiveMessage: Component =
             ComponentUtils.mergeStyles(getMessage(), Style.EMPTY.withColor(0xFFA0A0A0.toInt()))
 
-        override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-            if (isHoveredOrFocused) {
+        override fun extractContents(graphics: GuiGraphicsExtractor) {
+            if ((isHovered() || isFocused)) {
                 graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0x55ffffff.toInt())
             }
             extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE))

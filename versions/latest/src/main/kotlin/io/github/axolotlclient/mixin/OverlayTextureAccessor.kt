@@ -22,7 +22,7 @@
 
 package io.github.axolotlclient.mixin
 
-import net.minecraft.client.renderer.texture.DynamicTexture
+import com.mojang.renderpearl.api.textures.GpuTextureView
 import net.minecraft.client.renderer.texture.OverlayTexture
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.gen.Accessor
@@ -30,6 +30,6 @@ import org.spongepowered.asm.mixin.gen.Accessor
 @Mixin(OverlayTexture::class)
 interface OverlayTextureAccessor {
 
-    @Accessor("texture")
-    fun `axolotlclient$getTexture`(): DynamicTexture
+    @Accessor("textureView")
+    fun `axolotlclient$getTextureView`(): GpuTextureView
 }

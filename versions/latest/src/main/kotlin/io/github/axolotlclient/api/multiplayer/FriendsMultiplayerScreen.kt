@@ -141,8 +141,11 @@ class FriendsMultiplayerScreen(private val lastScreen: Screen?) :
         this.pinger.removeAll()
     }
 
-    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-        super.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
+        super.extractRenderState(guiGraphicsExtractor)
 
         if (serverSelectionList!!.children().isEmpty()) {
             guiGraphicsExtractor.centeredText(font, NO_ONLINE_FRIENDS, width / 2, height / 2 - font.lineHeight / 2, -1)

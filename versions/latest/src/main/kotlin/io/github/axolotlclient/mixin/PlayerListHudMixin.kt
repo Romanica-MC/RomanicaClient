@@ -46,7 +46,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.PlayerTabOverlay
 import net.minecraft.client.multiplayer.ClientPacketListener
 import net.minecraft.client.multiplayer.PlayerInfo
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.FormattedText
 import net.minecraft.resources.Identifier
@@ -66,6 +66,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
 import java.util.UUID
 import kotlin.math.min
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(PlayerTabOverlay::class)
 abstract class PlayerListHudMixin {
@@ -138,7 +139,7 @@ abstract class PlayerListHudMixin {
         ) {
             if (UserRequest.getOnline(info.profile.id().toString())) {
                 instance.blit(
-                    RenderPipelines.GUI_TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
+                    GuiPipeline.TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
                     x, y, 0f, 0f, 8, 8, 8, 8
                 )
                 x += 9
@@ -167,7 +168,7 @@ abstract class PlayerListHudMixin {
                 graphics.`br$getFont`().`br$getWidth`(PlayerTabOverlayHud.numericPingText(info.latency)) + 1
             } else 11
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
+                GuiPipeline.TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
                 xo + slotWidth - pingWidth - 9, yo, 0f, 0f, 8, 8, 8, 8
             )
         }

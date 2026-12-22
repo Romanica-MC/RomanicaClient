@@ -143,7 +143,7 @@ class AutoReconnect : AbstractModule() {
         // keep the label centered as the text width changes
         val screen = attachedScreen ?: return
         val width = label.width
-        val x = Mth.clamp((screen.width - width) / 2, 0, max(0, screen.width - width))
+        val x = ((screen.width - width) / 2).coerceIn(0, max(0, screen.width - width))
         label.setX(x)
     }
 

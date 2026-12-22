@@ -328,7 +328,7 @@ public class ChatExtrasGameTest implements FabricClientGameTest {
 			check(ChatSelection.INSTANCE.getRange() != null,
 				"releasing the button must keep the selection for the screenshot action");
 			screen.keyPressed(new net.minecraft.client.input.KeyEvent(
-				com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
+				com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0, false));
 			check(ChatSelection.INSTANCE.getRange() == null, "Escape must clear the selection");
 			ChatSelection.INSTANCE.clear();
 		});

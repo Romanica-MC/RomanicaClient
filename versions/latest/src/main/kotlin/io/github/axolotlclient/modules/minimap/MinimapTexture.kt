@@ -28,7 +28,7 @@ import it.unimi.dsi.fastutil.objects.Reference2IntMap
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap
 import net.minecraft.client.multiplayer.ClientChunkCache
 import net.minecraft.client.multiplayer.ClientLevel
-import net.minecraft.client.renderer.texture.DynamicTexture
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.client.renderer.texture.TextureManager
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
@@ -147,7 +147,7 @@ class MinimapTexture(private val idPrefix: String = "minimap/map/v") {
 		}
 		val newImage = NativeImage(gridSize, gridSize, false)
 		image = newImage
-		texture = DynamicTexture(Supplier { label() }, newImage)
+		texture = DynamicTexture(cachedTextureId, newImage) { label() }
 		reset()
 	}
 

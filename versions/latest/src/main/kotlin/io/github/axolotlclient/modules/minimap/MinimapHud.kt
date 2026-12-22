@@ -45,14 +45,15 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.pipeline.RenderPipelines
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.resources.Identifier
 import net.minecraft.util.ARGB
 import net.minecraft.util.Mth
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * Square/circular chunk-colour minimap HUD (Alpine "minimap" module, parity spec M3).
@@ -134,7 +135,7 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 
 	/** Steps the blocks-per-texel zoom (zoom-in shows less area in more detail). */
 	fun adjustZoom(delta: Int) {
-		zoom.set(Mth.clamp(zoom.get() + delta, zoom.min, zoom.max))
+		zoom.set((zoom.get() + delta).coerceIn(zoom.min, zoom.max))
 	}
 
 	/** Drops the level retained by the sampler; registered on DISCONNECT, also called from tick. */
@@ -224,7 +225,7 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		ctx.`br$rotateMatrix`(mapRot)
 		ctx.`br$translateMatrix`(-fracX, -fracZ)
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, texture.textureId(), -size / 2, -size / 2,
+			GuiPipeline.TEXTURED, texture.textureId(), -size / 2, -size / 2,
 			0.0f, 0.0f, size, size, grid, grid, grid, grid, tint
 		)
 		if (showWaypoints.get()) {
@@ -422,7 +423,7 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		}
 		val dim = texture.gridSize
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, maskId(), cx - dim / 2, cy - dim / 2,
+			GuiPipeline.TEXTURED, maskId(), cx - dim / 2, cy - dim / 2,
 			0.0f, 0.0f, dim, dim, dim, dim, dim, dim, -1
 		)
 	}
@@ -474,9 +475,9 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		}
 		maskVersion++
 		cachedMaskId = makeMaskId(maskVersion)
-		val mask = DynamicTexture({ cachedMaskId.toString() }, image)
+		val mask = DynamicTexture(cachedMaskId, image)
 		maskTexture = mask
-		mc.textureManager.register(cachedMaskId, mask)
+		mask.register(mc.textureManager)
 		mask.upload()
 	}
 
@@ -484,7 +485,7 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		if (registered) {
 			return
 		}
-		mc.textureManager.register(texture.textureId(), texture.texture!!)
+		texture.texture!!.register(mc.textureManager)
 		texture.texture!!.upload()
 		registered = true
 	}

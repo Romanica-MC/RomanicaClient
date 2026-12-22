@@ -34,8 +34,8 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.client.renderer.pipeline.RenderPipelines
+import io.github.axolotlclient.util.DynamicTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.Mth
@@ -44,6 +44,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * The fullscreen map (Alpine "minimap" large view): the whole screen is a north-locked
@@ -135,14 +136,20 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 		mapTexture.tick(level, viewCenterX, viewCenterZ)
 	}
 
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractBackground(graphics, mouseX, mouseY, delta)
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+		super.extractBackground(graphics)
 		// Dark backdrop behind the (partly unloaded) map area, like every large-map client.
 		graphics.fill(0, 0, width, height, 0xF0100E0C.toInt())
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+		super.extractRenderState(graphics)
 		val client = Minecraft.getInstance()
 		val player: LocalPlayer? = client.player
 		if (player == null || client.level == null) {
@@ -174,7 +181,7 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 		cursorChunkZ = Math.floorDiv(cursorBlockZ, 16)
 		cursorValid = true
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, mapTexture.textureId(), blitX, blitY,
+			GuiPipeline.TEXTURED, mapTexture.textureId(), blitX, blitY,
 			0.0f, 0.0f, drawSize, drawSize, grid, grid, grid, grid, -1
 		)
 
@@ -242,7 +249,7 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 		if (scrollY != 0.0) {
 			val zoomOption = FullscreenMap.getInstance().zoom
 			zoomOption.set(
-				Mth.clamp(zoomOption.get() + (if (scrollY > 0) -1 else 1), zoomOption.min, zoomOption.max)
+				(zoomOption.get() + (if (scrollY > 0) -1 else 1)).coerceIn(zoomOption.min, zoomOption.max)
 			)
 			return true
 		}
@@ -266,7 +273,7 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 	private fun ensureRegistered(client: Minecraft, registered: DynamicTexture) {
 		val id = mapTexture.textureId()
 		if (id != registeredTextureId) {
-			client.textureManager.register(id, registered)
+			registered.register(client.textureManager)
 			registeredTextureId = id
 		}
 		if (mapTexture.isUploadPending()) {

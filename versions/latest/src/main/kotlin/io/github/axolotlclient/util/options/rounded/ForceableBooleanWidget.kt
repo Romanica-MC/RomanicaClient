@@ -34,7 +34,10 @@ import net.minecraft.client.input.InputWithModifiers
 class ForceableBooleanWidget(x: Int, y: Int, width: Int, height: Int, private val option: ForceableBooleanOption) :
     PillBooleanWidget(x, y, width, height, option) {
 
-    override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
         this.active = !option.isForceOff
         super.extractContents(graphics, mouseX, mouseY, delta)
     }

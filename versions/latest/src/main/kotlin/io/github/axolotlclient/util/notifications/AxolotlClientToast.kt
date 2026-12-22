@@ -29,11 +29,12 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.toasts.Toast
 import net.minecraft.client.gui.components.toasts.ToastManager
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.util.FormattedCharSequence
 import kotlin.math.max
+import net.minecraft.client.gui.GuiPipeline
 
 class AxolotlClientToast private constructor(
     private val title: Component,
@@ -73,9 +74,9 @@ class AxolotlClientToast private constructor(
     }
 
     override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor, font: Font, visibilityTime: Long) {
-        guiGraphicsExtractor.blitSprite(RenderPipelines.GUI_TEXTURED, BACKGROUND_SPRITE, 0, 0, this.width(), this.height())
+        guiGraphicsExtractor.blitSprite(GuiPipeline.TEXTURED, BACKGROUND_SPRITE, 0, 0, this.width(), this.height())
         guiGraphicsExtractor.blit(
-            RenderPipelines.GUI_TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier, 4, 4, 0f, 0f, 15, 15, 15, 15
+            GuiPipeline.TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier, 4, 4, 0f, 0f, 15, 15, 15, 15
         )
         val textOffset = 22
         if (this.messageLines.isEmpty()) {

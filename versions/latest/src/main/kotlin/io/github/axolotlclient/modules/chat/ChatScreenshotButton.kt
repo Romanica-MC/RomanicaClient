@@ -44,7 +44,7 @@ class ChatScreenshotButton(x: Int, y: Int, size: Int) :
         setTooltip(Tooltip.create(Component.translatable("chat_screenshot_button")))
     }
 
-    override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+    override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
         val hover = isHovered
         val size: Int = width
         val left: Int = getX()

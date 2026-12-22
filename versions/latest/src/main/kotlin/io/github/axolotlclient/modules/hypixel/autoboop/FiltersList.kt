@@ -84,9 +84,7 @@ class FiltersList(private val screen: FilterListConfigurationScreen) :
 
         override fun narratables(): List<NarratableEntry> = emptyList()
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
         }
 
         override fun children(): List<GuiEventListener> = emptyList()
@@ -111,17 +109,18 @@ class FiltersList(private val screen: FilterListConfigurationScreen) :
             }.bounds(0, 0, 50, 20).build()
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val i = scrollBarX() - removeButton.width - 10
             val j = contentY - 2
             removeButton.setPosition(i, j)
-            removeButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            removeButton.extractRenderState(guiGraphicsExtractor)
 
             editBox.setPosition(contentX, j)
             editBox.setWidth(i - contentX - 4)
-            editBox.extractWidgetRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            editBox.extractWidgetRenderState(guiGraphicsExtractor)
         }
 
         override fun children(): List<GuiEventListener> = listOf(editBox, removeButton)
@@ -144,13 +143,14 @@ class FiltersList(private val screen: FilterListConfigurationScreen) :
 
         override fun narratables(): List<NarratableEntry> = listOf(addButton)
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val i = scrollBarX() - contentWidth / 2 - 10 - addButton.width / 2
             val j = contentY - 2
             addButton.setPosition(i, j)
-            addButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            addButton.extractRenderState(guiGraphicsExtractor)
         }
 
         override fun children(): List<GuiEventListener> = listOf(addButton)

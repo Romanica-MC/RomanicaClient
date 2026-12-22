@@ -240,13 +240,9 @@ open class ChatLine(
     protected open fun renderExtras(graphics: GuiGraphicsExtractor, x: Int, y: Int, mouseX: Int, mouseY: Int) {
     }
 
-    override fun extractContent(
-        graphics: GuiGraphicsExtractor,
-        mouseX: Int,
-        mouseY: Int,
-        hovered: Boolean,
-        tickDelta: Float
-    ) {
+    override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
         var hovered = hovered
         for (l in widget.children()) {
             if (l.origin == origin) {

@@ -53,9 +53,7 @@ class SkinWidget(width: Int, height: Int, var skin: Skin?, var cape: Cape?, priv
         this.noCapeActive = noCapeActive
     }
 
-    override fun extractWidgetRenderState(
-        guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-    ) {
+    override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
         val minecraft = Minecraft.getInstance()
 
         val scale = FIT_SCALE * this.height / MODEL_HEIGHT
@@ -79,7 +77,7 @@ class SkinWidget(width: Int, height: Int, var skin: Skin?, var cape: Cape?, priv
     }
 
     override fun onDrag(mouseButtonEvent: MouseButtonEvent, dragX: Double, dragY: Double) {
-        this.rotationX = Mth.clamp(this.rotationX - dragY.toFloat() * ROTATION_SENSITIVITY, -ROTATION_X_LIMIT, ROTATION_X_LIMIT)
+        this.rotationX = (this.rotationX - dragY.toFloat() * ROTATION_SENSITIVITY).coerceIn(-ROTATION_X_LIMIT, ROTATION_X_LIMIT)
         this.rotationY += dragX.toFloat() * ROTATION_SENSITIVITY
     }
 

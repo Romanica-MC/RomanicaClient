@@ -49,7 +49,7 @@ import io.github.axolotlclient.util.FarmingProtections
 import io.github.axolotlclient.util.options.GenericOption
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.texture.DynamicTexture
+import net.minecraft.util.ARGB
 import java.util.Locale
 
 class AxolotlClientConfig : AxolotlClientConfigCommon() {
@@ -177,9 +177,19 @@ class AxolotlClientConfig : AxolotlClientConfigCommon() {
     }
 
     override fun updateHitColor(value: Color) {
-        val texture: DynamicTexture =
-            ((Minecraft.getInstance().gameRenderer.overlayTexture()) as OverlayTextureAccessor).`axolotlclient$getTexture`()
-        texture.pixels.fillRect(0, 0, 16, 8, ClientColors.ARGB.invertAlpha(value.toInt()))
-        texture.upload()
+        val view =
+            ((Minecraft.getInstance().gameRenderer.overlayTexture()) as OverlayTextureAccessor).`axolotlclient$getTextureView`()
+        // Rebuild the 16x16 overlay the same way OverlayTexture's constructor does, with the
+        // configured hit colour in the top half, then write the whole image to its GPU texture.
+        val image = com.mojang.blaze3d.platform.NativeImage(16, 16, false)
+        image.fillRect(0, 0, 16, 8, ClientColors.ARGB.invertAlpha(value.toInt()))
+        for (y in 8 until 16) {
+            for (x in 0 until 16) {
+                image.setPixel(x, y, ARGB.white(((1f - x / 15f) * 0.75f * 255f).toInt()))
+            }
+        }
+        val encoder = com.mojang.blaze3d.systems.RenderSystem.getDevice().createCommandEncoder()
+        image.writeToGpuTexture(encoder, view.texture())
+        image.close()
     }
 }

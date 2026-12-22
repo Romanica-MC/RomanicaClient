@@ -34,12 +34,13 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.FaviconTexture
 import net.minecraft.client.multiplayer.ServerStatusPinger
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.server.network.EventLoopGroupHolder
 import org.apache.commons.lang3.mutable.MutableInt
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.Overwrite
 import org.spongepowered.asm.mixin.Unique
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(PlatformDispatch.Companion::class, remap = false)
 abstract class PlatformDispatchMixin {
@@ -116,7 +117,7 @@ abstract class PlatformDispatchMixin {
 		// Local class converted to an object expression; implements the same two interfaces.
 		val impl = object : AxoSprite.Dynamic, AxoSpriteImpl {
 			override fun draw(client: Minecraft, stack: GuiGraphicsExtractor, sX: Int, sY: Int, sW: Int, sH: Int, color: Int) {
-				stack.blit(RenderPipelines.GUI_TEXTURED, icon.textureLocation(), sX, sY, 0f, 0f, sW, sH, sW, sH, color)
+				stack.blit(GuiPipeline.TEXTURED, icon.textureLocation(), sX, sY, 0f, 0f, sW, sH, sW, sH, color)
 			}
 
 			override fun close() {
@@ -151,6 +152,8 @@ abstract class PlatformDispatchMixin {
 	 */
 	@Overwrite
 	fun `api$login`(profileId: java.util.UUID, token: String, serverId: String?) {
-		Minecraft.getInstance().services().sessionService().joinServer(profileId, token, serverId)
+		if (serverId != null) {
+			Minecraft.getInstance().services().sessionService().joinServer(profileId, token, serverId)
+		}
 	}
 }

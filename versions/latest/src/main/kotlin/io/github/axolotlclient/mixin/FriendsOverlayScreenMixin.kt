@@ -30,7 +30,7 @@ import net.minecraft.client.gui.components.tabs.TabNavigationBar
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.friends.FriendsOverlayScreen
 import net.minecraft.client.input.MouseButtonEvent
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import org.jspecify.annotations.Nullable
@@ -43,6 +43,7 @@ import org.spongepowered.asm.mixin.injection.Inject
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
 import java.util.function.Supplier
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(FriendsOverlayScreen::class)
 abstract class FriendsOverlayScreenMixin private constructor(title: Component) : Screen(title) {
@@ -70,10 +71,10 @@ abstract class FriendsOverlayScreenMixin private constructor(title: Component) :
                 Button.OnPress { _ -> minecraft.gui.setScreen(if (backgroundScreen is FriendsScreen) backgroundScreen else FriendsScreen(backgroundScreen)) },
                 Button.CreateNarration { supplier: Supplier<net.minecraft.network.chat.MutableComponent> -> supplier.get() }
             ) {
-                override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+                override fun extractContents(graphics: GuiGraphicsExtractor) {
                     extractDefaultSprite(graphics)
                     graphics.blit(
-                        RenderPipelines.GUI_TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
+                        GuiPipeline.TEXTURED, AxolotlClientCommon.BADGE_PATH as Identifier,
                         this.x + 2, this.y + 2, 0f, 0f, this.width - 4, this.height - 4, this.width - 4, this.height - 4
                     )
                 }

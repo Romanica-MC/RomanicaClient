@@ -26,7 +26,7 @@ import net.minecraft.client.User
 import net.minecraft.client.resources.server.DownloadedPackSource
 import net.minecraft.client.resources.server.PackDownloader
 import net.minecraft.client.resources.server.ServerPackManager
-import net.minecraft.server.packs.DownloadQueue
+import net.minecraft.client.resources.server.DownloadQueue
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.gen.Accessor
 import org.spongepowered.asm.mixin.gen.Invoker

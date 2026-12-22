@@ -80,6 +80,6 @@ object ClearWater {
         if (!AxolotlClient.config().clearWater.get()) {
             return vanillaAlpha
         }
-        return Mth.clamp(AxolotlClient.config().waterOverlayTransparency.get() / 100.0f, 0.0f, 1.0f)
+        return (AxolotlClient.config().waterOverlayTransparency.get() / 100.0f).coerceIn(0.0f, 1.0f)
     }
 }

@@ -53,8 +53,11 @@ class ChatScreen(
     override val self: Screen
         get() = this
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
 
         graphics.centeredText(this.font, channel.name!!, this.width / 2, 15, -1)
     }
@@ -121,7 +124,7 @@ class ChatScreen(
                 .bounds(this.width / 2 - 75, this.height - 28, 150, 20).build()
         )
 
-        addRenderableOnly(contextMenu)
+        addRenderableWidget(contextMenu)
     }
 
     override fun removed() {

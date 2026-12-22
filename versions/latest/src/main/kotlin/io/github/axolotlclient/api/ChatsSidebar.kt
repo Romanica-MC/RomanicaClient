@@ -48,6 +48,7 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class ChatsSidebar(override val parent: Screen?) :
     Screen(Component.translatable("api.chats.sidebar")), ContextMenuScreen {
@@ -70,9 +71,12 @@ class ChatsSidebar(override val parent: Screen?) :
     override val self: Screen
         get() = this
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
         if (parent != null) {
-            parent.extractRenderState(graphics, -1, -1, delta)
+            parent.extractRenderState(graphics)
         }
         graphics.pose().pushMatrix()
         graphics.fill(sidebarAnimX, 0, sidebarWidth + sidebarAnimX, height, 0x99000000.toInt())
@@ -92,21 +96,19 @@ class ChatsSidebar(override val parent: Screen?) :
             }
         }
 
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
-        contextMenu.extractRenderState(graphics, mouseX, mouseY, delta)
+        super.extractRenderState(graphics)
+        contextMenu.extractRenderState(graphics)
 
         animate()
         graphics.pose().popMatrix()
     }
 
-    override fun extractBackground(
-        guiGraphicsExtractor: GuiGraphicsExtractor,
-        mouseX: Int,
-        mouseY: Int,
-        partialTick: Float
-    ) {
+    override fun extractBackground(guiGraphicsExtractor: GuiGraphicsExtractor) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
         if (parent != null) {
-            super.extractBackground(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            super.extractBackground(guiGraphicsExtractor)
         }
     }
 
@@ -120,7 +122,7 @@ class ChatsSidebar(override val parent: Screen?) :
                 .filter { element: GuiEventListener -> element is AbstractButton }
                 .map { e -> e as AbstractButton }
                 .filter { e -> e.message == Component.translatable("api.chats") }
-                .forEach { e -> e.visible = false }
+                .forEach { e -> e.setVisible(false) }
         }
 
         addRenderableWidget(
@@ -296,7 +298,10 @@ class ChatsSidebar(override val parent: Screen?) :
             }
         }
 
-        override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
             if (visible) {
                 graphics.pose().pushMatrix()
                 graphics.enableScissor(x, y, x + width, y + height)
@@ -304,7 +309,7 @@ class ChatsSidebar(override val parent: Screen?) :
                 val buttonY = AtomicInteger(y)
                 elements.forEach { e ->
                     e.setY(buttonY.get() - scrollAmount)
-                    e.extractRenderState(graphics, mouseX, mouseY, delta)
+                    e.extractRenderState(graphics)
                     buttonY.getAndAdd(entryHeight)
                 }
 
@@ -322,7 +327,7 @@ class ChatsSidebar(override val parent: Screen?) :
                 if (elements.size * entryHeight > height) {
                     var a = scrollAmount
                     a -= (amountY * (entryHeight / 2f)).toInt()
-                    scrollAmount = Mth.clamp(a, 0, elements.size * entryHeight - height)
+                    scrollAmount = (a).coerceIn(0, elements.size * entryHeight - height)
                     return true
                 }
             }
@@ -335,7 +340,7 @@ class ChatsSidebar(override val parent: Screen?) :
             return hovered
         }
 
-        override fun narrationPriority(): NarrationPriority {
+        override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority {
             return if (this.hovered) NarrationPriority.HOVERED else NarrationPriority.NONE
         }
 

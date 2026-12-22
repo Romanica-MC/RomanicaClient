@@ -27,7 +27,8 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
+import net.minecraft.client.gui.GuiPipeline
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.bridge.AxoMinecraftClient
 import io.github.axolotlclient.bridge.events.Events
@@ -326,11 +327,11 @@ abstract class InGameHudMixin {
         method = ["extractSpyglassOverlay"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"
         )]
     )
     private fun `axolotlclient$spyglassScopeOpacity`(
-        instance: GuiGraphicsExtractor, pipeline: RenderPipeline,
+        instance: GuiGraphicsExtractor, pipeline: GuiPipeline,
         texture: Identifier, x: Int, y: Int, u: Float, v: Float, width: Int,
         height: Int, uWidth: Int, uHeight: Int, original: Operation<Void>
     ) {
@@ -348,11 +349,11 @@ abstract class InGameHudMixin {
         method = ["extractSpyglassOverlay"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;IIIII)V"
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;fill(Lnet/minecraft/client/gui/GuiPipeline;IIIII)V"
         )]
     )
     private fun `axolotlclient$spyglassMaskOpacity`(
-        instance: GuiGraphicsExtractor, pipeline: RenderPipeline, x1: Int,
+        instance: GuiGraphicsExtractor, pipeline: GuiPipeline, x1: Int,
         y1: Int, x2: Int, y2: Int, color: Int, original: Operation<Void>
     ) {
         original.call(

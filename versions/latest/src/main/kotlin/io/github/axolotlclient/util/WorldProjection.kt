@@ -170,7 +170,7 @@ class WorldProjection private constructor(
             screenWidth: Int, screenHeight: Int
         ): WorldProjection {
             val yaw = Math.toRadians(yawDegrees.toDouble())
-            val pitch = Math.toRadians(Mth.clamp(pitchDegrees, -90.0f, 90.0f).toDouble())
+            val pitch = Math.toRadians((pitchDegrees).coerceIn(-90.0f, 90.0f).toDouble())
             val sy = sin(yaw)
             val cy = cos(yaw)
             val sp = sin(pitch)

@@ -169,8 +169,8 @@ abstract class TitleScreenMixin protected constructor() : Screen(Component.empty
         )]
     )
     private fun `axolotlclient$noRealmsbutOptionsButton`(
-        messageIn: Component, onPressIn: Button.OnPress, original: Operation<Button.Builder>
-    ): Button.Builder {
+        messageIn: Component, onPressIn: Button.OnPress, original: Operation<Button.Builder<*>>
+    ): Button.Builder<*> {
         var message = messageIn
         var onPress = onPressIn
         if (AxolotlClientConfigCommon.instance().titleScreenOptionButtonMode.get().showButton()) {

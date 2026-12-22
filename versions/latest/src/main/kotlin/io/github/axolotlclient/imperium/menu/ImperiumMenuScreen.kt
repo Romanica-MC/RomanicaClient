@@ -52,10 +52,11 @@ import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 import org.jetbrains.annotations.VisibleForTesting
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * The Imperium module menu, UI v3 (docs/design/README.md): a full-screen shell with a 270px
@@ -279,7 +280,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				entry.matches(query, labels)
 			}
 			.sortedWith(compareByDescending<MenuEntry> { pinnedIds.contains(it.id()) }.thenBy { it.name().lowercase(Locale.ROOT) })
-		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+		scroll = (scroll).coerceIn(0.0, maxScroll())
 	}
 
 	private fun translateSettingLabel(nameKey: String): String =
@@ -307,7 +308,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		var gap = V3_NAV_GAP
 		if (navCount * itemH + (navCount - 1) * gap > available) {
 			gap = 2
-			itemH = Mth.clamp((available - (navCount - 1) * gap) / navCount, 16, V3_NAV_H)
+			itemH = ((available - (navCount - 1) * gap) / navCount).coerceIn(16, V3_NAV_H)
 		}
 		navItemH = itemH
 		navGap = gap
@@ -649,7 +650,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		max(0.0, (settingsContentHeight() - (settingsScrollBottom() - settingsScrollTop())).toDouble())
 
 	private fun clampSettingsScroll() {
-		settingsScroll = Mth.clamp(settingsScroll, 0.0, maxSettingsScroll())
+		settingsScroll = (settingsScroll).coerceIn(0.0, maxSettingsScroll())
 	}
 
 	private fun settingsBackX(): Int = contentX() + contentW() - SETTINGS_BACK_W - 6
@@ -782,7 +783,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		var y = 0
 		for (row in settingsRows) {
 			if (isRowSearchHit(row)) {
-				settingsScroll = Mth.clamp(y.toDouble(), 0.0, maxSettingsScroll())
+				settingsScroll = (y.toDouble()).coerceIn(0.0, maxSettingsScroll())
 				return
 			}
 			y += rowAdvance(row)
@@ -856,7 +857,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				val rightEdge = if (v3()) rowRect(row)[0] + rowRect(row)[1] - V3_RESET_W - 7 else settingsWidgetX() + SETTINGS_WIDGET_W
 				widget.setX(rightEdge - widget.width)
 				widget.setY(wy + (SETTINGS_ROW_H - SETTINGS_WIDGET_H) / 2)
-				widget.visible = wy + SETTINGS_ROW_H > top && wy < bottom
+				widget.setVisible(wy + SETTINGS_ROW_H > top && wy < bottom)
 			}
 			y += rowAdvance(row)
 		}
@@ -876,12 +877,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	// rendering
 
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
 		if (v3()) {
 			extractBackgroundV3(graphics)
 			return
 		}
-		super.extractBackground(graphics, mouseX, mouseY, delta)
+		super.extractBackground(graphics)
 		if (carved()) {
 			CarvedTheme.carvedPanel(graphics, panelX, panelY, panelW, panelH)
 			// sidebar rail
@@ -919,7 +923,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	 */
 	private fun extractBackgroundV3(graphics: GuiGraphicsExtractor) {
 		if (minecraft == null || minecraft!!.level == null) {
-			super.extractBackground(graphics, 0, 0, 0f)
+			super.extractBackground(graphics)
 		} else {
 			extractBlurredBackground(graphics)
 		}
@@ -1015,7 +1019,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		graphics.disableScissor()
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
 		if (v3()) {
 			extractRenderStateV3(graphics, mouseX, mouseY, delta)
 			return
@@ -1024,7 +1031,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			// The option widgets are real children, so they render (and hover) inside this pass:
 			// scissor them to the row band so no row bleeds over the panel's title or footer.
 			graphics.enableScissor(contentX(), settingsScrollTop(), contentX() + contentW(), settingsScrollBottom())
-			super.extractRenderState(graphics, mouseX, mouseY, delta)
+			super.extractRenderState(graphics)
 			graphics.disableScissor()
 			if (carved()) {
 				CarvedTheme.engravedCaps(
@@ -1038,7 +1045,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			extractSettingsPanel(graphics, mouseX, mouseY)
 			return
 		}
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+		super.extractRenderState(graphics)
 		if (carved()) {
 			CarvedTheme.engravedCaps(
 				graphics, font, Component.translatable("imperium.menu.title").string,
@@ -1273,14 +1280,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		advanceHoverFades(mouseX, mouseY)
 		// A theme switch mid-session may have created the legacy footer buttons; park them.
 		if (::editHudButton.isInitialized) {
-			editHudButton.visible = false
-			profilesButton.visible = false
-			allSettingsButton.visible = false
+			editHudButton.setVisible(false)
+			profilesButton.setVisible(false)
+			allSettingsButton.setVisible(false)
 		}
 		if (settingsEntry != null) {
 			graphics.enableScissor(contentX(), settingsScrollTop(), contentX() + contentW(), settingsScrollBottom())
 		}
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+		super.extractRenderState(graphics)
 		if (settingsEntry != null) {
 			graphics.disableScissor()
 		}
@@ -1297,7 +1304,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun extractSidebarV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		// header: emblem and the two-line wordmark
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 128, 128, 128, 128)
+		graphics.blit(GuiPipeline.TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 128, 128, 128, 128)
 		Theme.trackedCaps(graphics, font, "ROMANICA", V3_PAD + V3_HEADER_H + 6, V3_PAD + 4, Theme.TEXT_ACCENT)
 		Theme.trackedCaps(graphics, font, "CLIENT", V3_PAD + V3_HEADER_H + 6, V3_PAD + 15, Theme.TEXT_SECONDARY)
 
@@ -1309,7 +1316,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			pillStartMs = now()
 			pillInit = true
 		}
-		val t = if (reduceMotion()) 1f else Mth.clamp((now() - pillStartMs) / V3_PILL_MS, 0f, 1f)
+		val t = if (reduceMotion()) 1f else ((now() - pillStartMs) / V3_PILL_MS).coerceIn(0f, 1f)
 		pillY = pillFromY + (targetY - pillFromY) * easeOut(t)
 
 		// nav items (clipped when a very short window compresses them toward the footer)
@@ -1725,7 +1732,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun advanceHoverFades(mouseX: Int, mouseY: Int) {
 		val now = now()
-		val dt = if (lastFrameMs == 0L) 0f else Mth.clamp((now - lastFrameMs) / 1000f, 0f, 0.1f)
+		val dt = if (lastFrameMs == 0L) 0f else ((now - lastFrameMs) / 1000f).coerceIn(0f, 0.1f)
 		lastFrameMs = now
 		if (reduceMotion()) {
 			return
@@ -2037,18 +2044,18 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
 		if (settingsEntry != null) {
 			if (mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= settingsScrollTop() && mouseY < settingsScrollBottom()) {
-				settingsScroll = Mth.clamp(settingsScroll - scrollY * SETTINGS_ROW_H / 2, 0.0, maxSettingsScroll())
+				settingsScroll = (settingsScroll - scrollY * SETTINGS_ROW_H / 2).coerceIn(0.0, maxSettingsScroll())
 				layoutSettingsWidgets()
 				return true
 			}
 			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
 		}
 		if (v3() && mouseX >= 0 && mouseX < V3_SIDEBAR_W && maxNavScroll() > 0) {
-			navScroll = Mth.clamp(navScroll - scrollY * navItemH / 2, 0.0, maxNavScroll())
+			navScroll = (navScroll - scrollY * navItemH / 2).coerceIn(0.0, maxNavScroll())
 			return true
 		}
 		if (inContent(mouseX, mouseY)) {
-			scroll = Mth.clamp(scroll - scrollY * (cardH() + cardGap()) / 2, 0.0, maxScroll())
+			scroll = (scroll - scrollY * (cardH() + cardGap()) / 2).coerceIn(0.0, maxScroll())
 			return true
 		}
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)

@@ -237,7 +237,7 @@ public class RenderTweaksGameTest implements FabricClientGameTest {
 		});
 		context.runOnClient(mc -> mc.player.setPos(pos.getX() + 0.5, pos.getY() + 1.5, pos.getZ() + 0.5));
 		context.waitTicks(20);
-		check(context.computeOnClient(mc -> mc.gameRenderer.mainCamera().getFluidInCamera()) == FogType.WATER,
+		check(context.computeOnClient(mc -> mc.gameRenderer.mainCamera().getFogType()) == FogType.WATER,
 			"the camera should be submerged for the underwater fog test");
 		context.takeScreenshot("rendertweaks-clear-water");
 		context.runOnClient(mc -> AxolotlClient.config().clearWater.set(false));

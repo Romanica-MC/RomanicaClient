@@ -26,6 +26,7 @@ import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientConfigCommon.ChatPingSound
 import net.minecraft.client.Minecraft
 import net.minecraft.client.resources.sounds.SimpleSoundInstance
+import net.minecraft.core.Holder
 import net.minecraft.sounds.SoundEvent
 import net.minecraft.sounds.SoundEvents
 
@@ -52,10 +53,10 @@ object ChatNamePing {
         )
     }
 
-    private fun soundFor(choice: ChatPingSound): SoundEvent = when (choice) {
-        ChatPingSound.PLING -> SoundEvents.NOTE_BLOCK_PLING.value()
-        ChatPingSound.LEVELUP -> SoundEvents.PLAYER_LEVELUP
-        ChatPingSound.ORB -> SoundEvents.EXPERIENCE_ORB_PICKUP
-        ChatPingSound.CLICK -> SoundEvents.UI_BUTTON_CLICK.value()
+    private fun soundFor(choice: ChatPingSound): Holder<SoundEvent> = when (choice) {
+        ChatPingSound.PLING -> SoundEvents.NOTE_BLOCK_PLING
+        ChatPingSound.LEVELUP -> Holder.direct(SoundEvents.PLAYER_LEVELUP)
+        ChatPingSound.ORB -> Holder.direct(SoundEvents.EXPERIENCE_ORB_PICKUP)
+        ChatPingSound.CLICK -> SoundEvents.UI_BUTTON_CLICK
     }
 }

@@ -118,13 +118,19 @@ class EmoteWheelScreen(private val keybind: KeyMapping, emotes: List<Emote>) :
 
 	// ── rendering ──
 
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
 		// in-game UI: transparent background so the wheel floats over the world
-		super.extractBackground(graphics, mouseX, mouseY, delta)
+		super.extractBackground(graphics)
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+		super.extractRenderState(graphics)
 		selected = slotAt(mouseX.toDouble(), mouseY.toDouble())
 
 		// bronze hairline from the hub edge to the selected slot

@@ -27,11 +27,12 @@ import io.github.axolotlclient.bridge.entity.effect.AxoStatusEffect
 import io.github.axolotlclient.bridge.render.AxoSprite
 import io.github.axolotlclient.bridge.util.AxoText
 import net.minecraft.client.gui.Hud
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.world.effect.MobEffect
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.Shadow
+import net.minecraft.client.gui.GuiPipeline
 
 @Mixin(MobEffect::class)
 abstract class StatusEffectMixin : AxoStatusEffect {
@@ -42,7 +43,7 @@ abstract class StatusEffectMixin : AxoStatusEffect {
 		val holder = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(this as MobEffect)
 		return AxoSpriteImpl { _, guiGraphics, x, y, w, h, color ->
 			guiGraphics.blitSprite(
-				RenderPipelines.GUI_TEXTURED,
+				GuiPipeline.TEXTURED,
 				Hud.getMobEffectSprite(holder),
 				x, y, w, h, color
 			)

@@ -23,14 +23,15 @@
 package io.github.axolotlclient.util
 
 import com.mojang.blaze3d.vertex.VertexConsumer
-import com.mojang.renderpearl.api.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderPipeline
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.render.TextureSetup
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import org.joml.Matrix3x2f
+import net.minecraft.client.gui.GuiPipeline
 
 /**
  * Kotlin note: this was a Java record. [GuiElementRenderState] declares record-style accessor
@@ -39,7 +40,7 @@ import org.joml.Matrix3x2f
  * accessors (and the record's equals/hashCode/toString semantics) are spelled out here instead.
  */
 class HorizontalGradientRectangleRenderState(
-    private val pipeline: RenderPipeline,
+    private val pipeline: GuiPipeline,
     private val textureSetup: TextureSetup,
     private val pose: Matrix3x2f,
     private val x0: Int,
@@ -63,7 +64,7 @@ class HorizontalGradientRectangleRenderState(
         vertexConsumer.addVertexWith2DPose(this.pose, this.x1.toFloat(), this.y0.toFloat()).setColor(this.col2)
     }
 
-    override fun pipeline(): RenderPipeline = pipeline
+    override fun pipeline(): GuiPipeline = pipeline
 
     override fun textureSetup(): TextureSetup = textureSetup
 
@@ -127,7 +128,7 @@ class HorizontalGradientRectangleRenderState(
             val matrix = Matrix3x2f(graphics.pose())
             val area = graphics.scissorStack.peek()
             return HorizontalGradientRectangleRenderState(
-                RenderPipelines.GUI, TextureSetup.noTexture(), matrix, x0, y0, x1, y1, col1, col2,
+                GuiPipeline.DEFAULT, TextureSetup.noTexture(), matrix, x0, y0, x1, y1, col1, col2,
                 area, getBounds(x0, y0, x1, y1, matrix, area)
             )
         }

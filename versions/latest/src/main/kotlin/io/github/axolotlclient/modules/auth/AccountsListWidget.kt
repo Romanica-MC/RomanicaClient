@@ -28,9 +28,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.ObjectSelectionList
 import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.input.MouseButtonEvent
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
+import net.minecraft.client.gui.GuiPipeline
 
 class AccountsListWidget(
     private val screen: AccountsScreen, client: Minecraft, width: Int, height: Int, top: Int, bottom: Int,
@@ -54,11 +55,11 @@ class AccountsListWidget(
 
         override fun getNarration(): Component = Component.literal(account.name)
 
-        override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, tickDelta: Float) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
             if (Auth.getInstance().getCurrent() == account) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, checkmark, getContentX() - 35, getContentY() + 1, 0f, 0f, 32, 32, 32, 32)
+                graphics.blit(GuiPipeline.TEXTURED, checkmark, getContentX() - 35, getContentY() + 1, 0f, 0f, 32, 32, 32, 32)
             } else if (account.isExpired) {
-                graphics.blit(RenderPipelines.GUI_TEXTURED, warningSign, getContentX() - 35, getContentY() + 1, 0f, 0f, 32, 32, 32, 32)
+                graphics.blit(GuiPipeline.TEXTURED, warningSign, getContentX() - 35, getContentY() + 1, 0f, 0f, 32, 32, 32, 32)
             }
 
             val texture = Auth.getInstance().getSkinTexture(account)

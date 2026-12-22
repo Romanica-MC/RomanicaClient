@@ -31,6 +31,7 @@ import io.github.axolotlclient.modules.hud.gui.layout.Justification
 import io.github.axolotlclient.util.DrawUtil
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractButton
+import net.minecraft.client.gui.components.AbstractCycleButton
 import net.minecraft.client.gui.components.AbstractSliderButton
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.Button
@@ -68,9 +69,7 @@ class ConfigureKeyBindScreen(
         labelFrame.setMinWidth(super.width)
         labelFrame.addChild(
             object : AbstractWidget(0, 0, 200, 40, Component.empty()) {
-                override fun extractWidgetRenderState(
-                    guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-                ) {
+                override fun extractWidgetRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
                     val rect = stroke.getRenderPosition()
                     guiGraphicsExtractor.pose().pushMatrix()
                     guiGraphicsExtractor.pose().translate(x.toFloat(), y.toFloat())
@@ -137,7 +136,7 @@ class ConfigureKeyBindScreen(
                     ).withValues(Justification.values().toList())
                         .create(
                             0, 0, 58, 20, Component.translatable("justification"),
-                            CycleButton.OnValueChange { _, `val`: Justification -> s.justification = `val` }
+                            AbstractCycleButton.OnValueChange { _, `val`: Justification -> s.justification = `val` }
                         )
                 )
             }
@@ -168,7 +167,7 @@ class ConfigureKeyBindScreen(
             val widget = ConfigStyles.createWidget(0, 0, 48, 20, customRender.graphics) as AbstractButton
             graphicsLayout.addChild(
                 Button.builder(Component.translatable("keystrokes.stroke.configure_graphics")) {
-                    widget.onPress(KeyEvent(0, 0, 0))
+                    widget.onPress(KeyEvent(0, 0, 0, false))
                 }.width(48).build()
             )
         }

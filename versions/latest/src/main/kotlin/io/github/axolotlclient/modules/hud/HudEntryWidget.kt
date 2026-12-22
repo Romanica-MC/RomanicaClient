@@ -39,6 +39,7 @@ import net.minecraft.client.gui.navigation.FocusNavigationEvent
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
+import net.minecraft.client.gui.narration.NarrationTrigger
 
 class HudEntryWidget(private val entry: HudEntry) : Renderable, GuiEventListener, NarratableEntry {
     private var focused = false
@@ -53,7 +54,7 @@ class HudEntryWidget(private val entry: HudEntry) : Renderable, GuiEventListener
 
     override fun isFocused(): Boolean = entry.isEnabled() && focused
 
-    override fun narrationPriority(): NarrationPriority =
+    override fun narrationPriority(trigger: NarrationTrigger): NarrationPriority =
         if (isFocused) NarrationPriority.FOCUSED else if (entry.isHovered()) NarrationPriority.HOVERED else NarrationPriority.NONE
 
     override fun updateNarration(narrationElementOutput: NarrationElementOutput) {
@@ -74,7 +75,7 @@ class HudEntryWidget(private val entry: HudEntry) : Renderable, GuiEventListener
 
     override fun isMouseOver(mouseX: Double, mouseY: Double): Boolean = entry.isEnabled() && entry.isHovered()
 
-    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
+    override fun extractRenderState(guiGraphicsExtractor: GuiGraphicsExtractor) {
         if (isFocused) {
             val bounds = entry.getTrueBounds()
             guiGraphicsExtractor.`br$outlineRect`(

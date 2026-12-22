@@ -39,8 +39,11 @@ class AuthWidget(x: Int, y: Int) : Button.Plain(
     DEFAULT_NARRATION
 ) {
 
-    override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractContents(graphics, mouseX, mouseY, delta)
+    override fun extractContents(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractContents(graphics)
         val texture = Auth.getInstance().getSkinTexture(Auth.getInstance().getCurrent()!!)
         PlayerFaceExtractor.extractRenderState(graphics, texture, x + 1, y + 1, height - 2, true, false, ARGB.color(alpha, -1))
         if (API.getInstance().apiOptions.enabled.get()) {

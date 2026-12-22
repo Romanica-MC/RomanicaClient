@@ -89,16 +89,13 @@ class ChatListWidget @JvmOverloads constructor(
         )
             .width(getRowWidth()).build()
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-            hovered: Boolean,
-            tickDelta: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val tickDelta = graphics.partialTicks()
             widget.setX(contentX)
             widget.setY(contentY)
-            widget.extractRenderState(graphics, mouseX, mouseY, tickDelta)
+            widget.extractRenderState(graphics)
         }
 
         override fun children(): List<GuiEventListener> {

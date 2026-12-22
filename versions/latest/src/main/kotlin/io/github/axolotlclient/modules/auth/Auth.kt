@@ -45,6 +45,7 @@ import io.github.axolotlclient.modules.auth.skin.SkinManager
 import io.github.axolotlclient.util.ThreadExecuter
 import io.github.axolotlclient.util.notifications.Notifications
 import io.github.axolotlclient.util.options.GenericOption
+import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.User
 import net.minecraft.client.gui.screens.ConfirmScreen
@@ -122,9 +123,11 @@ class Auth : Accounts(), Module {
                 )
                 val authService: MinecraftServicesDiscoveryService
                 if (account.isOffline) {
-                    authService = MinecraftServicesDiscoveryService.createOffline(mc.proxy)
+                    authService = MinecraftServicesDiscoveryService.createOffline(mc.proxy, SharedConstants.getCurrentVersion().id())
                 } else {
-                    authService = MinecraftServicesDiscoveryService.create(mc.proxy, !mcAccessor.`axolotlclient$isOfflineDevMode`())
+                    authService = MinecraftServicesDiscoveryService.create(
+                        mc.proxy, !mcAccessor.`axolotlclient$isOfflineDevMode`(), SharedConstants.getCurrentVersion().id()
+                    )
                 }
                 val services = Services.create(authService, mc.gameDirectory)
                 mcAccessor.`axolotlclient$setServices`(services)

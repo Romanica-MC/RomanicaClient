@@ -52,10 +52,11 @@ import net.minecraft.client.gui.layouts.LayoutSettings
 import net.minecraft.client.gui.layouts.LinearLayout
 import net.minecraft.client.gui.narration.NarratableEntry
 import net.minecraft.client.gui.screens.Screen
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.pipeline.RenderPipelines
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import net.minecraft.client.gui.GuiPipeline
 
 class GalleryScreen(private val parent: Screen?) : Screen(Component.translatable("gallery.title")) {
 
@@ -199,13 +200,11 @@ class GalleryScreen(private val parent: Screen?) : Screen(Component.translatable
             minecraft.gui.setScreen(ImageScreen.create(this@GalleryScreen, load(), false))
         }
 
-        override fun extractContents(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float
-        ) {
+        override fun extractContents(guiGraphicsExtractor: GuiGraphicsExtractor) {
             if (load().isDone && load().join() != null) {
                 val instance = load().join()!!
                 guiGraphicsExtractor.blit(
-                    RenderPipelines.GUI_TEXTURED, instance.id, x, y, 0f, 0f, width, height - font.lineHeight - 2,
+                    GuiPipeline.TEXTURED, instance.id, x, y, 0f, 0f, width, height - font.lineHeight - 2,
                     width, height - font.lineHeight - 2
                 )
                 extractDefaultLabel(
@@ -230,7 +229,7 @@ class GalleryScreen(private val parent: Screen?) : Screen(Component.translatable
                     MathUtil.lerp(delta, x + 2, right - 2)
                 )
             }
-            guiGraphicsExtractor.`br$outlineRect`(x, y, width, height, if (isHoveredOrFocused) -1 else bgColor)
+            guiGraphicsExtractor.`br$outlineRect`(x, y, width, height, if ((isHovered() || isFocused)) -1 else bgColor)
         }
 
         private fun drawHorizontalGradient(guiGraphicsExtractor: GuiGraphicsExtractor, x1: Int, y1: Int, y2: Int, x2: Int) {
@@ -259,15 +258,16 @@ class GalleryScreen(private val parent: Screen?) : Screen(Component.translatable
 
         override fun narratables(): List<NarratableEntry> = buttons
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             if (maxOf(contentX, list.x) <= minOf(contentX + contentWidth, list.x + list.width) - 1 &&
                 maxOf(contentY - contentHeight, list.y) <= minOf(contentY + contentHeight * 2, list.y + list.height) - 1
             ) {
                 buttons.forEach { e: ImageEntry ->
                     e.y = contentY
-                    e.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+                    e.extractRenderState(guiGraphicsExtractor)
                 }
             } else {
                 buttons.forEach { e: ImageEntry -> e.y = contentY }

@@ -110,8 +110,11 @@ class WaypointsScreen(private val parent: Screen?) :
         toggleButton.active = selected
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val mouseX = graphics.mouseX()
+    val mouseY = graphics.mouseY()
+    val delta = graphics.partialTicks()
+        super.extractRenderState(graphics)
         graphics.centeredText(font, title, width / 2, 20, -1)
     }
 
@@ -136,9 +139,7 @@ class WaypointsScreen(private val parent: Screen?) :
 
         override fun getNarration(): Component = Component.literal(waypoint.name)
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, tickDelta: Float
-        ) {
+        override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
             val x = contentX
             val y = contentY
 

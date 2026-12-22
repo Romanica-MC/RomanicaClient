@@ -42,7 +42,7 @@ object ChatCopy {
     @JvmStatic
     fun formattedText(component: Component): String {
         val segments = mutableListOf<LegacyChatFormatter.Segment>()
-        component.visit<Unit>({ style: Style, text: String ->
+        component.visitUnbounded<Unit>({ style: Style, text: String ->
             segments += LegacyChatFormatter.Segment(
                 text = text,
                 colorCode = colorCode(style),

@@ -59,8 +59,11 @@ open class SimpleTextInputScreen(
         done.active = false
     }
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, i: Int, j: Int, f: Float) {
-        super.extractRenderState(graphics, i, j, f)
+    override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+    val i = graphics.mouseX()
+    val j = graphics.mouseY()
+    val f = graphics.partialTicks()
+        super.extractRenderState(graphics)
         graphics.text(font, inputLabel, (width / 2f - 100).toInt(), (height / 2f - 20).toInt(), -1)
         graphics.centeredText(font, this.title, this.width / 2, 20, -1)
     }

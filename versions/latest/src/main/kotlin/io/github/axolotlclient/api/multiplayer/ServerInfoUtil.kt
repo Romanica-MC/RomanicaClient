@@ -84,7 +84,8 @@ object ServerInfoUtil {
             Optional.ofNullable(info.icon).map { f: Status.Activity.ServerInfo.Favicon ->
                 ServerStatus.Favicon(forceNonNull(f.iconBytes))
             },
-            false
+            false,
+            Optional.empty()
         )
     }
 

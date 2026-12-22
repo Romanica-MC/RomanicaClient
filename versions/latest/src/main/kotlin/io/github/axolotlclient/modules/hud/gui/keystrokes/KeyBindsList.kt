@@ -71,9 +71,7 @@ class KeyBindsList(val keyBindsScreen: KeystrokesScreen) : ContainerObjectSelect
 
         override fun narratables(): List<NarratableEntry> = emptyList()
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
         }
 
         override fun children(): List<GuiEventListener> = emptyList()
@@ -100,16 +98,17 @@ class KeyBindsList(val keyBindsScreen: KeystrokesScreen) : ContainerObjectSelect
                 .build()
         }
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             val i = scrollBarX() - removeButton.width - 10
             val j = getContentY() - 2
             this.removeButton.setPosition(i, j)
-            this.removeButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.removeButton.extractRenderState(guiGraphicsExtractor)
             val k = i - this.configureButton.width
             this.configureButton.setPosition(k, j)
-            this.configureButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.configureButton.extractRenderState(guiGraphicsExtractor)
             guiGraphicsExtractor.pose().pushMatrix()
             val rect = key.getRenderPosition()
             val scale = min(getContentHeight() / rect.height().toFloat(), 100 / rect.width().toFloat())
@@ -156,19 +155,20 @@ class KeyBindsList(val keyBindsScreen: KeystrokesScreen) : ContainerObjectSelect
 
         override fun narratables(): List<NarratableEntry> = listOf(addCustomButton, addSpecialButton, addButton)
 
-        override fun extractContent(
-            guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovering: Boolean, partialTick: Float
-        ) {
+        override fun extractContent(guiGraphicsExtractor: GuiGraphicsExtractor, hovering: Boolean) {
+    val mouseX = guiGraphicsExtractor.mouseX()
+    val mouseY = guiGraphicsExtractor.mouseY()
+    val partialTick = guiGraphicsExtractor.partialTicks()
             var i = scrollBarX() - getContentWidth() / 2 - (300 + 8) / 2 - 10
             val j = getContentY() - 2
             this.addCustomButton.setPosition(i, j)
-            this.addCustomButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.addCustomButton.extractRenderState(guiGraphicsExtractor)
             i += addCustomButton.width + 4
             this.addSpecialButton.setPosition(i, j)
-            this.addSpecialButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.addSpecialButton.extractRenderState(guiGraphicsExtractor)
             i += addSpecialButton.width + 4
             this.addButton.setPosition(i, j)
-            this.addButton.extractRenderState(guiGraphicsExtractor, mouseX, mouseY, partialTick)
+            this.addButton.extractRenderState(guiGraphicsExtractor)
         }
 
         override fun children(): List<GuiEventListener> = listOf(addCustomButton, addSpecialButton, addButton)
