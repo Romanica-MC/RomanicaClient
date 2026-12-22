@@ -17,18 +17,34 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ## Unreleased
 
-### Added
+### 0.2.0-beta.28
 
-- A "What's new" entry on the title screen with an unread dot (issue #28).
-- A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server (issue #85).
-
-### Changed
-
-- Upstream AxolotlClient social API is hard-disabled at compile time (`Constants.ENABLED=false`): no socket or HTTP traffic to `api.axolotlclient.com`, and its config category is no longer shown. The upstream news/version-check button, if ever shown, now links to romanica.net.
-
-### Fixed
-
-- The gametest gate now fails when fewer client gametests run than the suite registers.
+- A "What's new" entry on the title screen, with an unread dot when there is something new.
+- A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server.
+- A Store button in the in-game menu footer opens the Romanica store.
+- A new Account screen shows your owned cosmetics and wallet balances, with a Refresh button.
+- The title screen now has Singleplayer and Multiplayer buttons, and the account pill says Microsoft or Offline.
+- Chat upgrades: type a sum like `=2*(3+4)` to see and send the result, right-click a chat line to copy it as text, formatted text or an image, and use the new screenshot-chat keybind to copy a capture.
+- Chat fixes: mentions ping independently of highlighting, every mention is highlighted, compact chat stacks more reliably, and a fourth timestamp format is available.
+- Drag-select chat lines and screenshot only the selected range.
+- Menu search now matches setting names and scrolls to the first match.
+- The menu stays usable at GUI scale 3 and on narrow windows, and its text is easier to read.
+- You can choose the Romanica or Minecraft UI font, HUD settings show a live preview, and All Settings opens inside the menu.
+- The High-Detail Textures toggle now applies when it can and writes the launcher preference; mods need a restart.
+- The HUD editor's edge handles now resize, and hovering an element shows its outline and name.
+- Romanica HUDs now start in separate slots instead of all stacking in the top-left.
+- Empty Boosts and Legion HUDs now shrink away instead of leaving a gap.
+- Minimap fixes: a crash after changing its size or shape, stale textures after disconnecting, out-of-range waypoints, and the fullscreen-map waypoint.
+- Damaged saved chat no longer crashes on world join.
+- Breadcrumb trails are kept per server or world instead of mixing together.
+- Bad server data can no longer show blank names or negative HUD numbers.
+- Auto-fish and auto-click show a one-time AFK notice per server, and turn off on disconnect, death or when the window loses focus.
+- Sign and book edits the server refuses now show a short message instead of failing silently.
+- Quality-of-life modules only show as blocked when the server actually denies them.
+- Emotes reset when you disconnect.
+- The Action bar time, title background and Shift-scroll settings now actually do something.
+- The client no longer talks to the old upstream social service, and its settings category is gone.
+- HUD and status overlays do less work each frame.
 
 ### 0.2.0-beta.27
 
