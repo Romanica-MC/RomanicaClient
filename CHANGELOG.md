@@ -27,6 +27,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ### Fixed
 
+- The server's rank-perks packet is now read into the session (donor rank and unlocked perks) instead of being treated as an empty feature grant that replaced the module grants it precedes.
 - The gametest gate now fails when fewer client gametests run than the suite registers.
 
 ### 0.2.0-beta.27

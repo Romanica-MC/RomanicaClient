@@ -75,6 +75,45 @@ class ImperiumClientSessionTest {
 		}
 	}
 
+	/**
+	 * The plugin sends the donor rank-perks packet on the same `features` channel before
+	 * the features packet. Its shape has no allow/limited/deny arrays, so reading it as a
+	 * feature grant would replace the session's grants with an empty set.
+	 */
+	@Test
+	fun rankPerksPacketDoesNotReplaceModuleGrants() {
+		grantBaseline()
+		session.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\",\"theme_marble\"]}")
+		assertBaselineIntact("the rank-perks packet")
+		assertEquals("EQUES", session.getRank(), "the rank must be stored")
+		assertTrue(session.hasPerk("waypoints_extra"), "a listed perk must be unlocked")
+		assertTrue(session.hasPerk("theme_marble"), "a listed perk must be unlocked")
+		assertFalse(session.hasPerk("config_priority"), "an unlisted perk must stay locked")
+	}
+
+	@Test
+	fun malformedRankPerksPacketKeepsTheLastGoodRankAndPerks() {
+		session.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\"]}")
+		val malformed = listOf(
+			"{\"version\":1,\"rank\":7,\"perks\":[]}" to "rank as a number",
+			"{\"version\":1,\"rank\":\"CONSUL\",\"perks\":\"theme_marble\"}" to "perks as a bare string",
+			"{\"version\":\"one\",\"rank\":\"CONSUL\",\"perks\":[]}" to "non-numeric version"
+		)
+		for ((payload, what) in malformed) {
+			session.applyFeatures(payload)
+			assertEquals("EQUES", session.getRank(), "$what must not replace the rank")
+			assertTrue(session.hasPerk("waypoints_extra"), "$what must not drop the perks")
+		}
+	}
+
+	@Test
+	fun resetClearsRankAndPerks() {
+		session.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\"]}")
+		session.reset()
+		assertEquals(null, session.getRank())
+		assertFalse(session.hasPerk("waypoints_extra"))
+	}
+
 	@Test
 	fun validReplacementPacketStillReplacesGrants() {
 		grantBaseline()
