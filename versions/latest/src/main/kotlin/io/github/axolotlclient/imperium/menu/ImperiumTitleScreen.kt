@@ -370,7 +370,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
 					Action.CLIENT -> minecraft!!.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(this))
 					Action.SITE -> openLink(SITE_URL)
-					Action.STORE -> openLink(STORE_URL)
+					Action.STORE -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 					Action.DISCORD -> openLink(DISCORD_URL)
 					Action.VANILLA -> {
 						showVanillaMenu = true
@@ -590,7 +590,6 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		private const val DOT_CLEARANCE = 7
 		private const val SERVER_ADDRESS = "play.romanica.net"
 		private const val SITE_URL = "https://romanica.net"
-		private const val STORE_URL = "https://romanica.net/store"
 		private const val DISCORD_URL = "https://romanica.net/discord"
 
 		/** One-shot: the last click asked for the vanilla menu; the next title swap skips. */

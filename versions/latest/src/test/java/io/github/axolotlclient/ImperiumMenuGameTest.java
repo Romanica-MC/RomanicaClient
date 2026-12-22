@@ -22,12 +22,15 @@
 
 package io.github.axolotlclient;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
 import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
+import io.github.axolotlclient.imperium.UrlOpener;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
@@ -36,6 +39,7 @@ import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.StoreLinks;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
 import io.github.axolotlclient.modules.auth.Auth;
@@ -50,6 +54,8 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function2;
 
 public class ImperiumMenuGameTest implements FabricClientGameTest {
 
@@ -97,6 +103,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			context.takeScreenshot("imperium-menu-all");
 			context.takeScreenshot("imperium-menu-scale2");
+			storePillOpensTheStore(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -449,6 +456,27 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int movedX = context.computeOnClient(mc -> fpsHud().getTrueBounds().x() + fpsHud().getTrueBounds().width() / 2);
 			check(Math.abs(movedX - start[0]) >= 20, "dragging the FPS HUD should move it (from x=" + start[0] + " to " + movedX + ")");
 			context.takeScreenshot("imperium-hud-editor-dragged");
+		}
+	}
+
+	/**
+	 * Issue #86: the in-game menu's Store pill opens the central store URL through the
+	 * URL-opener seam. The recorder stands in for the browser; nothing is purchased.
+	 */
+	private void storePillOpensTheStore(ClientGameTestContext context) {
+		AtomicReference<URI> opened = new AtomicReference<>();
+		Function2<net.minecraft.client.gui.screens.Screen, URI, Unit> original = UrlOpener.getOpener();
+		UrlOpener.setOpener((screen, uri) -> {
+			opened.set(uri);
+			return Unit.INSTANCE;
+		});
+		try {
+			clickGui(context, context.computeOnClient(mc -> menu(mc).storePillCenter()));
+			context.waitTicks(3);
+			check(URI.create(StoreLinks.BASE_URL).equals(opened.get()),
+				"the Store pill must open " + StoreLinks.BASE_URL + ", got " + opened.get());
+		} finally {
+			UrlOpener.setOpener(original);
 		}
 	}
 
