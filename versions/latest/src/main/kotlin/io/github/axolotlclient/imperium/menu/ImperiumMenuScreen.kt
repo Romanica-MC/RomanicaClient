@@ -218,7 +218,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			scroll = 0.0
 			refilter()
 		}
-		val buttonY = panelY + panelH - FOOTER_H + 4
+		val buttonY = panelY + LegacyMenuLayout.actionY(panelH, 0)
 		val buttonX = panelX + SIDEBAR_W + GAP
 		editHudButton = ImperiumButton(
 			buttonX, buttonY, 80, 20, Component.translatable("imperium.menu.edit_hud")
@@ -229,11 +229,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
 		) { openGeneralSettings() }
+		val secondaryButtonY = panelY + LegacyMenuLayout.actionY(panelH, 1)
 		accountButton = ImperiumButton(
-			buttonX + 84, buttonY - 24, 80, 20, Component.translatable("imperium.menu.account")
+			buttonX + 84, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.account")
 		) { minecraft!!.gui.setScreen(AccountScreen(this)) }
 		storeButton = ImperiumButton(
-			buttonX, buttonY - 24, 80, 20, Component.translatable("imperium.menu.store")
+			buttonX, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.store")
 		) { StoreLinks.open(this, Auth.getInstance().getCurrent()) }
 
 		if (settingsEntry == null) {
@@ -394,7 +395,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun contentX(): Int = if (v3()) V3_SIDEBAR_W + V3_CONTENT_PAD else panelX + SIDEBAR_W + GAP
 
-	private fun contentY(): Int = if (v3()) V3_CONTENT_Y else panelY + HEADER_H + GAP
+	private fun contentY(): Int = if (v3()) V3_CONTENT_Y else panelY + LegacyMenuLayout.contentTop()
 
 	private fun contentW(): Int =
 		if (v3()) width - V3_SIDEBAR_W - V3_CONTENT_PAD * 2 else panelW - SIDEBAR_W - GAP * 2
@@ -409,7 +410,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun contentH(): Int =
 		if (v3()) max(1, height - contentY() - listTopInset() - V3_LIST_BOTTOM_PAD)
-		else panelH - HEADER_H - FOOTER_H - GAP
+		else LegacyMenuLayout.contentHeight(panelH)
 
 	private fun columns(): Int {
 		if (!v3()) {
@@ -2183,12 +2184,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			return screen
 		}
 
-		private const val HEADER_H = 30
-		private const val FOOTER_H = 28
+		private const val HEADER_H = LegacyMenuLayout.HEADER_H
+		private const val FOOTER_H = LegacyMenuLayout.FOOTER_H
 		private const val SIDEBAR_W = 92
 		private const val ROW_H = 18
 		private const val CARD_H = 44
-		private const val GAP = 6
+		private const val GAP = LegacyMenuLayout.GAP
 		private const val GEAR_SIZE = 12
 		private const val ICON_SIZE = 16
 
