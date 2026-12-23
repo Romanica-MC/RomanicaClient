@@ -824,8 +824,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "the minimap settings panel should open");
 			check(context.computeOnClient(mc -> menu(mc).settingsScrollAmount()) > 0,
 				"opening settings for a setting-hit card should scroll to the matching row");
+			int[] band = context.computeOnClient(mc -> menu(mc).settingsBand());
+			int bandH = band[1] - band[0];
+			check(bandH > 0, "the settings row band should be positive, got " + bandH);
 			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
-			check(hitY >= 0, "the first matching row should be in view after opening settings, got y=" + hitY);
+			check(hitY >= 0 && hitY < bandH,
+				"the first matching row should be inside the settings band [0," + bandH + "), got y=" + hitY);
 			context.takeScreenshot("imperium-menu-setting-hit");
 			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
 			context.runOnClient(mc -> menu(mc).setSearchQuery(""));

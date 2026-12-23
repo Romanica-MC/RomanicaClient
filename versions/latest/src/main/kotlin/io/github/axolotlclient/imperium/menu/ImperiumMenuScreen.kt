@@ -825,6 +825,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	@VisibleForTesting
 	fun settingsScrollAmount(): Double = settingsScroll
 
+	/** Top and bottom of the settings page's scrollable row band, in GUI coordinates. */
+	@VisibleForTesting
+	fun settingsBand(): IntArray = intArrayOf(settingsScrollTop(), settingsScrollBottom())
+
 	/**
 	 * Y of the first search-hit row relative to the scroll band's top, or -1 when no
 	 * row matches the active query. In view when between 0 and the band height.
