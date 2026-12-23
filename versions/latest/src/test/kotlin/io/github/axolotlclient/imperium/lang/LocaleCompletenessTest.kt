@@ -69,6 +69,32 @@ class LocaleCompletenessTest {
 		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
 	}
 
+	/**
+	 * The settings search card's strings: the search field, its empty state, and the card tags
+	 * for blocked, pinned and matched-setting entries. A locale that translates only some of
+	 * them shows a half-English card, so every supported locale must have all of them. fr_fr
+	 * ships only from common, the other locales from this module.
+	 */
+	@Test
+	fun settingsSearchCardIsTranslatedInEverySupportedLocale() {
+		val problems = SUPPORTED_LOCALES.mapNotNull { locale ->
+			val keys = mergedKeys(locale)
+			val missing = SETTINGS_SEARCH_KEYS.filter { it !in keys }
+			if (missing.isEmpty()) null else "$locale.json is missing the settings search card keys: $missing"
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	/** A locale's keys across both lang directories, the way the game merges them. */
+	private fun mergedKeys(locale: String): Set<String> {
+		val keys = mutableSetOf<String>()
+		for (dir in listOf(langDir, commonLangDir)) {
+			val file = File(dir, "$locale.json")
+			if (file.isFile) keys += load(file).keySet()
+		}
+		return keys
+	}
+
 	@Test
 	fun translationsKeepPlaceholdersAndLineBreaks() {
 		val problems = mutableListOf<String>()
@@ -89,6 +115,17 @@ class LocaleCompletenessTest {
 
 	private companion object {
 		val TOKEN = Regex("""%(\d+\$)?[sd]|<br>""")
+
+		// The locales the client ships as supported (the set TranslationsParityGameTest checks).
+		val SUPPORTED_LOCALES = listOf("de_de", "es_es", "pt_br", "fr_fr")
+
+		val SETTINGS_SEARCH_KEYS = listOf(
+			"imperium.menu.search",
+			"imperium.menu.no_results",
+			"imperium.menu.blocked",
+			"imperium.menu.pin",
+			"imperium.menu.setting_match",
+		)
 
 		fun dir(property: String): File {
 			val path = System.getProperty(property) ?: error("$property is not set; run through Gradle")
