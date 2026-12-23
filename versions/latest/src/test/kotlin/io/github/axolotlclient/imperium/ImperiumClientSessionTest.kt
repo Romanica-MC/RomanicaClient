@@ -93,6 +93,7 @@ class ImperiumClientSessionTest {
 
 	@Test
 	fun malformedRankPerksPacketKeepsTheLastGoodRankAndPerks() {
+		grantBaseline()
 		session.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\"]}")
 		val malformed = listOf(
 			"{\"version\":1,\"rank\":7,\"perks\":[]}" to "rank as a number",
@@ -103,6 +104,7 @@ class ImperiumClientSessionTest {
 			session.applyFeatures(payload)
 			assertEquals("EQUES", session.getRank(), "$what must not replace the rank")
 			assertTrue(session.hasPerk("waypoints_extra"), "$what must not drop the perks")
+			assertBaselineIntact(what)
 		}
 	}
 
