@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.SettingsBand;
 import io.github.axolotlclient.imperium.menu.StoreLinks;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
@@ -828,7 +829,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int bandH = band[1] - band[0];
 			check(bandH > 0, "the settings row band should be positive, got " + bandH);
 			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
-			check(hitY >= 0 && hitY < bandH,
+			check(SettingsBand.inView(hitY, bandH),
 				"the first matching row should be inside the settings band [0," + bandH + "), got y=" + hitY);
 			context.takeScreenshot("imperium-menu-setting-hit");
 			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
