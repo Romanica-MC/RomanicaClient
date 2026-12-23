@@ -30,6 +30,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 - The gametest gate now fails when fewer client gametests run than the suite registers.
 - Searching for a setting keeps its full name on the module card's tag, even on narrow cards.
+- A pinned module's card now names the setting a search matched; the pin stays marked by its own icon.
 
 ### 0.2.0-beta.27
 
