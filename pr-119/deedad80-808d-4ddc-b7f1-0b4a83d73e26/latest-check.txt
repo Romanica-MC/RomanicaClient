@@ -1,0 +1,14 @@
+== ./gradlew :latest:cleanTest :latest:build ==
+exit=0  BUILD SUCCESSFUL in 18m 32s
+
+== JUnit results (versions/latest/build/test-results/test) ==
+test classes: 29  tests: 144  failures: 0  errors: 0  skipped: 2
+
+== grep: org.apache.http in sources ==
+(no matches)
+
+== grep: httpclient/httpcomponents in gradle files ==
+(no matches)
+
+== guava pin ==
+33:	compileOnly("com.google.guava:guava:33.6.0-jre")
