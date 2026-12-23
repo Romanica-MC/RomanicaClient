@@ -61,6 +61,13 @@ object ImperiumClientSession {
 	/** Token buckets for limited-tier ids, rebuilt from each features packet. */
 	private val budgets = ConcurrentHashMap<String, RateBudget>()
 
+	/** Donor rank name from the server's rank-perks packet, or null before one arrives. */
+	@Volatile
+	private var rank: String? = null
+
+	/** Perk ids unlocked for [rank] (waypoint slots, menu themes, config priority). */
+	private val perks = ConcurrentHashMap.newKeySet<String>()
+
 	@JvmStatic
 	fun getInstance(): ImperiumClientSession = this
 
@@ -79,6 +86,15 @@ object ImperiumClientSession {
 	fun getLimited(): Set<String> = limited.toSet()
 
 	fun getDenied(): Set<String> = denied.toSet()
+
+	/** The donor rank from the rank-perks packet, or null when the server sent none. */
+	fun getRank(): String? = rank
+
+	/** A snapshot of the perk ids unlocked for [rank]. */
+	fun getPerks(): Set<String> = perks.toSet()
+
+	/** True when the server's rank-perks packet unlocked [perkId]. */
+	fun hasPerk(perkId: String): Boolean = perks.contains(perkId)
 
 	/**
 	 * True when the limited-tier id may still act (refills lazily, does not consume). An id
@@ -107,10 +123,18 @@ object ImperiumClientSession {
 	}
 
 	/**
-	 * Apply a features packet payload: {"version":1,"allow":[...],"deny":[...]} (v1) or
+	 * Apply one message from the `imperiumclient:features` channel. Two payload shapes share
+	 * it: the feature grant ({"version":..,"allow":..,"limited":..,"deny":..,"limits":..})
+	 * and the rank-perks packet the plugin sends before it
+	 * ({"version":1,"rank":"<TIER>","perks":[ids]}). Dispatch is by shape: a payload with a
+	 * string `rank` updates the rank/perks only and never touches the grants, because the
+	 * rank packet carries no allow/limited/deny arrays and reading it as a grant would
+	 * replace the session's grants with an empty set.
+	 *
+	 * A feature payload (v1 {"version":1,"allow":[...],"deny":[...]}) or v2
 	 * {"version":2,"allow":[...],"limited":[...],"deny":[...],"limits":{id:{"per_hour":N}}}
-	 * (v2). Unknown ids are ignored by protocol; unknown keys are ignored for forward
-	 * compatibility. Replaces any prior grant set (the packet is authoritative per send).
+	 * applies as a replacement set. Unknown ids are ignored by protocol; unknown keys are
+	 * ignored for forward compatibility.
 	 */
 	fun applyFeatures(json: String) {
 		try {
@@ -119,6 +143,10 @@ object ImperiumClientSession {
 				return
 			}
 			val obj = parsed.asJsonObject
+			if (obj.has("rank")) {
+				applyRankPerks(obj)
+				return
+			}
 			// Parse into locals and commit only on success: a malformed or structurally
 			// wrong payload must leave the current grants and budgets intact, not wipe
 			// them mid-session (everything would demote to LOCKED until the next push).
@@ -155,13 +183,42 @@ object ImperiumClientSession {
 		}
 	}
 
-	/** Grants reset on disconnect — rule 2 of the protocol. */
+	/** Grants and rank perk state reset on disconnect — rule 2 of the protocol. */
 	fun reset() {
 		serverProtocolVersion = 0
 		allowed.clear()
 		limited.clear()
 		denied.clear()
 		budgets.clear()
+		rank = null
+		perks.clear()
+	}
+
+	/**
+	 * Applies the rank-perks shape ({"version":1,"rank":"EQUES","perks":[...]}) without
+	 * touching the module grants. Validated into locals and committed only when the whole
+	 * packet is well formed: a malformed rank packet leaves the previous rank, perks and
+	 * grants intact, exactly like a malformed feature grant does.
+	 */
+	private fun applyRankPerks(obj: JsonObject) {
+		if (obj.has("version")) {
+			val version = obj.get("version")
+			if (!version.isJsonPrimitive || !version.asJsonPrimitive.isNumber) {
+				return
+			}
+		}
+		val rankElement = obj.get("rank")
+		if (!rankElement.isJsonPrimitive || !rankElement.asJsonPrimitive.isString) {
+			return
+		}
+		val newRank = rankElement.asString
+		if (newRank.isBlank()) {
+			return
+		}
+		val newPerks = readStringArrayStrict(obj, "perks") ?: return
+		rank = newRank
+		perks.clear()
+		perks.addAll(newPerks)
 	}
 
 	/**
