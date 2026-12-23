@@ -163,11 +163,12 @@ data class DefaultSkin(val name: String, val stringUrl: String, val url: URI, va
                 var hash: String? = null
 
                 fun load() {
-                    data = client.sendAsync(
+                    val bytes = client.sendAsync(
                         HttpRequest.newBuilder().GET().uri(wrapped.url).build(),
                         HttpResponse.BodyHandlers.ofByteArray()
                     ).thenApply { obj: HttpResponse<ByteArray> -> obj.body() }.join()
-                    hash = Hashing.sha256().hashBytes(data).toString()
+                    data = bytes
+                    hash = Hashing.sha256().hashBytes(bytes).toString()
                 }
 
                 override fun classicVariant(): Boolean = wrapped.wide
