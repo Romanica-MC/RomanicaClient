@@ -312,5 +312,9 @@
 	"imperiumclient.firstjoin.next.rank": "Your rank and perks are shown in the sidebar and next to your name in chat and the TAB list. /rank info and /rank benefits explain them.",
 	"imperiumclient.firstjoin.next.milestone": "Rank 5 is your first milestone.",
 	"imperiumclient.firstjoin.next.store": "The store is at romanica.net/store, or /premiumshop in game.",
-	"imperiumclient.firstjoin.got_it": "Got it"
+	"imperiumclient.firstjoin.got_it": "Got it",
+	"rankhud": "Rank HUD",
+	"rankhud.rank": "Rank: %s",
+	"rankhud.rank_up.title": "Rank up!",
+	"rankhud.rank_up": "You are now %s."
 }
