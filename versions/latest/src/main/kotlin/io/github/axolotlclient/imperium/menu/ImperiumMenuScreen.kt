@@ -606,13 +606,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** The tag line the card renders (blocked reason, pin, or matched setting), or null. */
 	@VisibleForTesting
 	fun cardTagText(index: Int): String? =
-		if (index >= 0 && index < visible.size) cardTag(visible[index]) else null
+		if (index >= 0 && index < visible.size) tagLabel(visible[index]) else null
 
 	/** Drawn bounds of the card tag (x, y, width, line height), or null when it has none. */
 	@VisibleForTesting
 	fun cardTagBounds(index: Int): IntArray? {
 		if (index < 0 || index >= visible.size) return null
-		val tag = cardTag(visible[index]) ?: return null
+		val tag = tagLabel(visible[index]) ?: return null
 		return intArrayOf(tagX(cardX(index)), cardY(index) + cardH() - 13, ImperiumFonts.width(font, tag), font.lineHeight)
 	}
 
@@ -620,18 +620,30 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		Component.translatable("imperium.menu.setting_match", "").string
 	}
 
-	private fun cardTag(entry: MenuEntry): String? {
+	private fun tagFor(entry: MenuEntry): CardTag.Kind =
+		CardTag.kind(isBlocked(entry), entry.matchedSettingLabel, pinnedIds.contains(entry.id()))
+
+	private fun tagLabel(entry: MenuEntry): String? = tagLabel(tagFor(entry), entry.matchedSettingLabel)
+
+	private fun tagLabel(tag: CardTag.Kind, settingLabel: String?): String? {
 		val maxWidth = CardTagLayout.tagWidth(cardW())
-		val settingLabel = entry.matchedSettingLabel
-		return when {
-			isBlocked(entry) ->
+		return when (tag) {
+			CardTag.Kind.BLOCKED ->
 				ImperiumFonts.truncate(font, Component.translatable("imperium.menu.blocked").string, maxWidth)
-			pinnedIds.contains(entry.id()) ->
+			CardTag.Kind.SETTING ->
+				if (settingLabel != null)
+					CardTagLayout.fitTag(settingTagPrefix, settingLabel, maxWidth) { text -> ImperiumFonts.width(font, text) }
+				else null
+			CardTag.Kind.PIN ->
 				ImperiumFonts.truncate(font, Component.translatable("imperium.menu.pin").string, maxWidth)
-			settingLabel != null ->
-				CardTagLayout.fitTag(settingTagPrefix, settingLabel, maxWidth) { text -> ImperiumFonts.width(font, text) }
-			else -> null
+			CardTag.Kind.NONE -> null
 		}
+	}
+
+	private fun tagColor(tag: CardTag.Kind): Int = when (tag) {
+		CardTag.Kind.BLOCKED -> Theme.BLOCKED_TAG
+		CardTag.Kind.SETTING -> Theme.TEXT_ACCENT
+		else -> Theme.TEXT_DISABLED
 	}
 
 	/** Centre of a sidebar category row, in GUI coordinates. */
@@ -1592,16 +1604,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 			// reason / tag line, bottom-left
 			val pinned = pinnedIds.contains(entry.id())
-			val tag: String? = cardTag(entry)
-			if (tag != null) {
-				val tagColor = when {
-					blocked -> Theme.BLOCKED_TAG
-					entry.matchedSettingLabel != null && !pinned -> Theme.TEXT_ACCENT
-					else -> Theme.TEXT_DISABLED
-				}
+			val tag = tagFor(entry)
+			val tagText = tagLabel(tag, entry.matchedSettingLabel)
+			if (tagText != null) {
 				graphics.text(
-					font, ImperiumFonts.label(tag), tagX(x), y + cardH() - 13,
-					tagColor, false
+					font, ImperiumFonts.label(tagText), tagX(x), y + cardH() - 13,
+					tagColor(tag), false
 				)
 			}
 
