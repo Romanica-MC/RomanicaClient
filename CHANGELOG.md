@@ -29,6 +29,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 ### Fixed
 
 - The gametest gate now fails when fewer client gametests run than the suite registers.
+- Searching for a setting keeps its full name on the module card's tag, even on narrow cards.
 
 ### 0.2.0-beta.27
 
