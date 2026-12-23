@@ -126,8 +126,8 @@ object ImperiumClientSession {
 	 * Apply one message from the `imperiumclient:features` channel. Two payload shapes share
 	 * it: the feature grant ({"version":..,"allow":..,"limited":..,"deny":..,"limits":..})
 	 * and the rank-perks packet the plugin sends before it
-	 * ({"version":1,"rank":"<TIER>","perks":[ids]}). Dispatch is by shape: a payload with a
-	 * string `rank` updates the rank/perks only and never touches the grants, because the
+	 * ({"version":1,"rank":"<TIER>","perks":[ids]}). Dispatch is by shape: a payload carrying
+	 * `rank` updates the rank/perks only and never touches the grants, because the
 	 * rank packet carries no allow/limited/deny arrays and reading it as a grant would
 	 * replace the session's grants with an empty set.
 	 *

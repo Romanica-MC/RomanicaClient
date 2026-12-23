@@ -62,7 +62,7 @@ After hello the server also sends the player's donor rank and the client perks i
 ```
 
 - `rank`: the donor tier name. `perks`: client perk ids (convenience/cosmetic only).
-- The client dispatches by payload shape: a payload with a string `rank` updates the
+- The client dispatches by payload shape: a payload carrying a `rank` field updates the
   session's rank/perks and **never** touches the module grants. It carries no
   `allow`/`limited`/`deny`, so reading it as a feature grant would replace the grants with
   an empty set.
