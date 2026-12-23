@@ -52,6 +52,25 @@ Plugin channel `imperiumclient:features`, server → client, sent after join:
 
 The ImperiumMC plugin sends this from its config; other servers can implement the same channel.
 
+### Rank perks (same channel)
+
+After hello the server also sends the player's donor rank and the client perks it unlocks,
+**before** the features packet:
+
+```json
+{ "version": 1, "rank": "EQUES", "perks": ["waypoints_extra", "theme_marble"] }
+```
+
+- `rank`: the donor tier name. `perks`: client perk ids (convenience/cosmetic only).
+- The client dispatches by payload shape: a payload with a string `rank` updates the
+  session's rank/perks and **never** touches the module grants. It carries no
+  `allow`/`limited`/`deny`, so reading it as a feature grant would replace the grants with
+  an empty set.
+- Validation matches the features packet: rank a non-blank string, perks an array of
+  strings (absent = none), version numeric when present. A malformed rank packet leaves the
+  previous rank, perks and grants intact.
+- Rank/perk state resets on disconnect like the grants.
+
 ## Gated module IDs
 
 | ID | Module | Tier |

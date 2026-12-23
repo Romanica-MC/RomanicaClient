@@ -218,7 +218,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			scroll = 0.0
 			refilter()
 		}
-		val buttonY = panelY + panelH - FOOTER_H + 4
+		val buttonY = panelY + LegacyMenuLayout.actionY(panelH, 0)
 		val buttonX = panelX + SIDEBAR_W + GAP
 		editHudButton = ImperiumButton(
 			buttonX, buttonY, 80, 20, Component.translatable("imperium.menu.edit_hud")
@@ -229,11 +229,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
 		) { openGeneralSettings() }
+		val secondaryButtonY = panelY + LegacyMenuLayout.actionY(panelH, 1)
 		accountButton = ImperiumButton(
-			buttonX + 84, buttonY - 24, 80, 20, Component.translatable("imperium.menu.account")
+			buttonX + 84, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.account")
 		) { minecraft!!.gui.setScreen(AccountScreen(this)) }
 		storeButton = ImperiumButton(
-			buttonX, buttonY - 24, 80, 20, Component.translatable("imperium.menu.store")
+			buttonX, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.store")
 		) { StoreLinks.open(this, Auth.getInstance().getCurrent()) }
 
 		if (settingsEntry == null) {
@@ -394,7 +395,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun contentX(): Int = if (v3()) V3_SIDEBAR_W + V3_CONTENT_PAD else panelX + SIDEBAR_W + GAP
 
-	private fun contentY(): Int = if (v3()) V3_CONTENT_Y else panelY + HEADER_H + GAP
+	private fun contentY(): Int = if (v3()) V3_CONTENT_Y else panelY + LegacyMenuLayout.contentTop()
 
 	private fun contentW(): Int =
 		if (v3()) width - V3_SIDEBAR_W - V3_CONTENT_PAD * 2 else panelW - SIDEBAR_W - GAP * 2
@@ -409,7 +410,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun contentH(): Int =
 		if (v3()) max(1, height - contentY() - listTopInset() - V3_LIST_BOTTOM_PAD)
-		else panelH - HEADER_H - FOOTER_H - GAP
+		else LegacyMenuLayout.contentHeight(panelH)
 
 	private fun columns(): Int {
 		if (!v3()) {
@@ -418,7 +419,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		return MenuGrid.v3Columns(contentW())
 	}
 
-	private fun cardH(): Int = if (v3()) V3_CARD_H else CARD_H
+	/** True when the tag needs its own line, so the card is drawn one line taller. */
+	private fun tagRow(): Boolean = v3() && CardTagLayout.usesTagRow(cardW())
+
+	private fun cardH(): Int = if (v3()) (if (tagRow()) V3_CARD_H_TAG_ROW else V3_CARD_H) else CARD_H
 
 	private fun cardGap(): Int = if (v3()) V3_CARD_GAP else GAP
 
@@ -447,12 +451,17 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun cardNameRight(x: Int): Int = x + cardW() - 8
 
-	private fun cardTagX(x: Int): Int = x + 8 + V3_WELL + 5
+	private fun cardTagX(x: Int): Int = x + CardTagLayout.TAG_INSET
+
+	/** Tag x: its own line starts at the card padding, the inline slot after the icon well. */
+	private fun tagX(x: Int): Int = if (tagRow()) x + CardTagLayout.RIGHT_PAD else cardTagX(x)
 
 	/** X of an action glyph's left edge, left to right: power, pin, settings. */
-	private fun actionX(x: Int, which: Int): Int = x + cardW() - 8 - (2 - which) * 15 - 10
+	private fun actionX(x: Int, which: Int): Int =
+		x + cardW() - CardTagLayout.RIGHT_PAD - (2 - which) * CardTagLayout.GLYPH_SLOT - 10
 
-	private fun actionY(y: Int): Int = y + cardH() - 12
+	/** Glyphs stay on the top section's bottom edge when the tag has its own line below. */
+	private fun actionY(y: Int): Int = y + (if (tagRow()) V3_CARD_H else cardH()) - 12
 
 	// v3 nav geometry.
 
@@ -597,16 +606,44 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** The tag line the card renders (blocked reason, pin, or matched setting), or null. */
 	@VisibleForTesting
 	fun cardTagText(index: Int): String? =
-		if (index >= 0 && index < visible.size) cardTag(visible[index]) else null
+		if (index >= 0 && index < visible.size) tagLabel(visible[index]) else null
 
-	private fun cardTag(entry: MenuEntry): String? {
-		val settingLabel = entry.matchedSettingLabel
-		return when {
-			isBlocked(entry) -> Component.translatable("imperium.menu.blocked").string
-			pinnedIds.contains(entry.id()) -> Component.translatable("imperium.menu.pin").string
-			settingLabel != null -> Component.translatable("imperium.menu.setting_match", settingLabel).string
-			else -> null
+	/** Drawn bounds of the card tag (x, y, width, line height), or null when it has none. */
+	@VisibleForTesting
+	fun cardTagBounds(index: Int): IntArray? {
+		if (index < 0 || index >= visible.size) return null
+		val tag = tagLabel(visible[index]) ?: return null
+		return intArrayOf(tagX(cardX(index)), cardY(index) + cardH() - 13, ImperiumFonts.width(font, tag), font.lineHeight)
+	}
+
+	private val settingTagPrefix: String by lazy {
+		Component.translatable("imperium.menu.setting_match", "").string
+	}
+
+	private fun tagFor(entry: MenuEntry): CardTag.Kind =
+		CardTag.kind(isBlocked(entry), entry.matchedSettingLabel, pinnedIds.contains(entry.id()))
+
+	private fun tagLabel(entry: MenuEntry): String? = tagLabel(tagFor(entry), entry.matchedSettingLabel)
+
+	private fun tagLabel(tag: CardTag.Kind, settingLabel: String?): String? {
+		val maxWidth = CardTagLayout.tagWidth(cardW())
+		return when (tag) {
+			CardTag.Kind.BLOCKED ->
+				ImperiumFonts.truncate(font, Component.translatable("imperium.menu.blocked").string, maxWidth)
+			CardTag.Kind.SETTING ->
+				if (settingLabel != null)
+					CardTagLayout.fitTag(settingTagPrefix, settingLabel, maxWidth) { text -> ImperiumFonts.width(font, text) }
+				else null
+			CardTag.Kind.PIN ->
+				ImperiumFonts.truncate(font, Component.translatable("imperium.menu.pin").string, maxWidth)
+			CardTag.Kind.NONE -> null
 		}
+	}
+
+	private fun tagColor(tag: CardTag.Kind): Int = when (tag) {
+		CardTag.Kind.BLOCKED -> Theme.BLOCKED_TAG
+		CardTag.Kind.SETTING -> Theme.TEXT_ACCENT
+		else -> Theme.TEXT_DISABLED
 	}
 
 	/** Centre of a sidebar category row, in GUI coordinates. */
@@ -799,6 +836,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** How far the settings rows are currently scrolled down, in pixels. */
 	@VisibleForTesting
 	fun settingsScrollAmount(): Double = settingsScroll
+
+	/** Top and bottom of the settings page's scrollable row band, in GUI coordinates. */
+	@VisibleForTesting
+	fun settingsBand(): IntArray = intArrayOf(settingsScrollTop(), settingsScrollBottom())
 
 	/**
 	 * Y of the first search-hit row relative to the scroll band's top, or -1 when no
@@ -1563,17 +1604,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 			// reason / tag line, bottom-left
 			val pinned = pinnedIds.contains(entry.id())
-			val tag: String? = cardTag(entry)
-			if (tag != null) {
-				val tagText = ImperiumFonts.truncate(font, tag, cardW() - (cardTagX(x) - x) - 3 * 15 - 4)
-				val tagColor = when {
-					blocked -> Theme.BLOCKED_TAG
-					entry.matchedSettingLabel != null && !pinned -> Theme.TEXT_ACCENT
-					else -> Theme.TEXT_DISABLED
-				}
+			val tag = tagFor(entry)
+			val tagText = tagLabel(tag, entry.matchedSettingLabel)
+			if (tagText != null) {
 				graphics.text(
-					font, ImperiumFonts.label(tagText), cardTagX(x), y + cardH() - 13,
-					tagColor, false
+					font, ImperiumFonts.label(tagText), tagX(x), y + cardH() - 13,
+					tagColor(tag), false
 				)
 			}
 
@@ -2160,12 +2196,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			return screen
 		}
 
-		private const val HEADER_H = 30
-		private const val FOOTER_H = 28
+		private const val HEADER_H = LegacyMenuLayout.HEADER_H
+		private const val FOOTER_H = LegacyMenuLayout.FOOTER_H
 		private const val SIDEBAR_W = 92
 		private const val ROW_H = 18
 		private const val CARD_H = 44
-		private const val GAP = 6
+		private const val GAP = LegacyMenuLayout.GAP
 		private const val GEAR_SIZE = 12
 		private const val ICON_SIZE = 16
 
@@ -2201,6 +2237,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_SEG_PAD = 8
 		private const val V3_SEG_GAP = 2
 		private const val V3_CARD_H = 39            // 78 px cards, radius 22 -> 11
+		private const val V3_CARD_H_TAG_ROW = 50    // narrow cards: one extra line for the tag (issue #97)
 		private const val V3_CARD_R = 11f
 		private const val V3_CARD_GAP = 8           // 16 px grid gap
 		private const val V3_WELL = 23              // 46 px icon well, radius 14 -> 7

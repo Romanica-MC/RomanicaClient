@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.SettingsBand;
 import io.github.axolotlclient.imperium.menu.StoreLinks;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
@@ -779,7 +780,27 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			String boostsTag = context.computeOnClient(mc -> menu(mc).cardTagText(boostsIndex));
 			check(boostsTag != null && boostsTag.contains("Duration Color"),
 				"the Boosts card should carry a setting tag naming Duration Color, got " + boostsTag);
-			context.takeScreenshot("imperium-menu-setting-search");
+			context.takeScreenshot("imperium-menu-setting-search-scale2");
+
+			// Issue #97: at GUI scale 3 the card is only 105px wide, so the tag gets its own
+			// full-width line and drops the "Setting: " prefix instead of truncating to it.
+			withGuiScale(context, 3, () -> {
+				context.runOnClient(mc -> menu(mc).setSearchQuery("duration color"));
+				context.waitTicks(3);
+				int narrowIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
+				check(narrowIndex >= 0, "the Boosts card should stay listed at GUI scale 3");
+				String narrowTag = context.computeOnClient(mc -> menu(mc).cardTagText(narrowIndex));
+				check(narrowTag != null && narrowTag.contains("Duration Color"),
+					"at GUI scale 3 the tag must keep the full setting name, got " + narrowTag);
+				int[] tagBounds = context.computeOnClient(mc -> menu(mc).cardTagBounds(narrowIndex));
+				check(tagBounds != null, "the matched card should draw a tag at GUI scale 3");
+				int cardLeft = context.computeOnClient(mc -> menu(mc).cardLeftPx(narrowIndex));
+				int cardW = context.computeOnClient(mc -> menu(mc).cardWidthPx());
+				check(tagBounds[0] >= cardLeft && tagBounds[0] + tagBounds[2] <= cardLeft + cardW,
+					"the tag must stay inside its card: tag " + java.util.Arrays.toString(tagBounds)
+						+ " vs card [" + cardLeft + "," + (cardLeft + cardW) + "]");
+				context.takeScreenshot("imperium-menu-setting-search-scale3");
+			});
 
 			// Same shape, but AutoFish is server-blocked without a grant: the blocked
 			// reason wins over the setting tag.
@@ -804,8 +825,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "the minimap settings panel should open");
 			check(context.computeOnClient(mc -> menu(mc).settingsScrollAmount()) > 0,
 				"opening settings for a setting-hit card should scroll to the matching row");
+			int[] band = context.computeOnClient(mc -> menu(mc).settingsBand());
+			int bandH = band[1] - band[0];
+			check(bandH > 0, "the settings row band should be positive, got " + bandH);
 			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
-			check(hitY >= 0, "the first matching row should be in view after opening settings, got y=" + hitY);
+			check(SettingsBand.inView(hitY, bandH),
+				"the first matching row should be inside the settings band [0," + bandH + "), got y=" + hitY);
 			context.takeScreenshot("imperium-menu-setting-hit");
 			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
 			context.runOnClient(mc -> menu(mc).setSearchQuery(""));

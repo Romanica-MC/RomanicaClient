@@ -994,5 +994,10 @@
 	"confirm_disconnect.title": "Confirmer la déconnexion",
 	"confirm_disconnect.message": "Voulez-vous vous déconnecter du serveur ?",
 	"rpc.starting.error": "Échec au démarrage de DiscordRPC",
-	"profiles.profile.import_preset": "Importer et charger le préréglage"
+	"profiles.profile.import_preset": "Importer et charger le préréglage",
+	"imperium.menu.search": "Rechercher des modules...",
+	"imperium.menu.no_results": "Aucun module ne correspond",
+	"imperium.menu.blocked": "Bloqué par ce serveur",
+	"imperium.menu.pin": "Épingler",
+	"imperium.menu.setting_match": "Paramètre : %s"
 }

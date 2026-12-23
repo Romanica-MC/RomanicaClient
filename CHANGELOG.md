@@ -17,6 +17,22 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ## Unreleased
 
+### Added
+
+- A "What's new" entry on the title screen with an unread dot (issue #28).
+- A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server (issue #85).
+
+### Changed
+
+- Upstream AxolotlClient social API is hard-disabled at compile time (`Constants.ENABLED=false`): no socket or HTTP traffic to `api.axolotlclient.com`, and its config category is no longer shown. The upstream news/version-check button, if ever shown, now links to romanica.net.
+
+### Fixed
+
+- The server's rank-perks packet is now read into the session (donor rank and unlocked perks) instead of being treated as an empty feature grant that replaced the module grants it precedes.
+- The gametest gate now fails when fewer client gametests run than the suite registers.
+- Searching for a setting keeps its full name on the module card's tag, even on narrow cards.
+- A pinned module's card now names the setting a search matched; the pin stays marked by its own icon.
+
 ### 0.2.0-beta.28
 
 - A "What's new" entry on the title screen, with an unread dot when there is something new.
