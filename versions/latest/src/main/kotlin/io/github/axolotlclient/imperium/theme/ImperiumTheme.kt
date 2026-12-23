@@ -44,8 +44,8 @@ object ImperiumTheme {
 	const val ACCENT_HOT = 0xFFFCEEBF.toInt()
 
 	// surfaces
-	const val SURFACE = 0xE0101B36.toInt()          // rgba(11, 9, 7, .88)
-	const val LAYER = 0x6B1E2B4E.toInt()            // rgba(23, 18, 12, .42)
+	const val SURFACE = 0xE0101B36.toInt()          // rgba(16, 27, 54, .88)
+	const val LAYER = 0x6B1E2B4E.toInt()            // rgba(30, 43, 78, .42)
 	const val PANEL_BASE = 0xFF182647.toInt()
 	const val PANEL_RAISED = 0xFF24365F.toInt()
 	const val FIELD = 0xFF0B1526.toInt()
@@ -53,9 +53,9 @@ object ImperiumTheme {
 
 	// component ramp
 	const val COMPONENT_BASE = 0xFF8E96A6.toInt()
-	const val COMPONENT = 0x338E96A6.toInt()        // rgba(154, 132, 102, .2)
-	const val COMPONENT_BG = 0x8C24365F.toInt()     // rgba(42, 33, 24, .55)
-	const val TRACK = 0x99414E6E.toInt()            // rgba(84, 69, 47, .6)
+	const val COMPONENT = 0x338E96A6.toInt()        // rgba(142, 150, 166, .2)
+	const val COMPONENT_BG = 0x8C24365F.toInt()     // rgba(36, 54, 95, .55)
+	const val TRACK = 0x99414E6E.toInt()            // rgba(65, 78, 110, .6)
 
 	// primary / accent fills
 	const val PRIMARY = 0x40CCAF83.toInt()          // accent at 25 %
@@ -66,7 +66,7 @@ object ImperiumTheme {
 
 	// text
 	const val TEXT = 0xFFFAFBFD.toInt()
-	const val TEXT_SECONDARY = 0xC7D9DEE8.toInt()   // rgba(232, 220, 200, .78)
+	const val TEXT_SECONDARY = 0xC7D9DEE8.toInt()   // rgba(217, 222, 232, .78)
 	const val TEXT_TERTIARY = 0xD9B8C2CE.toInt()    // rgba(184, 194, 206, .85); >=4.5:1 on PANEL_RAISED (#23)
 	const val TEXT_DISABLED = 0xD99AA4B2.toInt()    // rgba(154, 164, 178, .85); >=3:1 secondary floor (#23)
 	const val TEXT_ACCENT = 0xFFD9C39A.toInt()
@@ -86,8 +86,8 @@ object ImperiumTheme {
 	const val ERROR = 0xFFE2603A.toInt()
 
 	// module cards (docs/design/mockups/imperium-ui.css .card*)
-	const val CARD_BG = 0x52182647.toInt()          // rgba(21, 17, 12, .32)
-	const val CARD_HOVER_BG = 0xA624365F.toInt()    // rgba(34, 26, 17, .65)
+	const val CARD_BG = 0x52182647.toInt()          // rgba(24, 38, 71, .32)
+	const val CARD_HOVER_BG = 0xA624365F.toInt()    // rgba(36, 54, 95, .65)
 	const val CARD_ON_BG = 0x21CCAF83.toInt()       // accent at 13 %
 	const val CARD_ON_BORDER = 0x8CCCAF83.toInt()   // accent at 55 %
 	const val CARD_BLOCKED_BG = 0x1AE2603A.toInt()  // error at 10 %
@@ -99,8 +99,8 @@ object ImperiumTheme {
 	const val BLOCKED_TAG = 0xFFF0A088.toInt()
 
 	// setting rows (.row*)
-	const val ROW_BG = 0x61182647.toInt()           // rgba(21, 17, 12, .38)
-	const val ROW_HOVER_BG = 0x9924365F.toInt()     // rgba(34, 26, 17, .6)
+	const val ROW_BG = 0x61182647.toInt()           // rgba(24, 38, 71, .38)
+	const val ROW_HOVER_BG = 0x9924365F.toInt()     // rgba(36, 54, 95, .6)
 	const val ROW_FOUND_HALO = 0x26CCAF83.toInt()   // secondary ring
 
 	/** The IMC emblem shipped as the mod icon, drawn scaled for the sidebar and title screen. */
