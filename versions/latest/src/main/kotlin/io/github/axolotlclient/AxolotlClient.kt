@@ -128,6 +128,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.imperium.ImperiumIntegration.init()
         // Data push channels (legion/boosts/cooldowns) from the plugin.
         io.github.axolotlclient.imperium.ImperiumChannels.init()
+        // First-join guidance overlay (issue #85): once per player+server on the Romanica network.
+        io.github.axolotlclient.imperium.onboarding.FirstJoinGuidance.init()
         // Local rules enforcement layer (W4-C): outgoing-packet interceptor scoped to ImperiumMC.
         io.github.axolotlclient.imperium.enforcement.EnforcementService.instance().init()
         // Light-level overlay (Photon parity): budgeted per-tick column sampler.

@@ -1148,6 +1148,7 @@
 	"imperium.menu.edit_hud": "Edit HUD",
 	"imperium.menu.profiles": "Profiles",
 	"imperium.menu.all_settings": "All Settings",
+	"imperium.menu.store": "Store",
 	"imperium.menu.live_preview": "Live preview",
 	"imperium.menu.header.title": "Modules",
 	"imperium.menu.header.description": "Toggle and configure everything the client does",

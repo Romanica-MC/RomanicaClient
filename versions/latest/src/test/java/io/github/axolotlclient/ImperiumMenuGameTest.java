@@ -22,12 +22,18 @@
 
 package io.github.axolotlclient;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.MenuTheme;
 import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
+import io.github.axolotlclient.imperium.UrlOpener;
+import io.github.axolotlclient.imperium.account.AccountScreen;
+import io.github.axolotlclient.imperium.account.FakeAccountOverviewApi;
+import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
@@ -36,6 +42,8 @@ import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.SettingsBand;
+import io.github.axolotlclient.imperium.menu.StoreLinks;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
 import io.github.axolotlclient.modules.auth.Auth;
@@ -50,6 +58,8 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
+import kotlin.Unit;
+import kotlin.jvm.functions.Function2;
 
 public class ImperiumMenuGameTest implements FabricClientGameTest {
 
@@ -97,6 +107,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			context.takeScreenshot("imperium-menu-all");
 			context.takeScreenshot("imperium-menu-scale2");
+			storePillOpensTheStore(context);
+			accountPillOpensTheAccountScreen(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -453,6 +465,96 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
+	 * Issue #86: the in-game menu's Store pill opens the central store URL through the
+	 * URL-opener seam. The recorder stands in for the browser; nothing is purchased.
+	 */
+	private void storePillOpensTheStore(ClientGameTestContext context) {
+		AtomicReference<URI> opened = new AtomicReference<>();
+		Function2<net.minecraft.client.gui.screens.Screen, URI, Unit> original = UrlOpener.getOpener();
+		UrlOpener.setOpener((screen, uri) -> {
+			opened.set(uri);
+			return Unit.INSTANCE;
+		});
+		try {
+			clickGui(context, context.computeOnClient(mc -> menu(mc).storePillCenter()));
+			context.waitTicks(3);
+			check(URI.create(StoreLinks.BASE_URL).equals(opened.get()),
+				"the Store pill must open " + StoreLinks.BASE_URL + ", got " + opened.get());
+		} finally {
+			UrlOpener.setOpener(original);
+		}
+	}
+
+	/**
+	 * Issue #87: the menu's Account entry opens the read-only account view, and the view's
+	 * state mapping renders success, error and empty without network (the API is injected).
+	 */
+	private void accountPillOpensTheAccountScreen(ClientGameTestContext context) {
+		clickGui(context, context.computeOnClient(mc -> menu(mc).accountPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof AccountScreen,
+			"the Account pill must open AccountScreen, got " + context.computeOnClient(mc -> mc.gui.screen()));
+		context.takeScreenshot("imperium-account-offline");
+
+		ClientApi.CosmeticsSnapshot cosmetics = new ClientApi.CosmeticsSnapshot(
+			List.of("hat_crown", "hat_halo", "trail_flame", "kill_boom", "mystery"),
+			"trail_flame", "hat_crown", "kill_boom", null);
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(1234.5, 20.0, 0.0, 3.25);
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(cosmetics), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check("ready".equals(context.computeOnClient(mc -> account(mc).cosmeticsStateName())),
+			"successful cosmetics must map to the ready state");
+		check("ready".equals(context.computeOnClient(mc -> account(mc).balancesStateName())),
+			"successful balances must map to the ready state");
+		check(context.computeOnClient(mc -> account(mc).cosmeticsGroupCount()) == 4,
+			"the seeded cosmetics must render 4 groups (hat, trail, kill, other), got "
+				+ context.computeOnClient(mc -> account(mc).cosmeticsGroupCount()));
+		check(context.computeOnClient(mc -> account(mc).balanceRowCount()) == 4,
+			"all four wallets must render, got " + context.computeOnClient(mc -> account(mc).balanceRowCount()));
+		context.takeScreenshot("imperium-account-overview");
+
+		withGuiScale(context, 3, () -> {
+			context.waitTicks(3);
+			context.takeScreenshot("imperium-account-overview-scale3");
+		});
+
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.HttpError(503), ClientApi.FetchResult.NetworkError.INSTANCE)));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> account(mc).cosmeticsStateName()).startsWith("unavailable:"),
+			"an HTTP error must render an unavailable state, not a crash");
+		check(context.computeOnClient(mc -> account(mc).balancesStateName()).startsWith("unavailable:"),
+			"a network error must render an unavailable state, not a crash");
+		context.takeScreenshot("imperium-account-error");
+
+		context.setScreen(() -> new AccountScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(new ClientApi.CosmeticsSnapshot(List.of(), null, null, null, null)),
+			new ClientApi.FetchResult.Ok<>(new ClientApi.BalancesSnapshot(0.0, 0.0, 0.0, 0.0)))));
+		context.waitForScreen(AccountScreen.class);
+		context.waitTicks(5);
+		check("empty".equals(context.computeOnClient(mc -> account(mc).cosmeticsStateName())),
+			"no owned cosmetics must map to the empty state");
+		check(context.computeOnClient(mc -> account(mc).balanceRowCount()) == 4,
+			"zero balances must still render all four wallets");
+		context.takeScreenshot("imperium-account-empty");
+
+		// Back to the menu for the rest of the suite.
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+	}
+
+	private static AccountScreen account(Minecraft mc) {
+		if (mc.gui.screen() instanceof AccountScreen screen) {
+			return screen;
+		}
+		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
+	}
+
+	/**
 	 * The v3 title shell: constructing a vanilla TitleScreen must swap in the Imperium layout
 	 * (TitleScreenMixin), and the live player-count parser handles real and broken payloads.
 	 */
@@ -678,7 +780,27 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			String boostsTag = context.computeOnClient(mc -> menu(mc).cardTagText(boostsIndex));
 			check(boostsTag != null && boostsTag.contains("Duration Color"),
 				"the Boosts card should carry a setting tag naming Duration Color, got " + boostsTag);
-			context.takeScreenshot("imperium-menu-setting-search");
+			context.takeScreenshot("imperium-menu-setting-search-scale2");
+
+			// Issue #97: at GUI scale 3 the card is only 105px wide, so the tag gets its own
+			// full-width line and drops the "Setting: " prefix instead of truncating to it.
+			withGuiScale(context, 3, () -> {
+				context.runOnClient(mc -> menu(mc).setSearchQuery("duration color"));
+				context.waitTicks(3);
+				int narrowIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
+				check(narrowIndex >= 0, "the Boosts card should stay listed at GUI scale 3");
+				String narrowTag = context.computeOnClient(mc -> menu(mc).cardTagText(narrowIndex));
+				check(narrowTag != null && narrowTag.contains("Duration Color"),
+					"at GUI scale 3 the tag must keep the full setting name, got " + narrowTag);
+				int[] tagBounds = context.computeOnClient(mc -> menu(mc).cardTagBounds(narrowIndex));
+				check(tagBounds != null, "the matched card should draw a tag at GUI scale 3");
+				int cardLeft = context.computeOnClient(mc -> menu(mc).cardLeftPx(narrowIndex));
+				int cardW = context.computeOnClient(mc -> menu(mc).cardWidthPx());
+				check(tagBounds[0] >= cardLeft && tagBounds[0] + tagBounds[2] <= cardLeft + cardW,
+					"the tag must stay inside its card: tag " + java.util.Arrays.toString(tagBounds)
+						+ " vs card [" + cardLeft + "," + (cardLeft + cardW) + "]");
+				context.takeScreenshot("imperium-menu-setting-search-scale3");
+			});
 
 			// Same shape, but AutoFish is server-blocked without a grant: the blocked
 			// reason wins over the setting tag.
@@ -703,8 +825,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()), "the minimap settings panel should open");
 			check(context.computeOnClient(mc -> menu(mc).settingsScrollAmount()) > 0,
 				"opening settings for a setting-hit card should scroll to the matching row");
+			int[] band = context.computeOnClient(mc -> menu(mc).settingsBand());
+			int bandH = band[1] - band[0];
+			check(bandH > 0, "the settings row band should be positive, got " + bandH);
 			int hitY = context.computeOnClient(mc -> menu(mc).firstSearchHitRowY());
-			check(hitY >= 0, "the first matching row should be in view after opening settings, got y=" + hitY);
+			check(SettingsBand.inView(hitY, bandH),
+				"the first matching row should be inside the settings band [0," + bandH + "), got y=" + hitY);
 			context.takeScreenshot("imperium-menu-setting-hit");
 			context.runOnClient(mc -> menu(mc).closeSettingsPanel());
 			context.runOnClient(mc -> menu(mc).setSearchQuery(""));
