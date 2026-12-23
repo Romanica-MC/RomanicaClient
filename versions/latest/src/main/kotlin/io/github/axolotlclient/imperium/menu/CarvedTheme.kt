@@ -371,6 +371,7 @@ object CarvedTheme {
 		if (contains(id, "cooldown")) return ItemStack(Items.PACKED_ICE)
 		if (contains(id, "boost")) return ItemStack(Items.RABBIT_FOOT)
 		if (contains(id, "legion")) return ItemStack(Items.SHIELD)
+		if (contains(id, "rank")) return ItemStack(Items.GOLDEN_HELMET)
 		if (contains(id, "debug")) return ItemStack(Items.REPEATER)
 		if (contains(id, "iconhud")) return ItemStack(Items.ITEM_FRAME)
 		if (contains(id, "mouse")) return ItemStack(Items.FEATHER)

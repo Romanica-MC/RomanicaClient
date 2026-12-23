@@ -526,13 +526,13 @@ public class HudEditorGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * The eight Romanica-added HUDs must not all default to (0, 0): turning several on
+	 * The nine Romanica-added HUDs must not all default to (0, 0): turning several on
 	 * used to stack them on the same pixel (nitpick pass 2, item 4).
 	 */
 	private static void romanicaHudDefaultsAreDistinct(ClientGameTestContext context) {
 		java.util.List<String> defaults = context.computeOnClient(mc -> {
 			String[] ids = {"legionhud", "boostshud", "cooldownshud", "entitycounthud",
-				"blockcoordinateshud", "breadcrumbshud", "waypointshud", "nowplayinghud"};
+				"blockcoordinateshud", "breadcrumbshud", "waypointshud", "nowplayinghud", "rankhud"};
 			java.util.List<String> out = new java.util.ArrayList<>();
 			for (String id : ids) {
 				HudEntry entry = HudManager.getInstance().getEntries().stream()
@@ -542,7 +542,7 @@ public class HudEditorGameTest implements FabricClientGameTest {
 			}
 			return out;
 		});
-		check(defaults.size() == 8, "expected eight Romanica HUD defaults, got " + defaults);
+		check(defaults.size() == 9, "expected nine Romanica HUD defaults, got " + defaults);
 		check(!defaults.contains("0.0/0.0"), "no Romanica HUD may default to (0, 0): " + defaults);
 		check(new java.util.HashSet<>(defaults).size() == defaults.size(),
 			"Romanica HUD default slots must all differ: " + defaults);

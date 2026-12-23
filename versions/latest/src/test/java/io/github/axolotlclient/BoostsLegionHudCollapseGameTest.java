@@ -23,10 +23,14 @@
 package io.github.axolotlclient;
 
 import io.github.axolotlclient.imperium.BoostRegistry;
+import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.LegionStateRegistry;
+import io.github.axolotlclient.imperium.rank.RankChangeTracker;
+import io.github.axolotlclient.imperium.rank.RankNotifications;
 import io.github.axolotlclient.modules.hud.HudManager;
 import io.github.axolotlclient.modules.hud.gui.hud.simple.BoostsHud;
 import io.github.axolotlclient.modules.hud.gui.hud.simple.LegionHud;
+import io.github.axolotlclient.modules.hud.gui.hud.simple.RankHud;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -35,11 +39,12 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
  * Issue #62: BoostsHud and LegionHud kept their last measured box after their registry
  * emptied, because their {@code render()} guards returned before the zero-sizing in
  * {@code renderComponent()} could run. The entry must collapse to 0x0 when empty (the
- * CooldownsHud behaviour) and grow back when data returns.
+ * CooldownsHud behaviour) and grow back when data returns. RankHud follows the same shell
+ * rule for the rank-perks session data, so it is checked here too.
  *
- * <p>Driven through the real in-game HUD render pass: both entries are enabled in a test
- * world, the registries are populated and cleared, and the entry content size is read back
- * after frames have rendered.</p>
+ * <p>Driven through the real in-game HUD render pass: the entries are enabled in a test
+ * world, the registries/session are populated and cleared, and the entry content size is
+ * read back after frames have rendered.</p>
  */
 public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 
@@ -49,6 +54,7 @@ public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		boolean boostsWasEnabled = context.computeOnClient(mc -> boostsHud().isEnabled());
 		boolean legionWasEnabled = context.computeOnClient(mc -> legionHud().isEnabled());
+		boolean rankWasEnabled = context.computeOnClient(mc -> rankHud().isEnabled());
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 
@@ -57,8 +63,13 @@ public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 				LegionStateRegistry.clear();
 				boostsHud().setEnabled(true);
 				legionHud().setEnabled(true);
+				rankHud().setEnabled(true);
 				boostsHud().onBoundsUpdate();
 				legionHud().onBoundsUpdate();
+				rankHud().onBoundsUpdate();
+				// Rank HUD reads the session directly; start from no rank and no toast baseline.
+				ImperiumClientSession.getInstance().reset();
+				RankNotifications.reset();
 			});
 
 			// Non-empty: both entries measure real content.
@@ -100,12 +111,51 @@ public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 			check(legionBack[0] > 0 && legionBack[1] > 0,
 				"LegionHud should measure content again after a legion returns, got "
 					+ legionBack[0] + "x" + legionBack[1]);
+
+			// Rank HUD: renders only while a rank is known, and the rank-change tracker (which
+			// drives the toast) baselines the first rank, toasts a change and resets on
+			// disconnect. The rank-perks payload is the plugin's real shape.
+			context.runOnClient(mc -> ImperiumClientSession.getInstance()
+				.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\"]}"));
+			context.waitTicks(10);
+			int[] rankLive = rankContentSize(context);
+			check(rankLive[0] > 0 && rankLive[1] > 0,
+				"RankHud should measure content once a rank is known, got "
+					+ rankLive[0] + "x" + rankLive[1]);
+			check("EQUES".equals(RankNotifications.lastRank()),
+				"the first rank must become the toast baseline, got " + RankNotifications.lastRank());
+			context.takeScreenshot("rank-hud-populated");
+
+			context.runOnClient(mc -> {
+				ImperiumClientSession.getInstance()
+					.applyFeatures("{\"version\":1,\"rank\":\"CONSUL\",\"perks\":[]}");
+				RankChangeTracker.Change change = RankNotifications.poll();
+				check(change instanceof RankChangeTracker.Change.Changed,
+					"a changed rank must be the toast case, got " + change);
+			});
+			context.waitTicks(2);
+			context.takeScreenshot("rank-up-toast");
+
+			context.runOnClient(mc -> {
+				ImperiumClientSession.getInstance().reset();
+				RankChangeTracker.Change change = RankNotifications.poll();
+				check(change instanceof RankChangeTracker.Change.Cleared,
+					"a session reset must clear the toast baseline, got " + change);
+			});
+			context.waitTicks(10);
+			int[] rankEmpty = rankContentSize(context);
+			check(rankEmpty[0] == 0 && rankEmpty[1] == 0,
+				"RankHud must collapse to 0x0 when the session resets (disconnect), got "
+					+ rankEmpty[0] + "x" + rankEmpty[1]);
 		} finally {
 			context.runOnClient(mc -> {
 				BoostRegistry.clear();
 				LegionStateRegistry.clear();
+				ImperiumClientSession.getInstance().reset();
+				RankNotifications.reset();
 				boostsHud().setEnabled(boostsWasEnabled);
 				legionHud().setEnabled(legionWasEnabled);
+				rankHud().setEnabled(rankWasEnabled);
 			});
 		}
 	}
@@ -121,6 +171,11 @@ public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 			: new int[]{legionHud().getContentWidth(), legionHud().getContentHeight()});
 	}
 
+	private static int[] rankContentSize(ClientGameTestContext context) {
+		return context.computeOnClient(mc ->
+			new int[]{rankHud().getContentWidth(), rankHud().getContentHeight()});
+	}
+
 	private static BoostsHud boostsHud() {
 		BoostsHud hud = (BoostsHud) HudManager.getInstance().get(BoostsHud.ID);
 		if (hud == null) {
@@ -133,6 +188,14 @@ public class BoostsLegionHudCollapseGameTest implements FabricClientGameTest {
 		LegionHud hud = (LegionHud) HudManager.getInstance().get(LegionHud.ID);
 		if (hud == null) {
 			throw new AssertionError("LegionHud not registered");
+		}
+		return hud;
+	}
+
+	private static RankHud rankHud() {
+		RankHud hud = (RankHud) HudManager.getInstance().get(RankHud.ID);
+		if (hud == null) {
+			throw new AssertionError("RankHud not registered");
 		}
 		return hud;
 	}

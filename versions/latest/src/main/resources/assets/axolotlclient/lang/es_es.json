@@ -350,5 +350,9 @@
 	"imperiumclient.firstjoin.next.rank": "Tu rango y tus ventajas aparecen en la barra lateral y junto a tu nombre en el chat y en la lista TAB. /rank info y /rank benefits los explican.",
 	"imperiumclient.firstjoin.next.milestone": "El rango 5 es tu primer hito.",
 	"imperiumclient.firstjoin.next.store": "La tienda está en romanica.net/store, o /premiumshop dentro del juego.",
-	"imperiumclient.firstjoin.got_it": "Entendido"
+	"imperiumclient.firstjoin.got_it": "Entendido",
+	"rankhud": "HUD de rango",
+	"rankhud.rank": "Rango: %s",
+	"rankhud.rank_up.title": "¡Subiste de rango!",
+	"rankhud.rank_up": "Ahora eres %s."
 }

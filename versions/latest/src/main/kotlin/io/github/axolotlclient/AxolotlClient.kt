@@ -36,6 +36,7 @@ import io.github.axolotlclient.modules.enchantedmc.AutoFish
 import io.github.axolotlclient.modules.hud.HudManager
 import io.github.axolotlclient.modules.hud.gui.hud.CompassWaypointMarkers
 import io.github.axolotlclient.modules.hud.gui.hud.PackDisplayHud
+import io.github.axolotlclient.modules.hud.gui.hud.simple.RankHud
 import io.github.axolotlclient.modules.hypixel.HypixelMods
 import io.github.axolotlclient.modules.inventorySearch.InventorySearch
 import io.github.axolotlclient.modules.inventoryTweaks.InventoryTweaks
@@ -68,6 +69,10 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
 
     private fun addBuiltinModules() {
         registerModule(HudManager.construct())
+        // Rank HUD joins the entry list before HudManager.init() runs (init is called from the
+        // common init below), so its options load with the rest of the HUD config. add() is the
+        // manager's public extension point - the render path itself stays untouched.
+        HudManager.getInstance().add(RankHud())
         registerModule(HypixelMods.getInstance())
         registerModule(MotionBlur.getInstance())
         registerModule(HudBlur.getInstance())
@@ -128,6 +133,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.imperium.ImperiumIntegration.init()
         // Data push channels (legion/boosts/cooldowns) from the plugin.
         io.github.axolotlclient.imperium.ImperiumChannels.init()
+        // Rank-up feedback for the rank-perks packet (the HUD itself reads the session).
+        io.github.axolotlclient.imperium.rank.RankNotifications.init()
         // First-join guidance overlay (issue #85): once per player+server on the Romanica network.
         io.github.axolotlclient.imperium.onboarding.FirstJoinGuidance.init()
         // Local rules enforcement layer (W4-C): outgoing-packet interceptor scoped to ImperiumMC.
