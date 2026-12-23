@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-23T01:52:29.665Z" hostname="MR-WONDERFUL" time="0.015">
+  <properties/>
+  <testcase name="tagRowSpansTheCardBetweenItsPaddings()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.002"/>
+  <testcase name="narrowCardKeepsTheSettingNameWhenThePrefixDoesNotFit()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.001"/>
+  <testcase name="narrowCardReservesRoomForTheMatchedSettingName()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.002"/>
+  <testcase name="truncationNeverExceedsTheSlot()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.003"/>
+  <testcase name="wideCardKeepsThePrefix()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.002"/>
+  <testcase name="tagRowOnlyWhenTheInlineSlotIsTooNarrow()" classname="io.github.axolotlclient.imperium.menu.CardTagLayoutTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
