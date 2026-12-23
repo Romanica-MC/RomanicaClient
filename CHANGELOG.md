@@ -35,32 +35,11 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ### 0.2.0-beta.28
 
-- A "What's new" entry on the title screen, with an unread dot when there is something new.
-- A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server.
-- A Store button in the in-game menu footer opens the Romanica store.
-- A new Account screen shows your owned cosmetics and wallet balances, with a Refresh button.
-- The title screen now has Singleplayer and Multiplayer buttons, and the account pill says Microsoft or Offline.
-- Chat upgrades: type a sum like `=2*(3+4)` to see and send the result, right-click a chat line to copy it as text, formatted text or an image, and use the new screenshot-chat keybind to copy a capture.
-- Chat fixes: mentions ping independently of highlighting, every mention is highlighted, compact chat stacks more reliably, and a fourth timestamp format is available.
-- Drag-select chat lines and screenshot only the selected range.
-- Menu search now matches setting names and scrolls to the first match.
-- The menu stays usable at GUI scale 3 and on narrow windows, and its text is easier to read.
-- You can choose the Romanica or Minecraft UI font, HUD settings show a live preview, and All Settings opens inside the menu.
-- The High-Detail Textures toggle now applies when it can and writes the launcher preference; mods need a restart.
-- The HUD editor's edge handles now resize, and hovering an element shows its outline and name.
-- Romanica HUDs now start in separate slots instead of all stacking in the top-left.
-- Empty Boosts and Legion HUDs now shrink away instead of leaving a gap.
-- Minimap fixes: a crash after changing its size or shape, stale textures after disconnecting, out-of-range waypoints, and the fullscreen-map waypoint.
-- Damaged saved chat no longer crashes on world join.
-- Breadcrumb trails are kept per server or world instead of mixing together.
-- Bad server data can no longer show blank names or negative HUD numbers.
-- Auto-fish and auto-click show a one-time AFK notice per server, and turn off on disconnect, death or when the window loses focus.
-- Sign and book edits the server refuses now show a short message instead of failing silently.
-- Quality-of-life modules only show as blocked when the server actually denies them.
-- Emotes reset when you disconnect.
-- The Action bar time, title background and Shift-scroll settings now actually do something.
-- The client no longer talks to the old upstream social service, and its settings category is gone.
-- HUD and status overlays do less work each frame.
+- Your account and the store: open the new Account screen from the menu to see the cosmetics you own and your Denarius, Tokens, Beacons and Golden Coins balances, with a Refresh button. There is a Store button in the in-game menu, Singleplayer and Multiplayer buttons on the title screen, and the account pill now says Microsoft or Offline.
+- First join: on a Romanica server, a one-time guide shows your key hints and a short card on rank, perks and the store. The title screen also has a "What's new" entry, with an unread dot when something new is waiting.
+- Chat: type a sum like `=2*(3+4)` to see and send the result, right-click a chat line to copy it as text, formatted text or an image, drag to select lines and screenshot just that range, and use the new screenshot-chat keybind. Mentions now ping and highlight properly, compact chat stacks more reliably, and a fourth timestamp format is available.
+- Menu and HUD: the menu stays usable at GUI scale 3 and on narrow windows, with easier-to-read text, and search now matches setting names and scrolls to the first match. You can choose the Romanica or Minecraft UI font, HUD settings show a live preview, All Settings opens inside the menu, and the HUD editor's edge handles resize while hovering an element shows its outline and name. Romanica HUDs start in separate slots, and empty Boosts and Legion HUDs shrink away.
+- Fixes: the minimap no longer crashes after a size or shape change, keeps its textures after you disconnect, clamps out-of-range waypoints, and its fullscreen waypoint works. Damaged saved chat no longer crashes on world join, breadcrumb trails stay with their server or world, bad server data can no longer show blank names or negative HUD numbers, emotes reset when you disconnect, and the Action bar time, title background and Shift-scroll settings now actually do something. Auto-fish and auto-click show a one-time AFK notice per server and turn off on disconnect, death or when the window loses focus; sign and book edits the server refuses now show a short message; quality-of-life modules only show as blocked when the server actually denies them; the High-Detail Textures toggle applies when it can and saves your launcher preference (mods need a restart); the classic-theme Store button is no longer hidden behind the menu cards; settings search keeps the full matched name on narrow and pinned cards; and the French menu is complete.
 
 ### 0.2.0-beta.27
 
