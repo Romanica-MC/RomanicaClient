@@ -33,6 +33,7 @@ import io.github.axolotlclient.mixin.MinecraftServerAccessor
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.legions.Breadcrumb
 import io.github.axolotlclient.modules.legions.BreadcrumbManager
+import io.github.axolotlclient.util.DistanceFormatter
 import io.github.axolotlclient.util.Util
 import io.github.axolotlclient.util.options.GenericOption
 import net.minecraft.client.Minecraft
@@ -265,12 +266,9 @@ class BreadcrumbsHud : TextHudEntry(60, 13, true) {
         private const val CRUMB_COLOR = 0xFFFFC78A.toInt()
 
         /** Compact block-distance formatting: 42m below 1k, 1.2km above (WaypointsHud style). */
-        private fun formatDistance(distance: Double): String {
-            if (distance < 1000) {
-                return distance.roundToInt().toString() + "m"
-            }
-            return String.format(Locale.ROOT, "%.1fk", distance / 1000).replace(',', '.')
-        }
+        private val distanceFormatter = DistanceFormatter(Locale.ROOT, "")
+
+        private fun formatDistance(distance: Double): String = distanceFormatter.format(distance)
 
         /** "5m ago" style age: seconds below a minute, minutes below an hour, hours above. */
         private fun formatAge(ageMs: Long): String {
