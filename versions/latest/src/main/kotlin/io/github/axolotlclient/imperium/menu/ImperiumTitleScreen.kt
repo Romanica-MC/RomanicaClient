@@ -55,13 +55,16 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 
 /**
- * The v3 title screen (docs/design/README.md, mockup 04) over the vanilla rotating panorama:
+ * The v3 title screen (docs/design/README.md, mockup 04) over a generated navy-gold backdrop:
  * an account switcher top-left (player name over the account type), a row of 40px icon circles
  * top-right (Modules, the client's settings, romanica.net, the store, Discord, the vanilla
  * menu), the emblem and wordmark centred, then the centre column in spec order: a 400x50 Play
  * Romanica button carrying the live player count from romanica.net/api/server/status (silent
  * when offline), Singleplayer and Multiplayer into the vanilla lists, and the Options/Quit row.
  * The vanilla-menu circle stays as an extra route; it is no longer the only way in.
+ *
+ * The backdrop is drawn in code by [TitleBackdrop] (no panorama or background image ships); the
+ * vanilla panorama underneath is kept for the transparent edges and any future art swap.
  *
  * Sizes are the spec's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
  * every vanilla [TitleScreen] for this screen unless the player asked for the vanilla menu via
@@ -76,6 +79,11 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	private val pressT = HashMap<String, Float>()
 	private var pressedKey: String? = null
 	private var lastFrameMs = 0L
+
+	// the backdrop depends only on the window size, so it is generated once and reused
+	private var backdropFrame: TitleBackdrop.Frame? = null
+	private var backdropWidth = -1
+	private var backdropHeight = -1
 
 	init {
 		fetchPlayerCount()
@@ -182,13 +190,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
 		advanceFades(mouseX, mouseY)
 
-		// Navy gradient over the panorama (#23): frames vary from dark ground to blown-out
-		// sky, so the centre column and the footer need a guaranteed-readable floor.
-		// Transparent at the top, deepening to 65% navy (#0A1428) at the bottom band.
-		Theme.roundGradient(
-			graphics, 0, 0, width, height,
-			0x000A1428.toInt(), 0xA60A1428.toInt(), 0xA60A1428.toInt(), 0x000A1428.toInt(), 1f
-		)
+		drawBackdrop(graphics)
 
 		drawAccountSwitcher(graphics, mouseX, mouseY)
 		drawCircles(graphics, mouseX, mouseY)
@@ -246,6 +248,44 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			font, ImperiumFonts.label(copyright), width / 2 - copyrightW / 2, height - FOOTER_H,
 			Theme.OVERLAY_TEXT_SECONDARY, false
 		)
+	}
+
+	/**
+	 * Full-bleed navy-gold backdrop (issue #114) in place of the flat overlay on the vanilla
+	 * panorama: banded navy sky, a warm horizon glow, an edge vignette, then a navy scrim
+	 * behind the button column so its labels stay readable on any frame. The sky is generated
+	 * in code, so no texture is loaded; [backdrop] caches it per window size.
+	 */
+	private fun drawBackdrop(graphics: GuiGraphicsExtractor) {
+		val frame = backdrop()
+		for (band in frame.bands) {
+			graphics.fillGradient(0, band.y, width, band.y + band.height, band.top, band.bottom)
+		}
+		for (glow in frame.glows) {
+			Theme.roundGradient(graphics, glow.x, glow.y, glow.w, glow.h, glow.topLeft, glow.bottomLeft, glow.bottomRight, glow.topRight, 0f)
+		}
+		for (q in frame.vignette) {
+			Theme.roundGradient(graphics, q.x, q.y, q.w, q.h, q.topLeft, q.bottomLeft, q.bottomRight, q.topRight, 0f)
+		}
+
+		val panel = TitleBackdrop.columnPanel(width, height, playY(), rowY() + buttonH(), PLAY_W, height - FOOTER_H)
+		if (panel.w > 0 && panel.h > 0) {
+			Theme.roundGradient(
+				graphics, panel.x, panel.y, panel.w, panel.h,
+				TitleBackdrop.PANEL_TOP, TitleBackdrop.PANEL_BOTTOM,
+				TitleBackdrop.PANEL_BOTTOM, TitleBackdrop.PANEL_TOP, TitleBackdrop.PANEL_RADIUS
+			)
+		}
+	}
+
+	private fun backdrop(): TitleBackdrop.Frame {
+		val cached = backdropFrame
+		if (cached != null && backdropWidth == width && backdropHeight == height) return cached
+		return TitleBackdrop.frame(width, height).also {
+			backdropFrame = it
+			backdropWidth = width
+			backdropHeight = height
+		}
 	}
 
 	private fun drawAccountSwitcher(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
