@@ -23,6 +23,7 @@
 package io.github.axolotlclient.imperium.menu
 
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.imperium.menu.ButtonVisualState
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import net.minecraft.client.Minecraft
@@ -99,11 +100,35 @@ class ImperiumButton(
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
 
-		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), radius)
-		Theme.roundOutline(
-			graphics, x, y, w, h,
-			if (isFocused) Theme.ACCENT_HALF else lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), radius
+		val palette = ButtonVisualState.Palette(
+			fill = Theme.LAYER,
+			fillHover = Theme.PRIMARY_HOVER,
+			fillPressed = Theme.LAYER,
+			border = Theme.COMPONENT,
+			borderHover = Theme.ACCENT_SOFT,
+			borderFocus = Theme.ACCENT_HALF,
+			text = Theme.TEXT,
+			textSecondary = Theme.TEXT_SECONDARY,
+			textDisabled = Theme.TEXT_DISABLED,
 		)
+		val state = ButtonVisualState.of(
+			palette = palette,
+			focused = isFocused,
+			hovered = hovered,
+			pressed = pressed,
+			disabled = !isActive,
+			hoverT = t,
+		)
+
+		Theme.roundRect(graphics, x, y, w, h, state.fill, radius)
+		Theme.roundOutline(graphics, x, y, w, h, state.border, radius)
+		// Keyboard focus: a 2 px ACCENT_HOT ring drawn outside the button bounds, distinct
+		// from hover (accent-soft border) and pressed (no ring).
+		if (state.ringWidth > 0) {
+			for (i in 1..state.ringWidth) {
+				Theme.roundOutline(graphics, x - i, y - i, w + i * 2, h + i * 2, Theme.ACCENT_HOT, radius + i)
+			}
+		}
 
 		val font = Minecraft.getInstance().font
 		val text = ImperiumFonts.truncate(font, message.string, w - 8, ImperiumFonts.BARLOW_SEMIBOLD)
@@ -111,7 +136,7 @@ class ImperiumButton(
 			font, ImperiumFonts.semibold(text),
 			x + w / 2 - ImperiumFonts.width(font, text, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
 			y + (h - font.lineHeight + 1) / 2,
-			if (t > 0.5f || isFocused) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			state.text, false
 		)
 		pose.popMatrix()
 	}
