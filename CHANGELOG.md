@@ -35,6 +35,14 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 - A pinned module's card now names the setting a search matched; the pin stays marked by its own icon.
 - Keyboard users can now see which menu button is selected: focused buttons draw a distinct 2 px gold focus ring.
 
+### 0.2.0-beta.28
+
+- Your account and the store: open the new Account screen from the menu to see the cosmetics you own and your Denarius, Tokens, Beacons and Golden Coins balances, with a Refresh button. There is a Store button in the in-game menu, Singleplayer and Multiplayer buttons on the title screen, and the account pill now says Microsoft or Offline.
+- First join: on a Romanica server, a one-time guide shows your key hints and a short card on rank, perks and the store. The title screen also has a "What's new" entry, with an unread dot when something new is waiting.
+- Chat: type a sum like `=2*(3+4)` to see and send the result, right-click a chat line to copy it as text, formatted text or an image, drag to select lines and screenshot just that range, and use the new screenshot-chat keybind. Mentions now ping and highlight properly, compact chat stacks more reliably, and a fourth timestamp format is available.
+- Menu and HUD: the menu stays usable at GUI scale 3 and on narrow windows, with easier-to-read text, and search now matches setting names and scrolls to the first match. You can choose the Romanica or Minecraft UI font, HUD settings show a live preview, All Settings opens inside the menu, and the HUD editor's edge handles resize while hovering an element shows its outline and name. Romanica HUDs start in separate slots, and empty Boosts and Legion HUDs shrink away.
+- Fixes: the minimap no longer crashes after a size or shape change, keeps its textures after you disconnect, clamps out-of-range waypoints, and its fullscreen waypoint works. Damaged saved chat no longer crashes on world join, breadcrumb trails stay with their server or world, bad server data can no longer show blank names or negative HUD numbers, emotes reset when you disconnect, and the Action bar time, title background and Shift-scroll settings now actually do something. Auto-fish and auto-click show a one-time AFK notice per server and turn off on disconnect, death or when the window loses focus; sign and book edits the server refuses now show a short message; quality-of-life modules only show as blocked when the server actually denies them; the High-Detail Textures toggle applies when it can and saves your launcher preference (mods need a restart); the classic-theme Store button is no longer hidden behind the menu cards; settings search keeps the full matched name on narrow and pinned cards; and the French menu is complete.
+
 ### 0.2.0-beta.27
 
 - Sign-in now uses Romanica's own Azure app instead of upstream AxolotlClient's.
