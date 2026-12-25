@@ -73,7 +73,8 @@ class DistanceFormatter(
         return if (distance < 1000) {
             distance.roundToInt().toLong()
         } else {
-            Math.round(distance / 1000.0 * 10.0)
+            // Negative so 1.2 km (12 tenths) never matches a cached 12 m.
+            -Math.round(distance / 1000.0 * 10.0)
         }
     }
 

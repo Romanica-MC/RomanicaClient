@@ -77,4 +77,12 @@ class DistanceFormatterTest {
         f.format(1260.0)
         assertEquals(before + 1, f.formatCount)
     }
+
+    @Test
+    fun `a jump from metres to kilometres is not served from the cache`() {
+        val formatter = DistanceFormatter()
+        assertEquals("12m", formatter.format(12.0))
+        assertEquals("1.2km", formatter.format(1200.0))
+        assertEquals("12m", formatter.format(12.0))
+    }
 }
