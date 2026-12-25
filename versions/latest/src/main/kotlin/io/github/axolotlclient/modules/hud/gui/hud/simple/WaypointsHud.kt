@@ -36,6 +36,7 @@ import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.waypoints.Waypoint
+import io.github.axolotlclient.util.DistanceFormatter
 import io.github.axolotlclient.modules.waypoints.WaypointManager
 import io.github.axolotlclient.modules.waypoints.WaypointsScreen
 import io.github.axolotlclient.util.Util
@@ -317,16 +318,9 @@ class WaypointsHud : TextHudEntry(60, 13, true) {
         }
 
         /** Compact block-distance formatting: 42m below 1k, 1.2km above. Shared with the tracers. */
+        private val distanceFormatter = DistanceFormatter(Locale.ROOT, "m")
+
         @JvmStatic
-        fun formatDistance(distance: Double): String {
-            if (distance < 1000) {
-                return distance.roundToInt().toString() + "m"
-            }
-            // Locale.ROOT pins the output regardless of the OS locale (a German or Arabic system
-            // must not change HUD/tracer label text); the comma replace stays as belt-and-braces.
-            // The trailing "m" is appended here — the pattern's "k" alone used to leave the label
-            // as "1.2k" while the javadoc (and the tracers) promise "1.2km".
-            return String.format(Locale.ROOT, "%.1fk", distance / 1000).replace(',', '.') + "m"
-        }
+        fun formatDistance(distance: Double): String = distanceFormatter.format(distance)
     }
 }
