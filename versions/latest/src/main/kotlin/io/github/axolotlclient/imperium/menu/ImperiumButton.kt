@@ -99,11 +99,35 @@ class ImperiumButton(
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
 
-		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), radius)
-		Theme.roundOutline(
-			graphics, x, y, w, h,
-			if (isFocused) Theme.ACCENT_HALF else lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), radius
+		val palette = ButtonVisualState.Palette(
+			fill = Theme.LAYER,
+			fillHover = Theme.PRIMARY_HOVER,
+			fillPressed = Theme.PANEL_RAISED,
+			border = Theme.COMPONENT,
+			borderHover = Theme.ACCENT_SOFT,
+			borderFocus = Theme.ACCENT_HOT,
+			text = Theme.TEXT,
+			textSecondary = Theme.TEXT_SECONDARY,
+			textDisabled = Theme.TEXT_DISABLED,
 		)
+		val state = ButtonVisualState.of(
+			palette,
+			focused = isFocused,
+			hovered = hovered,
+			pressed = pressed,
+			disabled = !isActive,
+			hoverT = t,
+		)
+
+		Theme.roundRect(graphics, x, y, w, h, state.fill, radius)
+		Theme.roundOutline(graphics, x, y, w, h, state.border, radius)
+		if (state.ringWidth > 0) {
+			val rw = state.ringWidth
+			graphics.`br$outlineRectRoundVarying`(
+				x - rw, y - rw, w + rw * 2, h + rw * 2,
+				Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+			)
+		}
 
 		val font = Minecraft.getInstance().font
 		val text = ImperiumFonts.truncate(font, message.string, w - 8, ImperiumFonts.BARLOW_SEMIBOLD)
@@ -111,7 +135,7 @@ class ImperiumButton(
 			font, ImperiumFonts.semibold(text),
 			x + w / 2 - ImperiumFonts.width(font, text, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
 			y + (h - font.lineHeight + 1) / 2,
-			if (t > 0.5f || isFocused) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			state.text, false
 		)
 		pose.popMatrix()
 	}
@@ -133,21 +157,6 @@ class ImperiumButton(
 		if (current < target) minOf(target, current + amount) else maxOf(target, current - amount)
 
 	private fun easeOut(t: Float): Float = 1f - (1f - t) * (1f - t)
-
-	private fun lerpColor(from: Int, to: Int, t: Float): Int {
-		if (t <= 0f) return from
-		if (t >= 1f) return to
-		val fa = (from ushr 24) and 0xFF
-		val fr = (from ushr 16) and 0xFF
-		val fg = (from ushr 8) and 0xFF
-		val fb = from and 0xFF
-		val ta = (to ushr 24) and 0xFF
-		val tr = (to ushr 16) and 0xFF
-		val tg = (to ushr 8) and 0xFF
-		val tb = to and 0xFF
-		return ((fa + (ta - fa) * t).toInt() shl 24) or ((fr + (tr - fr) * t).toInt() shl 16) or
-			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
-	}
 
 	companion object {
 		private const val HOVER_MS = 0.2f
