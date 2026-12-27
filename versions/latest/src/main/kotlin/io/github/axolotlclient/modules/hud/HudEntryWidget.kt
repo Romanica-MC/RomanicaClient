@@ -119,7 +119,7 @@ class HudEntryWidget(private val entry: HudEntry) : Renderable, GuiEventListener
         if (keyCode == InputConstants.KEY_SPACE) {
             moving = true
         } else if (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER) {
-            mc.gui.setScreen(ConfigStyles.createScreen(mc.gui.screen(), entry.getCategory()))
+            mc.gui.setScreen(ConfigStyles.createScreen(mc.gui.screen(), "general"))
         } else if (keyCode == InputConstants.KEY_DELETE) {
             entry.setEnabled(false)
         } else {
