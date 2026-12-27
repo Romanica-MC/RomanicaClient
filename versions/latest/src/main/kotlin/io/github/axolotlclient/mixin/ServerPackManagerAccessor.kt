@@ -23,6 +23,7 @@
 package io.github.axolotlclient.mixin
 
 import net.minecraft.client.resources.server.PackDownloader
+import net.minecraft.client.resources.server.PackLoadFeedback
 import net.minecraft.client.resources.server.ServerPackManager
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.Mutable
@@ -32,6 +33,19 @@ import org.spongepowered.asm.mixin.gen.Accessor
 interface ServerPackManagerAccessor {
 
     @Accessor("downloader")
+    fun `axolotlclient$getDownloader`(): PackDownloader?
+
+    @Accessor("downloader")
     @Mutable
     fun `axolotlclient$setDownloader`(downloader: PackDownloader)
+
+    @Accessor("packLoadFeedback")
+    fun `axolotlclient$getPackLoadFeedback`(): PackLoadFeedback?
+
+    @Accessor("packLoadFeedback")
+    @Mutable
+    fun `axolotlclient$setPackLoadFeedback`(feedback: PackLoadFeedback)
+
+    @Accessor("packPromptStatus")
+    fun `axolotlclient$getPromptStatus`(): ServerPackManager.PackPromptStatus?
 }

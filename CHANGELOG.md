@@ -25,6 +25,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ### Changed
 
+- Rejoining a server whose resource pack did not change no longer reloads every texture: the identical pack stays loaded between sessions until a server sends a different one (issue #125).
 - Upstream AxolotlClient social API is hard-disabled at compile time (`Constants.ENABLED=false`): no socket or HTTP traffic to `api.axolotlclient.com`, and its config category is no longer shown. The upstream news/version-check button, if ever shown, now links to romanica.net.
 
 ### Fixed
