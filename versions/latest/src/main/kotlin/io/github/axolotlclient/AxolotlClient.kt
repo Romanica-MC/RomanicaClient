@@ -116,6 +116,9 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Feed the common CompassHud waypoint markers from the latest-side WaypointManager.
         CompassWaypointMarkers.init()
 
+        // Skip the full texture reload when a server re-pushes the pack already loaded (issue #125).
+        io.github.axolotlclient.util.ServerPackSkip.init()
+
         init(Notifications.getInstance())
         // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
         // instance init() above sets — registering it in addBuiltinModules crashed startup.
