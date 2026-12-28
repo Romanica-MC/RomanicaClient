@@ -1146,6 +1146,8 @@
 	"imperium.menu.search": "Search modules...",
 	"imperium.menu.no_results": "No modules match",
 	"imperium.menu.edit_hud": "Edit HUD",
+	"imperium.pause.imperium_client": "Imperium Client",
+	"imperium.pause.hud_editor": "HUD Editor",
 	"imperium.menu.profiles": "Profiles",
 	"imperium.menu.all_settings": "All Settings",
 	"imperium.menu.store": "Store",

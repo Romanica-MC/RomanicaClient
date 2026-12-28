@@ -26,6 +26,7 @@
       "io.github.axolotlclient.ImperiumMenuGameTest",
       "io.github.axolotlclient.CarvedThemeGameTest",
       "io.github.axolotlclient.HudEditorGameTest",
+      "io.github.axolotlclient.PauseScreenButtonsGameTest",
       "io.github.axolotlclient.InventorySearchGameTest",
       "io.github.axolotlclient.ImperiumProtocolGameTest",
       "io.github.axolotlclient.GatedModulesGameTest",
