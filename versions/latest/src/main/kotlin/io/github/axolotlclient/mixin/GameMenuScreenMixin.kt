@@ -1,8 +1,6 @@
 /*
  * Copyright © 2024 moehreag <moehreag@gmail.com> & Contributors
  *
- * This file is part of AxolotlClient.
- *
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
  * License as published by the Free Software Foundation; either
@@ -23,8 +21,8 @@
 package io.github.axolotlclient.mixin
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation
-import com.llamalad7.mixinextras.sugar.Local
+import com.llamad7.mixinextras.injector.wrapoperation.Operation
+import com.llamad7.mixinextras.sugar.Local
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfigCommon
@@ -32,6 +30,7 @@ import io.github.axolotlclient.api.API
 import io.github.axolotlclient.api.APIOptions
 import io.github.axolotlclient.api.ChatsSidebar
 import io.github.axolotlclient.api.FriendsScreen
+import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
@@ -92,6 +91,21 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                         )
                     }
                 }
+            )
+            // Add Imperium Client button
+            addRenderableWidget(
+                Button.builder(
+                    Component.translatable("imperiumclient.pause.imperium_client"),
+                    { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
+                ).bounds(10, buttonY, 150, 20).build()
+            )
+            buttonY -= 25
+            // Add HUD Editor button
+            addRenderableWidget(
+                Button.builder(
+                    Component.translatable("imperiumclient.pause.hud_editor"),
+                    { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
+                ).bounds(10, buttonY, 150, 20).build()
             )
         }
     }
