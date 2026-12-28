@@ -364,5 +364,12 @@
 	"rankhud.rank_up": "Ahora eres %s.",
 	"imperiumclient.pause.imperium_client": "Imperium Client",
 	"imperiumclient.pause.hud_editor": "Editor de HUD",
-	"imperiumclient.pause.themes": "Temas"
+	"imperiumclient.pause.themes": "Temas",
+	"imperium.theme.title": "Temas",
+	"imperium.theme.new": "Nuevo tema",
+	"imperium.theme.edit": "Editar colores",
+	"imperium.theme.edit_title": "Editar tema",
+	"imperium.theme.pick_color": "Elegir color",
+	"imperium.theme.reset": "Restablecer",
+	"imperium.theme.active": "Activo"
 }
