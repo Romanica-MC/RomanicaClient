@@ -61,9 +61,8 @@ class PerformanceModsTest {
         val own = PerformanceMods.ownership("hide_distant_entities", emptySet())
         assertTrue(own.owned)
         assertNull(own.handledByModId)
-        // entity_render_distance is not handled: it stays a plain IntegerOption (the config
-        // UI registers no forceable integer widget) and is inert while hide_distant_entities
-        // is off.
+        // entity_render_distance is only handled when EntityCulling is loaded; with no
+        // duplicate mod it stays owned.
         val other = PerformanceMods.ownership("entity_render_distance", setOf("sodium"))
         assertTrue(other.owned)
         assertNull(other.handledByModId)
@@ -74,10 +73,12 @@ class PerformanceModsTest {
         val own = PerformanceMods.ownership("hide_distant_entities", setOf(PerformanceMods.ENTITY_CULLING))
         assertFalse(own.owned)
         assertEquals(PerformanceMods.ENTITY_CULLING, own.handledByModId)
-        // entity_render_distance is not in HANDLED_OPTIONS, so it stays owned.
+        // entity_render_distance is also handled by EntityCulling (same distance culling
+        // feature), though it is not force-off (no forceable integer widget is registered
+        // in the config UI).
         val other = PerformanceMods.ownership("entity_render_distance", setOf(PerformanceMods.ENTITY_CULLING))
-        assertTrue(other.owned)
-        assertNull(other.handledByModId)
+        assertFalse(other.owned)
+        assertEquals(PerformanceMods.ENTITY_CULLING, other.handledByModId)
     }
 
     @Test

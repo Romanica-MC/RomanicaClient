@@ -58,10 +58,10 @@ Things that have already cost time on 26.3. Read before touching input, networki
   init via `FabricLoader.isModLoaded`, and exposes their ownership over the built-in performance
   options. `hide_distant_entities` is handled by EntityCulling: with EntityCulling loaded it is
   force-off with the `performance.handled_by` reason, because EntityCulling already culls entities
-  that cannot be seen (never fight a second culler). `entity_render_distance` stays a plain
-  IntegerOption (the config UI registers no forceable integer widget) and is inert while
-  `hide_distant_entities` is off. All other
-  performance options stay owned.
+  that cannot be seen (never fight a second culler). `entity_render_distance` is also reported
+  as handled by EntityCulling (same distance culling feature) but is not force-off (the config
+  UI registers no forceable integer widget) and is inert while `hide_distant_entities` is off.
+  All other performance options stay owned.
 
 ## Server protocol
 

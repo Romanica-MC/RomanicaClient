@@ -35,9 +35,9 @@ import net.fabricmc.loader.api.FabricLoader;
  * Pins the mod-detection layer (issue #187): the runtime snapshot must match
  * FabricLoader.isModLoaded for every supported perf mod id, the ownership view must
  * report the options owned in the gametest environment (no perf mod is loaded there),
- * and the handled-by mapping (hide_distant_entities handled
- * by EntityCulling; entity_render_distance stays a plain IntegerOption) must be exposed
- * through the pure ownership function.
+ * and the handled-by mapping (hide_distant_entities / entity_render_distance handled
+ * by EntityCulling; entity_render_distance is exposed as handled but not force-off)
+ * must be exposed through the pure ownership function.
  */
 public class PerformanceModsGameTest implements FabricClientGameTest {
 
@@ -82,16 +82,18 @@ public class PerformanceModsGameTest implements FabricClientGameTest {
 			"hide_distant_entities must be handled by EntityCulling, got " + own.getHandledByModId());
 
 		PerformanceMods.OptionOwnership other = PerformanceMods.ownership("entity_render_distance", loaded);
-		check(other.getOwned(), "entity_render_distance must stay owned: it is not force-off");
-		check(other.getHandledByModId() == null, "entity_render_distance must not have a handled-by mod");
+		check(!other.getOwned(), "entity_render_distance must be handled by EntityCulling when it is loaded");
+		check(PerformanceMods.ENTITY_CULLING.equals(other.getHandledByModId()),
+			"entity_render_distance must be handled by EntityCulling, got " + other.getHandledByModId());
 	}
 
 	private void testConfigPathOptions() {
 		AxolotlClientConfigCommon config = AxolotlClient.config();
 
-		// Only hide_distant_entities is forceable (the config UI registers no forceable
-		// integer widget), so the handled-by force-off can be applied to it; in the
-		// gametest environment no duplicate mod is loaded, so it must stay usable.
+		// hide_distant_entities is the only option with a forceable widget, so the handled-by
+		// force-off can be applied to it; in the gametest environment no duplicate mod is
+		// loaded, so it must stay usable. entity_render_distance is exposed as handled by
+		// EntityCulling but is not force-off (no forceable integer widget is registered).
 		ForceableBooleanOption hideDistantEntities = config.hideDistantEntities;
 		check(hideDistantEntities != null && !hideDistantEntities.isForceOff(),
 			"hide_distant_entities must not be force-off without EntityCulling");
