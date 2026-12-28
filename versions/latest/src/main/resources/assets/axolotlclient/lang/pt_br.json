@@ -121,6 +121,7 @@
 	"spyglass_opacity.tooltip": "Quão opaca é a sobreposição da mira da luneta.<br>100 é o padrão, 0 a esconde.",
 	"frost_opacity": "Opacidade da sobreposição de geada (%)",
 	"frost_opacity.tooltip": "Quão opaca é a sobreposição de geada da neve fofa.<br>100 é o padrão, 0 a esconde.",
+	"farming.kept_bottom": "Kept the bottom block",
 	"farming.prevent_breaking_bottom_cane": "Proteger a cana-de-açúcar de baixo",
 	"farming.prevent_breaking_bottom_cane.tooltip": "Impede quebrar o bloco de baixo de um talo de cana-de-açúcar<br>enquanto ainda cresce cana acima dele, para que um clique errado<br>não destrua a planta inteira.",
 	"farming.prevent_breaking_bottom_bamboo": "Proteger o bambu de baixo",

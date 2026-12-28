@@ -121,6 +121,7 @@
 	"spyglass_opacity.tooltip": "Wie deckend das Zielfernrohr-Overlay des Fernrohrs ist.<br>100 entspricht Vanille, 0 blendet es aus.",
 	"frost_opacity": "Deckkraft des Frost-Overlays (%)",
 	"frost_opacity.tooltip": "Wie deckend das Frost-Overlay von Pulverschnee ist.<br>100 entspricht Vanille, 0 blendet es aus.",
+	"farming.kept_bottom": "Kept the bottom block",
 	"farming.prevent_breaking_bottom_cane": "Unterstes Zuckerrohr schützen",
 	"farming.prevent_breaking_bottom_cane.tooltip": "Verhindert das Abbauen des untersten Zuckerrohrblocks,<br>solange darüber noch Zuckerrohr wächst, damit ein Fehlklick<br>nicht die ganze Pflanze zerstört.",
 	"farming.prevent_breaking_bottom_bamboo": "Untersten Bambus schützen",

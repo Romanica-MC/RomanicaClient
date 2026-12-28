@@ -51,8 +51,11 @@ class WESelectionHolder private constructor() {
 		/** Parsed and stored (points via `p2`), but not rendered yet. */
 		POLYGON2D("polygon2d"),
 
-		/** Parsed and stored, but not rendered yet. */
-		CYLINDER("cylinder");
+		/** Parsed and stored (points via `p`), but not rendered yet. */
+		CYLINDER("cylinder"),
+
+		/** Convex hull points (id >= 2 via `p`); not rendered yet. */
+		CONVEX("convex");
 
 		companion object {
 			fun byWireName(name: String): Shape? = entries.firstOrNull { it.wireName == name }
@@ -73,6 +76,9 @@ class WESelectionHolder private constructor() {
 
 	/** Polygon2d outline points (`x, z` pairs) and their y bounds from `mm`. */
 	val polygonPoints: MutableList<DoubleArray> = ArrayList()
+
+	/** Convex selection points (ids >= 2 via `p`); the hull is not rendered yet. */
+	val convexPoints: MutableList<DoubleArray> = ArrayList()
 
 	var polygonMinY: Double = 0.0
 		private set
@@ -95,6 +101,7 @@ class WESelectionHolder private constructor() {
 		point0 = null
 		point1 = null
 		polygonPoints.clear()
+		convexPoints.clear()
 		polygonBoundsSet = false
 	}
 
@@ -102,6 +109,8 @@ class WESelectionHolder private constructor() {
 	val isComplete: Boolean
 		get() = if (shape == Shape.CUBOID || shape == Shape.ELLIPSOID) {
 			point0 != null && point1 != null
+		} else if (shape == Shape.CONVEX) {
+			convexPoints.size >= 3
 		} else {
 			polygonPoints.size >= 2 && polygonBoundsSet
 		}
@@ -148,6 +157,7 @@ class WESelectionHolder private constructor() {
 		point0 = null
 		point1 = null
 		polygonPoints.clear()
+		convexPoints.clear()
 		polygonBoundsSet = false
 	}
 
@@ -185,6 +195,9 @@ class WESelectionHolder private constructor() {
 			point0 = pos
 		} else if (id == 1) {
 			point1 = pos
+		}
+		if (shape == Shape.CONVEX) {
+			convexPoints.add(pos)
 		}
 	}
 

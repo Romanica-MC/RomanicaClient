@@ -39,6 +39,7 @@ import net.minecraft.client.renderer.rendertype.LayeringTransform
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.resources.Identifier
+import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.shapes.VoxelShape
 import java.util.function.Function
 
@@ -110,12 +111,20 @@ object DrawUtil {
     @JvmStatic
     fun drawOutlines(bufferSource: Function<RenderType, VertexConsumer>, pose: PoseStack.Pose, shape: VoxelShape) {
         if (AxolotlClient.config().enableCustomOutlines.get() && shouldDrawFill()) {
-            val color = AxolotlClient.config().outlineFillColor.get().toInt()
+            // outline_highlight_mode VOXELS: fill the actual VoxelShape of the targeted
+            // block (stairs, slabs, ...) instead of the full cube.
+            val shapeToDraw = if (AxolotlClient.config().outlineHighlightMode.get() == AxolotlClientConfigCommon.OutlineHighlightMode.VOXELS) {
+                resolveTargetShape() ?: shape
+            } else {
+                shape
+            }
+            trackFillTarget()
+            val color = withAlpha(AxolotlClient.config().outlineFillColor.get().toInt(), currentFillAlpha())
             val x = 0
             val y = 0
             val z = 0
             val consumer = bufferSource.apply(QUADS)
-            shape.forAllBoxes { x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double ->
+            shapeToDraw.forAllBoxes { x1: Double, y1: Double, z1: Double, x2: Double, y2: Double, z2: Double ->
                 fillOutlineQuads(
                     consumer, pose, (x1 + x).toFloat(), (x2 + x).toFloat(),
                     (y1 + y).toFloat(), (y2 + y).toFloat(),
@@ -124,6 +133,51 @@ object DrawUtil {
                 )
             }
         }
+    }
+
+    // --- Block overlay fill: target tracking, voxel shape resolution and fade ---
+
+    private var fillTargetPos: net.minecraft.core.BlockPos? = null
+    private var fillStartNs = 0L
+
+    /** Tracks the targeted block so the fill can fade in when the target changes. */
+    private fun trackFillTarget() {
+        val hit = Minecraft.getInstance().hitResult ?: return
+        if (hit !is BlockHitResult) return
+        val target = hit.blockPos
+        if (target != fillTargetPos) {
+            fillTargetPos = target
+            fillStartNs = System.nanoTime()
+        }
+    }
+
+    /**
+     * Fill alpha: eases in from 0 over [AxolotlClient.config] outline_fade_duration_s when
+     * the target changes (0 while the fade is running, 1 once it finished).
+     */
+    private fun currentFillAlpha(): Float {
+        val duration = AxolotlClient.config().outlineFadeDuration.get()
+        if (duration <= 0f || fillTargetPos == null) return 1f
+        val elapsed = (System.nanoTime() - fillStartNs) / 1_000_000_000.0
+        val t = ((elapsed / duration.toDouble()).coerceIn(0.0, 1.0)).toFloat()
+        val eased = t * t * (3f - 2f * t)
+        return eased
+    }
+
+    /** The actual VoxelShape of the currently targeted block, or null without a hit. */
+    private fun resolveTargetShape(): VoxelShape? {
+        val hit = Minecraft.getInstance().hitResult ?: return null
+        if (hit !is BlockHitResult) return null
+        val level = Minecraft.getInstance().level ?: return null
+        return level.getBlockState(hit.blockPos).getShape(level, hit.blockPos)
+    }
+
+    private fun withAlpha(color: Int, alpha: Float): Int {
+        val r = (color shr 16) and 0xFF
+        val g = (color shr 8) and 0xFF
+        val b = color and 0xFF
+        val a = ((color ushr 24) and 0xFF).toInt() * alpha
+        return ((a.toInt() and 0xFF) shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     /**

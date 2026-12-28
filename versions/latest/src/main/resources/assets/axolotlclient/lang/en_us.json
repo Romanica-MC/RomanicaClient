@@ -121,6 +121,7 @@
 	"spyglass_opacity.tooltip": "How opaque the spyglass scope overlay is.<br>100 is vanilla, 0 hides it.",
 	"frost_opacity": "Frost Overlay Opacity (%)",
 	"frost_opacity.tooltip": "How opaque the powder-snow frost overlay is.<br>100 is vanilla, 0 hides it.",
+	"farming.kept_bottom": "Kept the bottom block",
 	"farming.prevent_breaking_bottom_cane": "Protect Bottom Sugar Cane",
 	"farming.prevent_breaking_bottom_cane.tooltip": "Blocks breaking the bottom block of a sugar cane stalk<br>while cane still grows above it, so a misclick cannot<br>destroy the whole plant.",
 	"farming.prevent_breaking_bottom_bamboo": "Protect Bottom Bamboo",
