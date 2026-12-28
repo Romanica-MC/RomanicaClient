@@ -32,6 +32,7 @@ import io.github.axolotlclient.AxolotlClientConfigCommon.UiFont;
 import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.UrlOpener;
 import io.github.axolotlclient.imperium.account.AccountScreen;
+import io.github.axolotlclient.imperium.account.CosmeticsPageModel;
 import io.github.axolotlclient.imperium.account.FakeAccountOverviewApi;
 import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
@@ -109,6 +110,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.takeScreenshot("imperium-menu-scale2");
 			storePillOpensTheStore(context);
 			accountPillOpensTheAccountScreen(context);
+			cosmeticsSectionInShell(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -552,6 +554,148 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return screen;
 		}
 		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
+	}
+
+	/**
+	 * Issue #160: the Cosmetics footer entry opens an in-shell page on the same
+	 * ImperiumMenuScreen, renders four equipped slots and owned cosmetics grouped by slot
+	 * from the existing AccountOverviewState model (injected fake API), keeps offline,
+	 * unreachable and empty states honest, and Back/Escape return to the module grid.
+	 */
+	private void cosmeticsSectionInShell(ClientGameTestContext context) {
+		ClientApi.CosmeticsSnapshot cosmetics = new ClientApi.CosmeticsSnapshot(
+			List.of("hat_crown", "hat_halo", "trail_flame", "kill_boom", "mystery"),
+			"trail_flame", "hat_crown", "kill_boom", null);
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(1234.5, 20.0, 0.0, 3.25);
+		FakeAccountOverviewApi fake = new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(cosmetics), new ClientApi.FetchResult.Ok<>(balances));
+		context.setScreen(() -> new ImperiumMenuScreen(null, fake));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumMenuScreen),
+			"the Cosmetics entry must open the page inside ImperiumMenuScreen");
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the Cosmetics footer entry must open the in-shell Cosmetics page");
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"the Cosmetics page must not open the settings panel");
+		check("ready".equals(context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName())),
+			"seeded cosmetics must map to the ready state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()) == 4,
+			"all four equipped slots must render, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()) == 4,
+			"owned cosmetics must group into 4 slots (hat, trail, kill, other), got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()));
+		List<String> activeIds = context.computeOnClient(mc -> menu(mc).cosmeticsActiveIds());
+		check(activeIds.containsAll(List.of("hat_crown", "trail_flame", "kill_boom")) && activeIds.size() == 3,
+			"the active marker must follow the equipped ids, got " + activeIds);
+		List<String> texts = context.computeOnClient(mc -> menu(mc).cosmeticsPageTexts());
+		String activeLabel = context.computeOnClient(
+			mc -> Component.translatable("imperium.account.cosmetics.active").getString());
+		check(texts.contains("Hat Crown") && texts.contains("Trail Flame") && texts.contains("Kill Boom"),
+			"the page must render pretty cosmetic ids, got " + texts);
+		check(texts.stream().anyMatch(t -> t.endsWith(activeLabel)),
+			"the page must mark the equipped item with the active label '" + activeLabel + "', got " + texts);
+		check(texts.contains(Component.translatable("imperium.account.cosmetics.hat").getString()),
+			"the grouped owned list must label the hat slot, got " + texts);
+		int[] band = context.computeOnClient(mc -> menu(mc).cosmeticsPageBand());
+		int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+		check(band[1] > band[0] && band[0] > 0 && band[1] <= guiHeight,
+			"the Cosmetics page band must be inside the window, got [" + band[0] + "," + band[1] + ") height=" + guiHeight);
+		context.takeScreenshot("imperium-cosmetics-overview");
+
+		withGuiScale(context, 3, () -> {
+			context.waitTicks(5);
+			check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+				"the Cosmetics page must stay open after a GUI scale change");
+			context.takeScreenshot("imperium-cosmetics-scale3");
+		});
+
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPageBackCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the Back pill must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumMenuScreen),
+			"Back must stay inside the shell");
+		check(context.computeOnClient(mc -> menu(mc).visibleEntries().size()) > 20,
+			"Back must restore the module grid");
+
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"openCosmeticsPage should reopen the page");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the first Escape must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumMenuScreen),
+			"closing the Cosmetics page must keep the menu open");
+
+		FakeAccountOverviewApi offline = new FakeAccountOverviewApi(
+			ClientApi.FetchResult.AuthUnavailable.INSTANCE, ClientApi.FetchResult.AuthUnavailable.INSTANCE);
+		context.setScreen(() -> new ImperiumMenuScreen(null, offline));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(5);
+		check("unavailable:OFFLINE".equals(context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName())),
+			"not signed in must map to the OFFLINE state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName()));
+		String offlineText = context.computeOnClient(
+			mc -> Component.translatable(CosmeticsPageModel.OFFLINE_KEY).getString());
+		List<String> offlineTexts = context.computeOnClient(mc -> menu(mc).cosmeticsPageTexts());
+		check(offlineTexts.stream().anyMatch(t -> t.contains(offlineText) || offlineText.contains(t)),
+			"the offline state must show its honest message, got " + offlineTexts);
+		context.takeScreenshot("imperium-cosmetics-offline");
+
+		FakeAccountOverviewApi network = new FakeAccountOverviewApi(
+			ClientApi.FetchResult.NetworkError.INSTANCE, ClientApi.FetchResult.NetworkError.INSTANCE);
+		context.setScreen(() -> new ImperiumMenuScreen(null, network));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(5);
+		check("unavailable:NETWORK".equals(context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName())),
+			"an unreachable API must map to the NETWORK state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName()));
+		context.takeScreenshot("imperium-cosmetics-network");
+
+		FakeAccountOverviewApi empty = new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(new ClientApi.CosmeticsSnapshot(List.of(), null, null, null, null)),
+			new ClientApi.FetchResult.Ok<>(new ClientApi.BalancesSnapshot(0.0, 0.0, 0.0, 0.0)));
+		context.setScreen(() -> new ImperiumMenuScreen(null, empty));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(5);
+		check("empty".equals(context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName())),
+			"no owned cosmetics must map to the empty state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsPageStateName()));
+		context.takeScreenshot("imperium-cosmetics-empty");
+
+		setTheme(context, MenuTheme.CLASSIC);
+		context.setScreen(() -> new ImperiumMenuScreen(null, fake));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		clickGui(context, context.computeOnClient(mc -> menu(mc).legacyCosmeticsButtonCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the legacy menu Cosmetics button must open the in-shell page");
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumMenuScreen),
+			"the legacy Cosmetics page must stay inside ImperiumMenuScreen");
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPageBackCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"legacy Back must restore the module grid");
+		setTheme(context, MenuTheme.IMPERIUM);
+
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
 	}
 
 	/**
