@@ -2207,7 +2207,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// Inline settings panel metrics (all inside the content area, right of the sidebar).
 		private const val SETTINGS_TITLE_H = 20
-		private const val SETTINGS_ROW_H = 22
+		private const val SETTINGS_ROW_H = MenuMetrics.SETTINGS_ROW_HEIGHT_PX
 		private const val PREVIEW_H = 40
 		private const val PREVIEW_GAP = 6
 		private const val SETTINGS_HEADER_H = 16

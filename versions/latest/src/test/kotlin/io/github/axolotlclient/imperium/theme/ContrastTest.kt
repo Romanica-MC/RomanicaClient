@@ -25,21 +25,28 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 
 /**
- * Contrast audit for the Imperium text ramp (issue #113, part of #23 readability).
+ * Contrast audit for the Imperium text ramp (issues #113/#172, part of #23 readability).
  *
  * Every text token is alpha-composited over each surface it is actually drawn on
  * (the text colour's own alpha is NOT ignored) and checked against the WCAG
- * thresholds: body text (TEXT, TEXT_SECONDARY, TEXT_ACCENT) >= 4.5:1,
+ * thresholds: body text (TEXT, TEXT_SECONDARY, TEXT_ACCENT, BLOCKED_TAG) >= 4.5:1,
  * secondary text (TEXT_TERTIARY, TEXT_DISABLED) >= 3:1.
+ *
+ * The surfaces include the flat tokens AND the composite surfaces the shell really
+ * draws on: card bodies over the screen surface, setting rows over a card, the
+ * sidebar layer over the surface, and card hover over the card. This pins the
+ * "no grey text on tinted navy" rule: a token change that drops contrast on any
+ * composite fails the test.
  */
 class ContrastTest {
 
 	@TestFactory
-	fun textTokensMeetContrastOnAllSurfaces(): List<DynamicTest> {
+	fun textTokensMeetContrastOnAllDrawnSurfaces(): List<DynamicTest> {
 		val body = listOf(
 			"TEXT" to ImperiumTheme.TEXT,
 			"TEXT_SECONDARY" to ImperiumTheme.TEXT_SECONDARY,
 			"TEXT_ACCENT" to ImperiumTheme.TEXT_ACCENT,
+			"BLOCKED_TAG" to ImperiumTheme.BLOCKED_TAG,
 		)
 		val secondary = listOf(
 			"TEXT_TERTIARY" to ImperiumTheme.TEXT_TERTIARY,
@@ -51,7 +58,7 @@ class ContrastTest {
 			"FIELD" to ImperiumTheme.FIELD,
 			"SURFACE" to ImperiumTheme.SURFACE,
 			"CHIP" to ImperiumTheme.CHIP,
-		)
+		) + drawnSurfaces()
 
 		val tests = mutableListOf<DynamicTest>()
 		for ((name, color) in body) {
@@ -77,6 +84,30 @@ class ContrastTest {
 			}
 		}
 		return tests
+	}
+
+	/**
+	 * The composite surfaces the shell actually draws on: card bodies over the screen
+	 * surface, setting rows over a card, the sidebar layer over the surface, and card
+	 * hover over the card. Derived with [composite], the shared alpha-blending helper.
+	 */
+	private fun drawnSurfaces(): List<Pair<String, Int>> {
+		val card = composite(ImperiumTheme.CARD_BG, ImperiumTheme.SURFACE)
+		return listOf(
+			"CARD" to card,
+			"ROW" to composite(ImperiumTheme.ROW_BG, card),
+			"SIDEBAR" to composite(ImperiumTheme.LAYER, ImperiumTheme.SURFACE),
+			"CARD_HOVER" to composite(ImperiumTheme.CARD_HOVER_BG, card),
+		)
+	}
+
+	/** Alpha-blends [top] over [base], keeping the base opaque. */
+	private fun composite(top: Int, base: Int): Int {
+		val alpha = ((top ushr 24) and 0xFF) / 255.0
+		val r = Math.round(((top ushr 16) and 0xFF) * alpha + ((base ushr 16) and 0xFF) * (1 - alpha))
+		val g = Math.round(((top ushr 8) and 0xFF) * alpha + ((base ushr 8) and 0xFF) * (1 - alpha))
+		val b = Math.round((top and 0xFF) * alpha + (base and 0xFF) * (1 - alpha))
+		return 0xFF000000.toInt() or (r.toInt() shl 16) or (g.toInt() shl 8) or b.toInt()
 	}
 
 	companion object {
