@@ -56,9 +56,11 @@ Things that have already cost time on 26.3. Read before touching input, networki
 - `io.github.axolotlclient.imperium.performance.PerformanceMods` detects the supported performance mods
   (Sodium, Lithium, EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra and Iris) at client
   init via `FabricLoader.isModLoaded`, and exposes their ownership over the built-in performance
-  options. `hide_distant_entities` and `entity_render_distance` are handled by EntityCulling: with
-  EntityCulling loaded they are force-off with the `performance.handled_by` reason, because
-  EntityCulling already culls entities that cannot be seen (never fight a second culler). All other
+  options. `hide_distant_entities` is handled by EntityCulling: with EntityCulling loaded it is
+  force-off with the `performance.handled_by` reason, because EntityCulling already culls entities
+  that cannot be seen (never fight a second culler). `entity_render_distance` stays a plain
+  IntegerOption (the config UI registers no forceable integer widget) and is inert while
+  `hide_distant_entities` is off. All other
   performance options stay owned.
 
 ## Server protocol

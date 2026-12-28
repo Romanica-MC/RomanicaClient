@@ -22,7 +22,6 @@ package io.github.axolotlclient.imperium.performance
 
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.util.options.ForceableBooleanOption
-import io.github.axolotlclient.util.options.ForceableIntegerOption
 import net.fabricmc.loader.api.FabricLoader
 
 /**
@@ -60,13 +59,14 @@ object PerformanceMods {
 
     /**
      * Built-in option keys that another supported mod already provides, as option key ->
-     * mod id. `hide_distant_entities` and `entity_render_distance` are the distance-based
-     * entity hide; EntityCulling already culls entities that cannot be seen, so the built-in
+     * mod id. EntityCulling already culls entities that cannot be seen, so the built-in
      * distance culler must not fight it (never fight a second limiter/culler).
+     * `hide_distant_entities` is the only option with a forceable widget, so it is the only
+     * one force-off with the handled-by reason; `entity_render_distance` is inert while
+     * `hide_distant_entities` is off.
      */
     val HANDLED_OPTIONS: Map<String, String> = mapOf(
-        "hide_distant_entities" to ENTITY_CULLING,
-        "entity_render_distance" to ENTITY_CULLING
+        "hide_distant_entities" to ENTITY_CULLING
     )
 
     /** Lang key used as the handled-by reason on force-off options. */
@@ -90,13 +90,6 @@ object PerformanceMods {
     /** Force-off [option] with the handled-by reason when the duplicate mod is loaded. */
     @JvmStatic
     fun applyOwnership(option: ForceableBooleanOption, optionKey: String, loadedMods: Set<String>) {
-        val own = ownership(optionKey, loadedMods)
-        option.setForceOff(!own.owned, if (own.owned) "" else HANDLED_BY_REASON)
-    }
-
-    /** Force-off [option] with the handled-by reason when the duplicate mod is loaded. */
-    @JvmStatic
-    fun applyOwnership(option: ForceableIntegerOption, optionKey: String, loadedMods: Set<String>) {
         val own = ownership(optionKey, loadedMods)
         option.setForceOff(!own.owned, if (own.owned) "" else HANDLED_BY_REASON)
     }
@@ -161,7 +154,6 @@ object PerformanceMods {
         for (key in HANDLED_OPTIONS.keys) {
             when (key) {
                 "hide_distant_entities" -> applyOwnership(config.hideDistantEntities, key, loadedMods)
-                "entity_render_distance" -> applyOwnership(config.entityRenderDistance, key, loadedMods)
             }
         }
     }

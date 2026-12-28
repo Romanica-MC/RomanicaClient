@@ -21,7 +21,6 @@
 package io.github.axolotlclient.imperium.performance
 
 import io.github.axolotlclient.util.options.ForceableBooleanOption
-import io.github.axolotlclient.util.options.ForceableIntegerOption
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -62,6 +61,9 @@ class PerformanceModsTest {
         val own = PerformanceMods.ownership("hide_distant_entities", emptySet())
         assertTrue(own.owned)
         assertNull(own.handledByModId)
+        // entity_render_distance is not handled: it stays a plain IntegerOption (the config
+        // UI registers no forceable integer widget) and is inert while hide_distant_entities
+        // is off.
         val other = PerformanceMods.ownership("entity_render_distance", setOf("sodium"))
         assertTrue(other.owned)
         assertNull(other.handledByModId)
@@ -72,9 +74,10 @@ class PerformanceModsTest {
         val own = PerformanceMods.ownership("hide_distant_entities", setOf(PerformanceMods.ENTITY_CULLING))
         assertFalse(own.owned)
         assertEquals(PerformanceMods.ENTITY_CULLING, own.handledByModId)
+        // entity_render_distance is not in HANDLED_OPTIONS, so it stays owned.
         val other = PerformanceMods.ownership("entity_render_distance", setOf(PerformanceMods.ENTITY_CULLING))
-        assertFalse(other.owned)
-        assertEquals(PerformanceMods.ENTITY_CULLING, other.handledByModId)
+        assertTrue(other.owned)
+        assertNull(other.handledByModId)
     }
 
     @Test
@@ -85,7 +88,7 @@ class PerformanceModsTest {
     }
 
     @Test
-    fun handableOptionsAreTheForceableBooleanAndIntegerOptions() {
+    fun handledOptionsAreHandledByTheDuplicateMod() {
         for ((key, modId) in PerformanceMods.HANDLED_OPTIONS) {
             val own = PerformanceMods.ownership(key, setOf(modId))
             assertFalse(own.owned)
@@ -109,15 +112,6 @@ class PerformanceModsTest {
         PerformanceMods.applyOwnership(option, "hide_distant_entities", emptySet())
         assertFalse(option.isForceOff)
         assertEquals(true, option.get())
-    }
-
-    @Test
-    fun applyOwnershipDisablesTheIntegerOptionWithTheReason() {
-        val option = ForceableIntegerOption("entity_render_distance", 64, 16, 128)
-        PerformanceMods.applyOwnership(option, "entity_render_distance", setOf(PerformanceMods.ENTITY_CULLING))
-        assertTrue(option.isForceOff)
-        assertEquals(64, option.get())
-        assertEquals(PerformanceMods.HANDLED_BY_REASON, option.reason)
     }
 
     @Test

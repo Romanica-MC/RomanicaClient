@@ -40,7 +40,6 @@ import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
 import io.github.axolotlclient.util.options.ForceableBooleanOption
-import io.github.axolotlclient.util.options.ForceableIntegerOption
 import io.github.axolotlclient.util.options.GenericOption
 import net.fabricmc.loader.api.FabricLoader
 
@@ -355,12 +354,13 @@ abstract class AxolotlClientConfigCommon {
     val hideLightningBolts = BooleanOption("hide_lightning_bolts", false)
     @JvmField
     val hideHoppers = BooleanOption("hide_hoppers", false)
-    // The distance-based entity hide (hide_distant_entities + entity_render_distance) is
-    // force-off with a handled-by reason when EntityCulling is loaded (PerformanceMods).
+    // hide_distant_entities is force-off with a handled-by reason when EntityCulling is
+    // loaded (PerformanceMods); entity_render_distance stays a plain IntegerOption and
+    // is inert while hide_distant_entities is off.
     @JvmField
     val hideDistantEntities = ForceableBooleanOption("hide_distant_entities", false)
     @JvmField
-    val entityRenderDistance = ForceableIntegerOption("entity_render_distance", 64, 16, 128)
+    val entityRenderDistance = IntegerOption("entity_render_distance", 64, 16, 128)
 
     // hud_frame_limit (Alpine parity, M3): HUD elements whose content does not change on its
     // own re-record into the GUI render state at most this many times per second; between

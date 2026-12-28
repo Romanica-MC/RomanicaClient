@@ -24,9 +24,9 @@ import java.util.HashSet;
 
 import io.github.axolotlclient.AxolotlClient;
 import io.github.axolotlclient.AxolotlClientConfigCommon;
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption;
 import io.github.axolotlclient.imperium.performance.PerformanceMods;
 import io.github.axolotlclient.util.options.ForceableBooleanOption;
-import io.github.axolotlclient.util.options.ForceableIntegerOption;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.loader.api.FabricLoader;
@@ -35,8 +35,9 @@ import net.fabricmc.loader.api.FabricLoader;
  * Pins the mod-detection layer (issue #187): the runtime snapshot must match
  * FabricLoader.isModLoaded for every supported perf mod id, the ownership view must
  * report the options owned in the gametest environment (no perf mod is loaded there),
- * and the handled-by mapping (hide_distant_entities / entity_render_distance handled
- * by EntityCulling) must be exposed through the pure ownership function.
+ * and the handled-by mapping (hide_distant_entities handled
+ * by EntityCulling; entity_render_distance stays a plain IntegerOption) must be exposed
+ * through the pure ownership function.
  */
 public class PerformanceModsGameTest implements FabricClientGameTest {
 
@@ -81,23 +82,21 @@ public class PerformanceModsGameTest implements FabricClientGameTest {
 			"hide_distant_entities must be handled by EntityCulling, got " + own.getHandledByModId());
 
 		PerformanceMods.OptionOwnership other = PerformanceMods.ownership("entity_render_distance", loaded);
-		check(!other.getOwned(), "entity_render_distance must be handled by EntityCulling when it is loaded");
-		check(PerformanceMods.ENTITY_CULLING.equals(other.getHandledByModId()),
-			"entity_render_distance must be handled by EntityCulling, got " + other.getHandledByModId());
+		check(other.getOwned(), "entity_render_distance must stay owned: it is not force-off");
+		check(other.getHandledByModId() == null, "entity_render_distance must not have a handled-by mod");
 	}
 
 	private void testConfigPathOptions() {
 		AxolotlClientConfigCommon config = AxolotlClient.config();
 
-		// The distance options are the forceable variants, so the handled-by force-off
-		// can be applied to them; in the gametest environment no duplicate mod is
-		// loaded, so they must stay usable.
+		// Only hide_distant_entities is forceable (the config UI registers no forceable
+		// integer widget), so the handled-by force-off can be applied to it; in the
+		// gametest environment no duplicate mod is loaded, so it must stay usable.
 		ForceableBooleanOption hideDistantEntities = config.hideDistantEntities;
-		ForceableIntegerOption entityRenderDistance = config.entityRenderDistance;
 		check(hideDistantEntities != null && !hideDistantEntities.isForceOff(),
 			"hide_distant_entities must not be force-off without EntityCulling");
-		check(entityRenderDistance != null && !entityRenderDistance.isForceOff(),
-			"entity_render_distance must not be force-off without EntityCulling");
+		check(config.entityRenderDistance instanceof IntegerOption,
+			"entity_render_distance must remain a plain IntegerOption");
 	}
 
 	private static void check(boolean condition, String message) {
