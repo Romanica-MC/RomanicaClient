@@ -32,6 +32,8 @@ import io.github.axolotlclient.api.API
 import io.github.axolotlclient.api.APIOptions
 import io.github.axolotlclient.api.ChatsSidebar
 import io.github.axolotlclient.api.FriendsScreen
+import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
@@ -75,6 +77,22 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                 ).bounds(10, buttonY, 75, 20).build()
             )
         }
+
+        val btnW = 98
+        val btnY = widget.y + widget.height + 4
+        addRenderableWidget(
+            ImperiumButton(
+                widget.x, btnY, btnW, 20,
+                Component.translatable("imperium.pause.imperium_client")
+            ) { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
+        )
+        addRenderableWidget(
+            ImperiumButton(
+                widget.x + widget.width - btnW, btnY, btnW, 20,
+                Component.translatable("imperium.pause.hud_editor")
+            ) { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
+        )
+
         if (AxolotlClientConfigCommon.instance().gameMenuScreenOptionButtonMode.get().showButton()) {
             addRenderableWidget(
                 object : Button(

@@ -770,5 +770,7 @@
 	"hud.entry.name": "HUD Entry: %s",
 	"hud.entry.usage": "Prima Espaço para entrar no modo de movimento. Prima Enter para abrir as opções deste módulo.",
 	"hud.entry.usage.move": "Prima Escape ou Espaço para sair do modo de movimento, use teclas de seta para mover este HUD. Prima Enter para abrir as opções deste módulo.",
-	"toggle_fullbright": "Toggle FullBright"
+	"toggle_fullbright": "Toggle FullBright",
+	"imperium.pause.imperium_client": "Cliente Imperium",
+	"imperium.pause.hud_editor": "Editor de HUD"
 }

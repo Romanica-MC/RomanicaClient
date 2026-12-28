@@ -354,5 +354,7 @@
 	"rankhud": "HUD de rank",
 	"rankhud.rank": "Rank: %s",
 	"rankhud.rank_up.title": "Subiu de rank!",
-	"rankhud.rank_up": "Agora você é %s."
+	"rankhud.rank_up": "Agora você é %s.",
+	"imperium.pause.imperium_client": "Cliente Imperium",
+	"imperium.pause.hud_editor": "Editor de HUD"
 }
