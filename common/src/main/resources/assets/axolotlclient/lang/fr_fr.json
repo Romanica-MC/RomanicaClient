@@ -1000,5 +1000,18 @@
 	"imperium.menu.no_results": "Aucun module ne correspond",
 	"imperium.menu.blocked": "Bloqué par ce serveur",
 	"imperium.menu.pin": "Épingler",
-	"imperium.menu.setting_match": "Paramètre : %s"
+	"imperium.menu.setting_match": "Paramètre : %s",
+	"imperium.menu.legion": "Légion",
+	"imperium.legion.title": "Légion",
+	"imperium.legion.back": "Retour",
+	"imperium.legion.status": "Statut",
+	"imperium.legion.name": "Nom",
+	"imperium.legion.level": "Niveau",
+	"imperium.legion.members": "Membres",
+	"imperium.legion.members.value": "%s / %s en ligne",
+	"imperium.legion.power": "Puissance",
+	"imperium.legion.members.list": "Membres connus (%s)",
+	"imperium.legion.members.unknown": "Aucune liste de membres connue pour l'instant.",
+	"imperium.legion.empty": "Vous n'êtes pas dans une légion.",
+	"imperium.legion.empty_hint": "Quand le serveur signalera votre légion, elle apparaîtra ici."
 }

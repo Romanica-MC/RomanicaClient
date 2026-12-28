@@ -771,5 +771,18 @@
 	"hud.entry.name": "HUD Entry: %s",
 	"hud.entry.usage": "Prima Espaço para entrar no modo de movimento. Prima Enter para abrir as opções deste módulo.",
 	"hud.entry.usage.move": "Prima Escape ou Espaço para sair do modo de movimento, use teclas de seta para mover este HUD. Prima Enter para abrir as opções deste módulo.",
-	"toggle_fullbright": "Toggle FullBright"
+	"toggle_fullbright": "Toggle FullBright",
+	"imperium.menu.legion": "Legião",
+	"imperium.legion.title": "Legião",
+	"imperium.legion.back": "Voltar",
+	"imperium.legion.status": "Estado",
+	"imperium.legion.name": "Nome",
+	"imperium.legion.level": "Nível",
+	"imperium.legion.members": "Membros",
+	"imperium.legion.members.value": "%s / %s online",
+	"imperium.legion.power": "Poder",
+	"imperium.legion.members.list": "Membros conhecidos (%s)",
+	"imperium.legion.members.unknown": "Ainda não há lista de membros conhecida.",
+	"imperium.legion.empty": "Não estás numa legião.",
+	"imperium.legion.empty_hint": "Quando o servidor reportar a tua legião, ela aparecerá aqui."
 }
