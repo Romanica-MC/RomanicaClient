@@ -103,6 +103,7 @@
 	"backgroundcolor": "Couleur d'Arrière-Plan (Principal)",
 	"badgeText": "Texte de Badge Personnalisé",
 	"ban_reason": "Cette option est désactivée <br>car elle est connue pour être bannable sur votre serveur actuel.",
+	"performance.handled_by": "Cette option est désactivée <br>car un autre mod la fournit dàjà.",
 	"bar": "Barre",
 	"barColor": "Couleur de la Barre",
 	"beams": "Rayons de Balise",

@@ -38,6 +38,7 @@
       "io.github.axolotlclient.RenderTweaksGameTest",
       "io.github.axolotlclient.PerformanceGameTest",
       "io.github.axolotlclient.PerformanceBenchmarkGameTest",
+      "io.github.axolotlclient.PerformanceModsGameTest",
       "io.github.axolotlclient.MovementEnvelopeGameTest",
       "io.github.axolotlclient.LocalEnforcementGameTest",
       "io.github.axolotlclient.InventoryTweaksGameTest",

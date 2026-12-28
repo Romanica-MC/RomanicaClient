@@ -146,6 +146,10 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         LightLevelOverlay.init()
         // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
         io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
+        // Performance mod detection: snapshot the supported perf mods (Sodium, Lithium,
+        // EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra, Iris) and apply
+        // owned/handled-by ownership to the performance options.
+        io.github.axolotlclient.imperium.performance.PerformanceMods.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")

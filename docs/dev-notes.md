@@ -51,6 +51,16 @@ Things that have already cost time on 26.3. Read before touching input, networki
   `<module>Enabled` or the module's own name). New modules should follow that naming to get a menu toggle.
 - AxolotlClient's social API (friends, chat, accounts) talks to AxolotlClient's servers and defaults to off.
 
+## Performance mods
+
+- `io.github.axolotlclient.imperium.performance.PerformanceMods` detects the supported performance mods
+  (Sodium, Lithium, EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra and Iris) at client
+  init via `FabricLoader.isModLoaded`, and exposes their ownership over the built-in performance
+  options. `hide_distant_entities` and `entity_render_distance` are handled by EntityCulling: with
+  EntityCulling loaded they are force-off with the `performance.handled_by` reason, because
+  EntityCulling already culls entities that cannot be seen (never fight a second culler). All other
+  performance options stay owned.
+
 ## Server protocol
 
 - The ImperiumMC plugin sends and reads **bare UTF-8 JSON** with Bukkit plugin messaging: no length prefix,
