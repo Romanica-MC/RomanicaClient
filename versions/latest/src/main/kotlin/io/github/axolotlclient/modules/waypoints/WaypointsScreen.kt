@@ -39,19 +39,46 @@ import kotlin.math.floor
  * waypoint with its coordinates and dimension, lets the player delete, enable/disable
  * (double-click or button) and add a new waypoint at the current position.
  */
-class WaypointsScreen(private val parent: Screen?) :
+class WaypointsScreen(private val parent: Screen?, private val initialFilter: Filter = Filter.THIS_WORLD) :
     Screen(Component.translatable("waypoints.screen.title")) {
+
+    enum class Filter { THIS_WORLD, ALL }
+
+    var filter: Filter = initialFilter
+        private set
 
     private var list: WaypointListWidget? = null
     private lateinit var deleteButton: Button
     private lateinit var toggleButton: Button
+    private lateinit var thisWorldButton: Button
+    private lateinit var allButton: Button
+
+    private val hasWorld: Boolean
+        get() = minecraft.player != null && minecraft.player!!.level() != null
 
     override fun init() {
-        val list = addRenderableWidget(
-            WaypointListWidget(this, minecraft, width, height, 40, height - 64, 26)
+        if (hasWorld) {
+            val list = addRenderableWidget(
+                WaypointListWidget(this, minecraft, width, height, 64, height - 64, 26)
+            )
+            this.list = list
+            list.populate(filter)
+        }
+
+        // Filter chips: "This world" (current dimension) vs "All".
+        thisWorldButton = addRenderableWidget(
+            Button.builder(Component.translatable("waypoints.filter.this_world")) {
+                filter = Filter.THIS_WORLD
+                refresh()
+            }.bounds(width / 2 - 155, 40, 150, 20).build()
         )
-        this.list = list
-        list.populate()
+        allButton = addRenderableWidget(
+            Button.builder(Component.translatable("waypoints.filter.all")) {
+                filter = Filter.ALL
+                refresh()
+            }.bounds(width / 2 + 5, 40, 150, 20).build()
+        )
+        updateChipStates()
 
         addRenderableWidget(
             Button.builder(Component.translatable("waypoints.add")) {
@@ -64,11 +91,11 @@ class WaypointsScreen(private val parent: Screen?) :
                     )
                 )
             }.bounds(width / 2 - 155, height - 52, 150, 20).build()
-        )
+        ).also { it.active = hasWorld }
 
         toggleButton = addRenderableWidget(
             Button.builder(Component.translatable("waypoints.toggle")) {
-                val entry = list.selected
+                val entry = this@WaypointsScreen.list?.selected
                 if (entry != null) {
                     val wp = entry.waypoint
                     WaypointManager.getInstance().replace(wp, wp.withEnabled(!wp.enabled))
@@ -79,7 +106,7 @@ class WaypointsScreen(private val parent: Screen?) :
 
         deleteButton = addRenderableWidget(
             Button.builder(Component.translatable("selectServer.delete")) {
-                val entry = list.selected
+                val entry = this@WaypointsScreen.list?.selected
                 if (entry != null) {
                     WaypointManager.getInstance().remove(entry.waypoint)
                     refresh()
@@ -96,7 +123,7 @@ class WaypointsScreen(private val parent: Screen?) :
     }
 
     private fun refresh() {
-        minecraft.gui.setScreen(WaypointsScreen(parent))
+        minecraft.gui.setScreen(WaypointsScreen(parent, filter))
     }
 
     private fun select(entry: WaypointEntry) {
@@ -104,8 +131,13 @@ class WaypointsScreen(private val parent: Screen?) :
         updateButtonStates()
     }
 
+    private fun updateChipStates() {
+        thisWorldButton.active = hasWorld && filter != Filter.THIS_WORLD
+        allButton.active = filter != Filter.ALL
+    }
+
     private fun updateButtonStates() {
-        val selected = list!!.selected != null
+        val selected = list?.selected != null
         deleteButton.active = selected
         toggleButton.active = selected
     }
@@ -113,6 +145,9 @@ class WaypointsScreen(private val parent: Screen?) :
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         super.extractRenderState(graphics, mouseX, mouseY, delta)
         graphics.centeredText(font, title, width / 2, 20, -1)
+        if (!hasWorld) {
+            graphics.centeredText(font, Component.translatable("waypoints.no_world"), width / 2, height / 2, 0xFFAAAAAA.toInt())
+        }
     }
 
     private class WaypointListWidget(
@@ -120,8 +155,17 @@ class WaypointsScreen(private val parent: Screen?) :
         entryHeight: Int
     ) : ObjectSelectionList<WaypointEntry>(client, width, bottom - top, top, entryHeight) {
 
-        fun populate() {
-            WaypointManager.getInstance().waypoints.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
+        fun populate(filter: Filter) {
+            val manager = WaypointManager.getInstance()
+            val source = when (filter) {
+                Filter.THIS_WORLD -> {
+                    val player = screen.minecraft.player
+                    val dimension = if (player != null) WaypointsHud.currentDimension(player) else null
+                    if (dimension == null) emptyList() else manager.getForDimension(dimension)
+                }
+                Filter.ALL -> manager.waypoints
+            }
+            source.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
         }
 
         override fun getRowWidth(): Int = super.getRowWidth() + 100
