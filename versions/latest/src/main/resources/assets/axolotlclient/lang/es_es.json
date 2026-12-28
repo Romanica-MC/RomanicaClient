@@ -361,6 +361,8 @@
 	"rankhud": "HUD de rango",
 	"rankhud.rank": "Rango: %s",
 	"rankhud.rank_up.title": "¡Subiste de rango!",
-	"rankhud.rank_up": "Ahora eres %s."
+	"rankhud.rank_up": "Ahora eres %s.",
+	"imperiumclient.pause.imperium_client": "Imperium Client",
+	"imperiumclient.pause.hud_editor": "Editor de HUD",
+	"imperiumclient.pause.themes": "Temas"
 }
-"imperiumclient.pause.imperium_client":"Imperium Client","imperiumclient.pause.hud_editor":"HUD Editor"

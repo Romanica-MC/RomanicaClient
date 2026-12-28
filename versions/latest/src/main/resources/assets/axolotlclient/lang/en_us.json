@@ -323,6 +323,8 @@
 	"rankhud": "Rank HUD",
 	"rankhud.rank": "Rank: %s",
 	"rankhud.rank_up.title": "Rank up!",
-	"rankhud.rank_up": "You are now %s."
+	"rankhud.rank_up": "You are now %s.",
+	"imperiumclient.pause.imperium_client": "Imperium Client",
+	"imperiumclient.pause.hud_editor": "HUD Editor",
+	"imperiumclient.pause.themes": "Themes"
 }
-"imperiumclient.pause.imperium_client":"Imperium Client","imperiumclient.pause.hud_editor":"HUD Editor"
