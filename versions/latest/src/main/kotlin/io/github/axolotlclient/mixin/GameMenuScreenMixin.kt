@@ -32,6 +32,8 @@ import io.github.axolotlclient.api.API
 import io.github.axolotlclient.api.APIOptions
 import io.github.axolotlclient.api.ChatsSidebar
 import io.github.axolotlclient.api.FriendsScreen
+import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
@@ -94,6 +96,22 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                 }
             )
         }
+        // UI v3 pause screen (docs/design/README.md, "Pause screen" row; issue #143): the two
+        // shell entry points sit under the vanilla grid as themed buttons, always visible by
+        // default - game_menu_screen_button_mode keeps controlling only the legacy badge above.
+        val imperiumButtonsY = (widget.y + widget.height + 8).coerceAtMost(height - 20)
+        addRenderableWidget(
+            ImperiumButton(
+                width / 2 - 122, imperiumButtonsY, 120, 20,
+                Component.translatable("imperium.pause.client")
+            ) { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
+        )
+        addRenderableWidget(
+            ImperiumButton(
+                width / 2 + 2, imperiumButtonsY, 120, 20,
+                Component.translatable("imperium.pause.hud_editor")
+            ) { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
+        )
     }
 
     @ModifyArg(

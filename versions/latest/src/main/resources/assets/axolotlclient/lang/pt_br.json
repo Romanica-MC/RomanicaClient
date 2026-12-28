@@ -267,6 +267,8 @@
 	"imperium.menu.search": "Pesquisar módulos...",
 	"imperium.menu.no_results": "Nenhum módulo corresponde",
 	"imperium.menu.edit_hud": "Editar HUD",
+	"imperium.pause.client": "Romanica Client",
+	"imperium.pause.hud_editor": "Editor do HUD",
 	"imperium.menu.profiles": "Perfis",
 	"imperium.menu.all_settings": "Todas as configurações",
 	"imperium.menu.store": "Loja",
