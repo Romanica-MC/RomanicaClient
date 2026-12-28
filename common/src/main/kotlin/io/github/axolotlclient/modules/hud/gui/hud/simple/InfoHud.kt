@@ -249,22 +249,13 @@ class InfoHud : TextHudEntry(60, 13, true), InfoHudRowSource {
 
     override fun getId(): AxoIdentifier = ID
 
-    /** How a row's label is separated from its value (Alpine "brace_style").  */
+    /** How a row's label is set off from its value (Alpine "brace_style"). The shared
+     * row format maps these onto the matching label wrap styles. */
     enum class BraceStyle {
-        COLON {
-            override fun wrap(label: String): String = "$label: "
-        },
-        BRACKETS {
-            override fun wrap(label: String): String = "[$label] "
-        },
-        DASH {
-            override fun wrap(label: String): String = "$label - "
-        },
-        NONE {
-            override fun wrap(label: String): String = "$label "
-        };
-
-        abstract fun wrap(label: String): String
+        COLON,
+        BRACKETS,
+        DASH,
+        NONE;
 
         override fun toString(): String = "infohud.brace_style." + name.lowercase(Locale.ROOT)
     }
