@@ -22,8 +22,6 @@
 
 package io.github.axolotlclient.modules.waypoints
 
-import io.github.axolotlclient.api.SimpleTextInputScreen
-import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Button
@@ -45,6 +43,7 @@ class WaypointsScreen(private val parent: Screen?) :
     private var list: WaypointListWidget? = null
     private lateinit var deleteButton: Button
     private lateinit var toggleButton: Button
+    private lateinit var editButton: Button
 
     override fun init() {
         val list = addRenderableWidget(
@@ -53,17 +52,22 @@ class WaypointsScreen(private val parent: Screen?) :
         this.list = list
         list.populate()
 
+        val smallW = 100
+        val left = width / 2 - 155
+        val mid = width / 2 - 50
+        val right = width / 2 + 55
+
         addRenderableWidget(
             Button.builder(Component.translatable("waypoints.add")) {
-                minecraft.gui.setScreen(
-                    SimpleTextInputScreen(
-                        this,
-                        Component.translatable("waypoints.add.title"),
-                        Component.translatable("waypoints.add.name"),
-                        WaypointsHud::addWaypointAtCurrentPosition
-                    )
-                )
-            }.bounds(width / 2 - 155, height - 52, 150, 20).build()
+                minecraft.gui.setScreen(WaypointEditScreen(this, null))
+            }.bounds(left, height - 52, smallW, 20).build()
+        )
+
+        editButton = addRenderableWidget(
+            Button.builder(Component.translatable("waypoints.edit")) {
+                val entry = list.selected ?: return@builder
+                minecraft.gui.setScreen(WaypointEditScreen(this, entry.waypoint))
+            }.bounds(mid, height - 52, smallW, 20).build()
         )
 
         toggleButton = addRenderableWidget(
@@ -74,7 +78,7 @@ class WaypointsScreen(private val parent: Screen?) :
                     WaypointManager.getInstance().replace(wp, wp.withEnabled(!wp.enabled))
                     refresh()
                 }
-            }.bounds(width / 2 + 5, height - 52, 150, 20).build()
+            }.bounds(right, height - 52, smallW, 20).build()
         )
 
         deleteButton = addRenderableWidget(
@@ -108,6 +112,7 @@ class WaypointsScreen(private val parent: Screen?) :
         val selected = list!!.selected != null
         deleteButton.active = selected
         toggleButton.active = selected
+        editButton.active = selected
     }
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {

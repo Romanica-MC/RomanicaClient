@@ -125,6 +125,10 @@ class WaypointManager private constructor() {
             0xFFAA55FF.toInt(), 0xFF55AAFF.toInt(), 0xFFFF55AA.toInt(), 0xFFAAFF55.toInt()
         )
 
+        /** Exposes the waypoint color palette for pickers (issue #141). */
+        @JvmStatic
+        fun palette(): IntArray = PALETTE.copyOf()
+
         private val instance = WaypointManager()
 
         @JvmStatic
