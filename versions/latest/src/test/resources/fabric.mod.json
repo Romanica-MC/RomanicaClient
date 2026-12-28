@@ -34,6 +34,7 @@
       "io.github.axolotlclient.AutoEatGameTest",
       "io.github.axolotlclient.MinimapGameTest",
       "io.github.axolotlclient.WorldEditCuiGameTest",
+      "io.github.axolotlclient.WaypointsGameTest",
       "io.github.axolotlclient.LegionsToolingGameTest",
       "io.github.axolotlclient.RenderTweaksGameTest",
       "io.github.axolotlclient.PerformanceGameTest",

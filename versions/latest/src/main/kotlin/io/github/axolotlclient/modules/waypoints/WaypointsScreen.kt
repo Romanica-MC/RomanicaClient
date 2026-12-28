@@ -33,138 +33,245 @@ import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /**
  * Waypoint management screen (Alpine "waypoints" module, parity spec M2): lists every
  * waypoint with its coordinates and dimension, lets the player delete, enable/disable
  * (double-click or button) and add a new waypoint at the current position.
  */
-class WaypointsScreen(private val parent: Screen?) :
-    Screen(Component.translatable("waypoints.screen.title")) {
+class WaypointsScreen(internal val parentScreen: Screen?) :
+	Screen(Component.translatable("waypoints.screen.title")) {
 
-    private var list: WaypointListWidget? = null
-    private lateinit var deleteButton: Button
-    private lateinit var toggleButton: Button
+	private var list: WaypointListWidget? = null
 
-    override fun init() {
-        val list = addRenderableWidget(
-            WaypointListWidget(this, minecraft, width, height, 40, height - 64, 26)
-        )
-        this.list = list
-        list.populate()
+	override fun init() {
+		val list = addRenderableWidget(
+			WaypointListWidget(this, minecraft, width, height, 40, height - 40, 34)
+		)
+		this.list = list
+		list.populate()
 
-        addRenderableWidget(
-            Button.builder(Component.translatable("waypoints.add")) {
-                minecraft.gui.setScreen(
-                    SimpleTextInputScreen(
-                        this,
-                        Component.translatable("waypoints.add.title"),
-                        Component.translatable("waypoints.add.name"),
-                        WaypointsHud::addWaypointAtCurrentPosition
-                    )
-                )
-            }.bounds(width / 2 - 155, height - 52, 150, 20).build()
-        )
+		addRenderableWidget(
+			Button.builder(Component.translatable("waypoints.add")) {
+				minecraft.gui.setScreen(
+					SimpleTextInputScreen(
+						this,
+						Component.translatable("waypoints.add.title"),
+						Component.translatable("waypoints.add.name")
+					) { name ->
+						WaypointsHud.addWaypointAtCurrentPosition(name)
+						refresh()
+					}
+				)
+			}.bounds(width / 2 - 155, height - 28, 150, 20).build()
+		)
 
-        toggleButton = addRenderableWidget(
-            Button.builder(Component.translatable("waypoints.toggle")) {
-                val entry = list.selected
-                if (entry != null) {
-                    val wp = entry.waypoint
-                    WaypointManager.getInstance().replace(wp, wp.withEnabled(!wp.enabled))
-                    refresh()
-                }
-            }.bounds(width / 2 + 5, height - 52, 150, 20).build()
-        )
+		addRenderableWidget(
+			Button.builder(CommonComponents.GUI_DONE) { minecraft.gui.setScreen(parentScreen) }
+				.bounds(width / 2 + 5, height - 28, 150, 20).build()
+		)
+	}
 
-        deleteButton = addRenderableWidget(
-            Button.builder(Component.translatable("selectServer.delete")) {
-                val entry = list.selected
-                if (entry != null) {
-                    WaypointManager.getInstance().remove(entry.waypoint)
-                    refresh()
-                }
-            }.bounds(width / 2 - 155, height - 28, 150, 20).build()
-        )
+	fun refresh() {
+		val l = list ?: return
+		val selected = l.selected?.waypoint
+		l.clearEntriesPublic()
+		l.populate()
+		// best-effort reselect by identity
+		if (selected != null) {
+			for (i in 0 until l.itemCountPublic()) {
+				val entry = l.entryAtPublic(i)
+				if (entry.waypoint === selected) {
+					l.setSelected(entry)
+					break
+				}
+			}
+		}
+	}
 
-        addRenderableWidget(
-            Button.builder(CommonComponents.GUI_DONE) { minecraft.gui.setScreen(parent) }
-                .bounds(width / 2 + 5, height - 28, 150, 20).build()
-        )
+	fun openEdit(waypoint: Waypoint) {
+		minecraft.gui.setScreen(WaypointEditScreen(parentScreen, waypoint))
+	}
 
-        updateButtonStates()
-    }
+	fun waypointEntries(): List<WaypointEntry> {
+		val l = list ?: return emptyList()
+		val out = ArrayList<WaypointEntry>()
+		for (i in 0 until l.itemCountPublic()) out.add(l.entryAtPublic(i))
+		return out
+	}
 
-    private fun refresh() {
-        minecraft.gui.setScreen(WaypointsScreen(parent))
-    }
+	fun toggleVisibility(waypoint: Waypoint) {
+		WaypointManager.getInstance().replace(waypoint, waypoint.withEnabled(!waypoint.enabled))
+		refresh()
+	}
 
-    private fun select(entry: WaypointEntry) {
-        list!!.setSelected(entry)
-        updateButtonStates()
-    }
+	fun deleteWaypoint(waypoint: Waypoint) {
+		WaypointManager.getInstance().remove(waypoint)
+		refresh()
+	}
 
-    private fun updateButtonStates() {
-        val selected = list!!.selected != null
-        deleteButton.active = selected
-        toggleButton.active = selected
-    }
+	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+		super.extractRenderState(graphics, mouseX, mouseY, delta)
+		graphics.centeredText(font, title, width / 2, 20, -1)
+	}
 
-    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-        super.extractRenderState(graphics, mouseX, mouseY, delta)
-        graphics.centeredText(font, title, width / 2, 20, -1)
-    }
+	private class WaypointListWidget(
+		val screen: WaypointsScreen, client: Minecraft, width: Int, height: Int, top: Int, bottom: Int,
+		entryHeight: Int
+	) : ObjectSelectionList<WaypointEntry>(client, width, bottom - top, top, entryHeight) {
 
-    private class WaypointListWidget(
-        val screen: WaypointsScreen, client: Minecraft, width: Int, height: Int, top: Int, bottom: Int,
-        entryHeight: Int
-    ) : ObjectSelectionList<WaypointEntry>(client, width, bottom - top, top, entryHeight) {
+		fun populate() {
+			WaypointManager.getInstance().waypoints.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
+		}
 
-        fun populate() {
-            WaypointManager.getInstance().waypoints.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
-        }
+		fun clearEntriesPublic() {
+			clearEntries()
+		}
 
-        override fun getRowWidth(): Int = super.getRowWidth() + 100
+		fun itemCountPublic(): Int = children().size
 
-        override fun isFocused(): Boolean = screen.focused == this
-    }
+		fun entryAtPublic(index: Int): WaypointEntry = children()[index]
 
-    private class WaypointEntry(private val screen: WaypointsScreen, val waypoint: Waypoint) :
-        ObjectSelectionList.Entry<WaypointEntry>() {
+		override fun getRowWidth(): Int = super.getRowWidth() + 100
 
-        private val client = Minecraft.getInstance()
+		override fun isFocused(): Boolean = screen.focused == this
+	}
 
-        override fun getNarration(): Component = Component.literal(waypoint.name)
+	class WaypointEntry(private val screen: WaypointsScreen, val waypoint: Waypoint) :
+		ObjectSelectionList.Entry<WaypointEntry>() {
 
-        override fun extractContent(
-            graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, tickDelta: Float
-        ) {
-            val x = contentX
-            val y = contentY
+		private val client = Minecraft.getInstance()
 
-            // color swatch
-            graphics.fill(x, y + 2, x + 8, y + 10, 0xFF000000.toInt() or waypoint.color)
-            graphics.fill(x + 1, y + 3, x + 7, y + 9, waypoint.color)
+		override fun getNarration(): Component = Component.literal(waypoint.name)
 
-            val state = if (waypoint.enabled) "waypoints.enabled" else "waypoints.disabled"
-            graphics.text(client.font, waypoint.name, x + 14, y, waypoint.color)
-            graphics.text(
-                client.font, Component.translatable(state), x + 14 + client.font.width(waypoint.name) + 6, y,
-                if (waypoint.enabled) 0xFF55FF55.toInt() else 0xFFFF5555.toInt()
-            )
+		override fun extractContent(
+			graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, tickDelta: Float
+		) {
+			val x = contentX
+			val y = contentY
+			val right = x + contentWidth
 
-            val coords = "${floor(waypoint.x).toInt()} / ${floor(waypoint.y).toInt()} / ${floor(waypoint.z).toInt()}"
-            val dimension = waypoint.dimension.removePrefix("minecraft:")
-            graphics.text(client.font, "$coords  ($dimension)", x + 14, y + 12, 0xFFAAAAAA.toInt())
-        }
+			// color swatch
+			graphics.fill(x, y + 2, x + 8, y + 10, 0xFF000000.toInt() or waypoint.color)
+			graphics.fill(x + 1, y + 3, x + 7, y + 9, waypoint.color)
 
-        override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
-            screen.select(this)
-            if (doubleClick) {
-                WaypointManager.getInstance().replace(waypoint, waypoint.withEnabled(!waypoint.enabled))
-                screen.refresh()
-            }
-            return false
-        }
-    }
+			// action buttons (right-aligned): visibility, edit, delete
+			val deleteLabel = Component.translatable("waypoints.delete").getString()
+			val editLabel = Component.translatable("waypoints.edit").getString()
+			val visLabel = Component.translatable(if (waypoint.enabled) "waypoints.hide" else "waypoints.show").getString()
+
+			val deleteW = client.font.width(deleteLabel) + 6
+			val editW = client.font.width(editLabel) + 6
+			val visW = client.font.width(visLabel) + 6
+			val gap = 4
+			val buttonsY = y + 2
+			val deleteX = right - deleteW
+			val editX = deleteX - gap - editW
+			val visX = editX - gap - visW
+
+			drawAction(graphics, visLabel, visX, buttonsY, visW, hovered && isOver(mouseX, mouseY, visX, buttonsY, visW, ACTION_H),
+				if (waypoint.enabled) 0xFF55AA55.toInt() else 0xFF777777.toInt())
+			drawAction(graphics, editLabel, editX, buttonsY, editW, hovered && isOver(mouseX, mouseY, editX, buttonsY, editW, ACTION_H),
+				0xFFAAAAAA.toInt())
+			drawAction(graphics, deleteLabel, deleteX, buttonsY, deleteW, hovered && isOver(mouseX, mouseY, deleteX, buttonsY, deleteW, ACTION_H),
+				0xFFFF7777.toInt())
+
+			val nameX = x + 14
+			val nameColor = if (waypoint.enabled) waypoint.color else dimColor(waypoint.color)
+			val maxNameW = (visX - gap - nameX).coerceAtLeast(20)
+			graphics.text(client.font, trimToWidth(waypoint.name, maxNameW), nameX, y + 2, nameColor)
+
+			val coords = "${floor(waypoint.x).toInt()} / ${floor(waypoint.y).toInt()} / ${floor(waypoint.z).toInt()}"
+			val dimension = waypoint.dimension.removePrefix("minecraft:")
+			val distanceText = distanceLabel()
+			val details = "$coords  ($dimension)  ·  $distanceText"
+			val maxDetailsW = (right - nameX).coerceAtLeast(20)
+			graphics.text(client.font, trimToWidth(details, maxDetailsW), nameX, y + 14, 0xFFAAAAAA.toInt())
+		}
+
+		override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+			val x = contentX
+			val right = x + contentWidth
+			val buttonsY = contentY + 2
+
+			val deleteLabel = Component.translatable("waypoints.delete").getString()
+			val editLabel = Component.translatable("waypoints.edit").getString()
+			val visLabel = Component.translatable(if (waypoint.enabled) "waypoints.hide" else "waypoints.show").getString()
+
+			val deleteW = client.font.width(deleteLabel) + 6
+			val editW = client.font.width(editLabel) + 6
+			val visW = client.font.width(visLabel) + 6
+			val gap = 4
+			val deleteX = right - deleteW
+			val editX = deleteX - gap - editW
+			val visX = editX - gap - visW
+
+			val mx = event.x().toInt()
+			val my = event.y().toInt()
+			if (isOver(mx, my, visX, buttonsY, visW, ACTION_H)) {
+				screen.toggleVisibility(waypoint)
+				return true
+			}
+			if (isOver(mx, my, editX, buttonsY, editW, ACTION_H)) {
+				screen.openEdit(waypoint)
+				return true
+			}
+			if (isOver(mx, my, deleteX, buttonsY, deleteW, ACTION_H)) {
+				screen.deleteWaypoint(waypoint)
+				return true
+			}
+
+			screen.list?.setSelected(this)
+			if (doubleClick) {
+				screen.toggleVisibility(waypoint)
+			}
+			return false
+		}
+
+		fun distanceText(): String = distanceLabel()
+
+		fun coordsText(): String = "${floor(waypoint.x).toInt()} / ${floor(waypoint.y).toInt()} / ${floor(waypoint.z).toInt()}"
+
+		private fun distanceLabel(): String {
+			val player = client.player ?: return "—"
+			val level = player.level() ?: return "—"
+			val playerDim = level.dimension().identifier().toString()
+			if (playerDim != waypoint.dimension) return "—"
+			val dx = waypoint.x - player.x
+			val dy = waypoint.y - player.y
+			val dz = waypoint.z - player.z
+			return WaypointsHud.formatDistance(sqrt(dx * dx + dy * dy + dz * dz))
+		}
+
+		private fun trimToWidth(text: String, maxWidth: Int): String {
+			if (client.font.width(text) <= maxWidth) return text
+			val ellipsis = "..."
+			var end = text.length
+			while (end > 0 && client.font.width(text.substring(0, end)) + client.font.width(ellipsis) > maxWidth) end--
+			return text.substring(0, end) + ellipsis
+		}
+
+		private fun drawAction(
+			graphics: GuiGraphicsExtractor, label: String, ax: Int, ay: Int, aw: Int, hovered: Boolean, color: Int
+		) {
+			val bg = if (hovered) 0x44FFFFFF else 0x22000000
+			graphics.fill(ax, ay, ax + aw, ay + ACTION_H, bg)
+			graphics.text(client.font, label, ax + 3, ay + 3, if (hovered) 0xFFFFFFFF.toInt() else color)
+		}
+
+		private fun isOver(mx: Int, my: Int, ax: Int, ay: Int, aw: Int, ah: Int): Boolean =
+			mx >= ax && mx < ax + aw && my >= ay && my < ay + ah
+
+		private fun dimColor(color: Int): Int {
+			val r = ((color shr 16) and 0xFF) / 2
+			val g = ((color shr 8) and 0xFF) / 2
+			val b = (color and 0xFF) / 2
+			return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+		}
+
+		companion object {
+			private const val ACTION_H = 14
+		}
+	}
 }
