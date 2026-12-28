@@ -31,6 +31,7 @@ import io.github.axolotlclient.AxolotlClientConfigCommon.MenuButtonMode;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumButton;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
+import io.github.axolotlclient.imperium.menu.PauseButtonsLayout;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -68,6 +69,7 @@ public class PauseButtonsGameTest implements FabricClientGameTest {
 			check(rects.size() == 2, "the pause screen must show both Imperium buttons, found " + rects.size()
 				+ ": " + rects);
 			noOverlap(context);
+			followsThePureRule(context);
 			int[] clientRect = rects.get(0);
 			int[] editorRect = rects.get(1);
 			for (int[] r : List.of(clientRect, editorRect)) {
@@ -187,6 +189,38 @@ public class PauseButtonsGameTest implements FabricClientGameTest {
 
 	private static boolean overlap(int[] a, int[] b) {
 		return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+	}
+
+	/**
+	 * Ties the live screen to the pure rule: the buttons must sit exactly where
+	 * {@link PauseButtonsLayout} dictates for the real frame and vanilla grid (the unit test
+	 * pins the rule itself, this stops the screen from silently diverging from it).
+	 */
+	private static void followsThePureRule(ClientGameTestContext context) {
+		String problems = context.computeOnClient(mc -> {
+			Screen screen = mc.gui.screen();
+			if (!(screen instanceof PauseScreen)) throw new AssertionError("expected PauseScreen, got " + screen);
+			int gridBottom = 0;
+			for (var listener : screen.children()) {
+				if (listener instanceof AbstractWidget widget && !(listener instanceof ImperiumButton)) {
+					gridBottom = Math.max(gridBottom, widget.getY() + widget.getHeight());
+				}
+			}
+			List<int[]> live = imperiumButtonRects(mc, true);
+			List<PauseButtonsLayout.ButtonRect> expected =
+				PauseButtonsLayout.INSTANCE.buttons(screen.width, screen.height, gridBottom);
+			StringBuilder out = new StringBuilder();
+			for (int i = 0; i < expected.size(); i++) {
+				if (live.get(i)[0] != expected.get(i).getX() || live.get(i)[1] != expected.get(i).getY()) {
+					out.append(expected.get(i).getTarget()).append(" at ")
+						.append(live.get(i)[0]).append(',').append(live.get(i)[1])
+						.append(" but the rule says ").append(expected.get(i).getX()).append(',')
+						.append(expected.get(i).getY()).append("; ");
+				}
+			}
+			return out.toString();
+		});
+		check(problems.isEmpty(), "the Imperium pause buttons must follow PauseButtonsLayout: " + problems);
 	}
 
 	/** The legacy badge is the only plain 20x20 Button here (the grid's icon buttons are SpriteIconButtons). */
