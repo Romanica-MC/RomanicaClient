@@ -101,6 +101,20 @@ class ServerFedRegistryValidationTest {
 		assertEquals(5, state?.level())
 	}
 
+	@Test
+	fun legionMembersPreserveDisplayNamesAndSupportLookup() {
+		LegionStateRegistry.setMembers(listOf("Leonidas", "Brasidas", "Dienekes"))
+
+		assertEquals(listOf("Leonidas", "Brasidas", "Dienekes"), LegionStateRegistry.members())
+		assertTrue(LegionStateRegistry.isMember("leonidas"))
+		assertTrue(LegionStateRegistry.isMember("BRASIDAS"))
+		assertTrue(!LegionStateRegistry.isMember("Xerxes"))
+
+		LegionStateRegistry.clear()
+		assertTrue(LegionStateRegistry.members().isEmpty())
+		assertTrue(!LegionStateRegistry.isMember("Leonidas"))
+	}
+
 	// BoostRegistry
 
 	@Test
