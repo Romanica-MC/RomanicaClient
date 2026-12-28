@@ -177,6 +177,13 @@
 	"waypoints.limit_death_waypoints": "Todeswegpunkte begrenzen",
 	"waypoints.max_death_waypoints": "Maximale Todeswegpunkte",
 	"waypoints.death_waypoint_color": "Farbe der Todeswegpunkte",
+	"waypoints.screen.title": "Wegpunkte",
+	"waypoints.add": "Wegpunkt hinzufügen",
+	"waypoints.add.title": "Wegpunkt hinzufügen",
+	"waypoints.add.name": "Name des Wegpunkts",
+	"waypoints.toggle": "Umschalten",
+	"waypoints.enabled": "Aktiviert",
+	"waypoints.disabled": "Deaktiviert",
 	"cooldowns.override_color": "Farbe der Dauer überschreiben",
 	"cooldowns.duration_color": "Farbe der Dauer",
 	"cooldowns.blink": "Kurz vor Ablauf blinken",
@@ -361,5 +368,7 @@
 	"rankhud": "Rang-HUD",
 	"rankhud.rank": "Rang: %s",
 	"rankhud.rank_up.title": "Rangaufstieg!",
-	"rankhud.rank_up": "Du bist jetzt %s."
+	"rankhud.rank_up": "Du bist jetzt %s.",
+	"imperiumclient.pause.imperium_client": "Imperium Client",
+	"imperiumclient.pause.hud_editor": "HUD Editor"
 }

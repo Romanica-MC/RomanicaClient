@@ -36,7 +36,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.util.ConfigStyles
 import io.github.axolotlclient.AxolotlClientConfigCommon
 import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.bridge.util.AxoI18n
-import io.github.axolotlclient.config.screen.ProfilesScreen
+import io.github.axolotlclient.config.profiles.Profiles
 import io.github.axolotlclient.imperium.AfkAcknowledgement
 import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
@@ -52,6 +52,7 @@ import io.github.axolotlclient.imperium.account.LiveAccountOverviewApi
 import io.github.axolotlclient.imperium.account.SectionState
 import io.github.axolotlclient.imperium.account.UnavailableReason
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.legion.LegionScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.auth.Auth
@@ -115,6 +116,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	private lateinit var profilesButton: ImperiumButton
 	private lateinit var allSettingsButton: ImperiumButton
 	private lateinit var accountButton: ImperiumButton
+	private lateinit var legionButton: ImperiumButton
 	private lateinit var storeButton: ImperiumButton
 	private lateinit var cosmeticsButton: ImperiumButton
 
@@ -157,10 +159,24 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	private var pressedKey: String? = null
 	private var lastFrameMs = 0L
 
+	// Keyboard focus cursor (v3 + legacy): nav and grid are separate zones. Mouse movement
+	// clears the cursor so hover and keyboard focus never fight (issue #148/#150).
+	private enum class FocusZone { NONE, NAV, GRID }
+	private var focusZone: FocusZone = FocusZone.NONE
+	private var focusedNav: Int = -1
+	private var focusedCard: Int = -1
+
 	// The inline settings panel. While open, the card grid is not drawn and the search box
 	// is parked (removed from the widget tree) so nothing steals input or peeks out from
 	// under the panel; closing restores it and saves the config.
 	private var settingsEntry: MenuEntry? = null
+
+	// The inline profiles page (replaces the card grid). Renders the profile list and
+	// actions inside the shell; back returns to the module grid.
+	private var profilesPageOpen = false
+	private val profileNameBoxes = ArrayList<EditBox>()
+	private var profilesScroll = 0.0
+	private var pendingDeleteProfile: Profiles.Profile? = null
 
 	// Callback hook for the HUD editor's context menu: the element whose settings the editor
 	// asked to open, consumed by init() right after the entries are built.
@@ -224,7 +240,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				scroll = 0.0
 				refilter()
 			}
-			if (settingsEntry == null && !cosmeticsPageOpen && searchVisible()) {
+			if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && searchVisible()) {
 				addRenderableWidget(search)
 				// Typing should search straight away.
 				setInitialFocus(search)
@@ -235,6 +251,10 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				addSettingsWidgets()
 				clampSettingsScroll()
 				layoutSettingsWidgets()
+			} else if (profilesPageOpen) {
+				rebuildProfileNameBoxes()
+				clampProfilesScroll()
+				layoutProfileNameBoxes()
 			}
 			refilter()
 			if (cosmeticsPageOpen) rebuildCosmeticsCards()
@@ -259,37 +279,58 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		) { minecraft!!.gui.setScreen(ImperiumHudEditScreen(this)) }
 		profilesButton = ImperiumButton(
 			buttonX + 84, buttonY, 80, 20, Component.translatable("imperium.menu.profiles")
-		) { minecraft!!.gui.setScreen(ProfilesScreen(this)) }
+		) { openProfilesPage() }
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
 		) { openGeneralSettings() }
 		val secondaryButtonY = panelY + LegacyMenuLayout.actionY(panelH, 1)
-		accountButton = ImperiumButton(
-			buttonX + 84, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.account")
-		) { minecraft!!.gui.setScreen(AccountScreen(this)) }
+		// Four secondary actions share the row: shrink them together on narrow windows so
+		// all of Store, Account, Legion and Cosmetics stay inside the panel.
+		val secondaryW = min(80, max(50, (contentW() - 12) / 4))
+		val secondaryStep = secondaryW + 4
 		storeButton = ImperiumButton(
-			buttonX, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.store")
+			buttonX, secondaryButtonY, secondaryW, 20, Component.translatable("imperium.menu.store")
 		) { StoreLinks.open(this, Auth.getInstance().getCurrent()) }
+		accountButton = ImperiumButton(
+			buttonX + secondaryStep, secondaryButtonY, secondaryW, 20, Component.translatable("imperium.menu.account")
+		) { minecraft!!.gui.setScreen(AccountScreen(this)) }
+		legionButton = ImperiumButton(
+			buttonX + secondaryStep * 2, secondaryButtonY, secondaryW, 20, Component.translatable("imperium.menu.legion")
+		) { minecraft!!.gui.setScreen(LegionScreen(this)) }
 		cosmeticsButton = ImperiumButton(
-			buttonX + 168, secondaryButtonY, 90, 20, Component.translatable("imperium.menu.cosmetics")
+			buttonX + secondaryStep * 3, secondaryButtonY, secondaryW, 20, Component.translatable("imperium.menu.cosmetics")
 		) { openCosmeticsPage() }
 
-		if (settingsEntry == null) {
-			if (!cosmeticsPageOpen) {
-				addRenderableWidget(search)
-				setInitialFocus(search)
-			}
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen) {
+			addRenderableWidget(search)
+			setInitialFocus(search)
 			addRenderableWidget(editHudButton)
 			addRenderableWidget(profilesButton)
 			addRenderableWidget(allSettingsButton)
 			addRenderableWidget(accountButton)
+			addRenderableWidget(legionButton)
 			addRenderableWidget(storeButton)
 			addRenderableWidget(cosmeticsButton)
-		} else {
+		} else if (settingsEntry != null) {
 			buildSettingsRows(settingsEntry!!.settings())
 			addSettingsWidgets()
 			clampSettingsScroll()
 			layoutSettingsWidgets()
+		} else {
+			// Profiles/Cosmetics page open: keep the footer buttons available; only the
+			// profiles page owns editable name boxes.
+			addRenderableWidget(editHudButton)
+			addRenderableWidget(profilesButton)
+			addRenderableWidget(allSettingsButton)
+			addRenderableWidget(accountButton)
+			addRenderableWidget(legionButton)
+			addRenderableWidget(storeButton)
+			addRenderableWidget(cosmeticsButton)
+			if (profilesPageOpen) {
+				rebuildProfileNameBoxes()
+				clampProfilesScroll()
+				layoutProfileNameBoxes()
+			}
 		}
 
 		refilter()
@@ -318,6 +359,104 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		openGeneralSettings()
 	}
 
+	private fun clearKeyboardFocus() {
+		focusZone = FocusZone.NONE
+		focusedNav = -1
+		focusedCard = -1
+	}
+
+	private fun clampFocusedCard() {
+		if (visible.isEmpty()) {
+			focusedCard = -1
+			if (focusZone == FocusZone.GRID) focusZone = FocusZone.NONE
+			return
+		}
+		if (focusedCard >= visible.size) focusedCard = visible.size - 1
+		if (focusedCard < -1) focusedCard = -1
+	}
+
+	/** Keeps the focused card fully inside the scroll viewport (issue #150). */
+	private fun ensureFocusedCardVisible() {
+		if (focusedCard < 0 || focusedCard >= visible.size) return
+		val row = focusedCard / columns()
+		val cardTopInContent = listTopInset() + row * (cardH() + cardGap())
+		val cardBottomInContent = cardTopInContent + cardH()
+		if (cardTopInContent < scroll) {
+			scroll = cardTopInContent.toDouble()
+		} else if (cardBottomInContent > scroll + contentH()) {
+			scroll = (cardBottomInContent - contentH()).toDouble()
+		}
+		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+	}
+
+	private fun moveNavFocus(delta: Int) {
+		val count = MenuCategory.entries.size
+		if (count == 0) return
+		val current = if (focusedNav in 0 until count) focusedNav else navIndex(category)
+		focusedNav = Math.floorMod(current + delta, count)
+		focusZone = FocusZone.NAV
+		ensureFocusedNavVisible()
+	}
+
+	private fun ensureFocusedNavVisible() {
+		if (!v3() || focusedNav < 0) return
+		val top = navItemY(focusedNav)
+		val bottom = top + navItemH
+		val viewTop = navTop
+		val viewBottom = navClipBottom()
+		if (top - navScroll < viewTop) {
+			navScroll = (top - viewTop).toDouble()
+		} else if (bottom - navScroll > viewBottom) {
+			navScroll = (bottom - viewBottom).toDouble()
+		}
+		navScroll = Mth.clamp(navScroll, 0.0, maxNavScroll())
+	}
+
+	private fun moveCardFocus(dx: Int, dy: Int) {
+		if (visible.isEmpty()) return
+		val cols = columns().coerceAtLeast(1)
+		val current = if (focusedCard in visible.indices) focusedCard else 0
+		val row = current / cols
+		val col = current % cols
+		var nextRow = row + dy
+		var nextCol = col + dx
+		// horizontal wrap within row is not desired; clamp.
+		nextCol = nextCol.coerceIn(0, cols - 1)
+		var next = nextRow * cols + nextCol
+		if (next < 0) next = 0
+		if (next >= visible.size) {
+			// If moving down past last row, clamp to last item; if moving right on last row, clamp.
+			next = if (dy > 0 || dx > 0) visible.size - 1 else 0
+		}
+		focusedCard = next
+		focusZone = FocusZone.GRID
+		ensureFocusedCardVisible()
+	}
+
+	private fun activateFocused() {
+		when (focusZone) {
+			FocusZone.NAV -> {
+				val idx = if (focusedNav in MenuCategory.entries.indices) focusedNav else navIndex(category)
+				focusedNav = idx
+				selectCategory(MenuCategory.entries[idx])
+			}
+			FocusZone.GRID -> {
+				if (focusedCard in visible.indices) {
+					openSettings(focusedCard)
+				}
+			}
+			FocusZone.NONE -> {}
+		}
+	}
+
+	private fun toggleFocusedCard() {
+		if (focusZone != FocusZone.GRID || focusedCard !in visible.indices) return
+		val entry = visible[focusedCard]
+		if (!isBlocked(entry) && entry.hasToggle()) {
+			toggleEntry(entry)
+		}
+	}
+
 	private fun refilter() {
 		visible = allEntries
 			.filter { e: MenuEntry -> category == MenuCategory.ALL || e.category() == category }
@@ -334,6 +473,10 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			}
 			.sortedWith(compareByDescending<MenuEntry> { pinnedIds.contains(it.id()) }.thenBy { it.name().lowercase(Locale.ROOT) })
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+		clampFocusedCard()
+		if (focusZone == FocusZone.GRID) {
+			ensureFocusedCardVisible()
+		}
 	}
 
 	private fun translateSettingLabel(nameKey: String): String =
@@ -528,6 +671,23 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	@VisibleForTesting
 	fun visibleEntries(): List<MenuEntry> = visible
 
+	/** Keyboard focus accessors for gametests (issue #148/#150). -1 means no keyboard cursor. */
+	@VisibleForTesting
+	fun focusedSidebarIndex(): Int = focusedNav
+
+	@VisibleForTesting
+	fun focusedCardIndex(): Int = focusedCard
+
+	@VisibleForTesting
+	fun setCategoryForTest(c: MenuCategory) {
+		selectCategory(c)
+	}
+
+	@VisibleForTesting
+	fun clearKeyboardFocusForTest() {
+		clearKeyboardFocus()
+	}
+
 	/** Grid geometry for layout tests (issue #44): column count, content/card widths, card origins. */
 	@VisibleForTesting
 	fun gridColumns(): Int = columns()
@@ -606,6 +766,22 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	/** Centre of the footer Store pill, in GUI coordinates. */
 	@VisibleForTesting
 	fun storePillCenter(): IntArray = footerPillCenter(PILL_STORE)
+
+	/** Centre of the footer Profiles pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun profilesPillCenter(): IntArray = footerPillCenter(PILL_PROFILES)
+
+	/** Centre of the footer Legion pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun legionPillCenter(): IntArray = footerPillCenter(PILL_LEGION)
+
+	/** Centre of the inline page back pill (settings/profiles), in GUI coordinates. */
+	@VisibleForTesting
+	fun backPillCenter(): IntArray = if (v3()) {
+		intArrayOf(contentX() + 22, bandY() - 2 + (V3_SEG_H + 2) / 2)
+	} else {
+		intArrayOf(settingsBackX() + SETTINGS_BACK_W / 2, settingsBackY() + SETTINGS_BACK_H / 2)
+	}
 
 	/** Scrolls the grid to its end (test hook; restores via [clearGridScrollForTest]). */
 	@VisibleForTesting
@@ -789,6 +965,9 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		if (visibleIndex < 0 || visibleIndex >= visible.size) return
 		if (cosmeticsPageOpen) closeCosmeticsPage()
 		val entry = visible[visibleIndex]
+		if (profilesPageOpen) {
+			closeProfilesPage()
+		}
 		if (settingsEntry != null) {
 			stripSettingsWidgets()
 		} else {
@@ -865,10 +1044,13 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		cosmeticsTitleLabel = Component.translatable(CosmeticsPageModel.TITLE_KEY).string
 		cosmeticsBackLabel = Component.translatable(CosmeticsPageModel.BACK_KEY).string
 		cosmeticsRefreshLabel = Component.translatable(CosmeticsPageModel.REFRESH_KEY).string
-		val backMax = (if (v3()) COSMETICS_BACK_W else SETTINGS_BACK_W) - 12
+		val backW = if (v3()) COSMETICS_BACK_W else SETTINGS_BACK_W
+		val backMax = backW - 12
+		val refreshMax = max(20, contentW() - backW - 6)
+		val refreshTextMax = max(8, min(64, refreshMax - 16))
 		cosmeticsBackDrawn = ImperiumFonts.truncate(font, "< " + cosmeticsBackLabel, max(8, backMax), ImperiumFonts.BARLOW_SEMIBOLD)
-		cosmeticsRefreshDrawn = ImperiumFonts.truncate(font, cosmeticsRefreshLabel, 64, ImperiumFonts.BARLOW_SEMIBOLD)
-		cosmeticsRefreshWidth = ImperiumFonts.width(font, cosmeticsRefreshDrawn, ImperiumFonts.BARLOW_SEMIBOLD) + 16
+		cosmeticsRefreshDrawn = ImperiumFonts.truncate(font, cosmeticsRefreshLabel, refreshTextMax, ImperiumFonts.BARLOW_SEMIBOLD)
+		cosmeticsRefreshWidth = min(max(20, ImperiumFonts.width(font, cosmeticsRefreshDrawn, ImperiumFonts.BARLOW_SEMIBOLD) + 16), refreshMax)
 	}
 
 	private fun cosmeticsBandTop(): Int =
@@ -907,6 +1089,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	/** Opens the Cosmetics page inline inside the shell, replacing the card grid. */
 	@VisibleForTesting
 	fun openCosmeticsPage() {
+		if (profilesPageOpen) closeProfilesPage()
 		if (settingsEntry != null) closeSettingsPanel()
 		if (cosmeticsPageOpen) return
 		if (::search.isInitialized) removeWidget(search)
@@ -926,7 +1109,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		cosmeticsGeneration++
 		headerCacheW = -1
 		cosmeticsScroll = 0.0
-		if (settingsEntry == null && ::search.isInitialized) {
+		if (settingsEntry == null && !profilesPageOpen && ::search.isInitialized) {
 			if (!v3() || searchVisible()) {
 				addRenderableWidget(search)
 				setInitialFocus(search)
@@ -950,16 +1133,19 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			)
 		}
 		future.whenComplete { loaded, error ->
-			val next = (loaded ?: AccountOverviewState(
-				SectionState.Unavailable(UnavailableReason.SERVER),
-				SectionState.Unavailable(UnavailableReason.SERVER),
-			)).cosmetics
-			val client = minecraft
-			if (client == null) {
-				if (current == cosmeticsGeneration) applyCosmeticsState(next)
-				return@whenComplete
+			val next = try {
+				(loaded ?: AccountOverviewState(
+					SectionState.Unavailable(UnavailableReason.SERVER),
+					SectionState.Unavailable(UnavailableReason.SERVER),
+				)).cosmetics
+			} catch (ignored: Exception) {
+				SectionState.Unavailable(UnavailableReason.SERVER)
 			}
-			client.execute {
+			try {
+				minecraft.execute {
+					if (current == cosmeticsGeneration) applyCosmeticsState(next)
+				}
+			} catch (ignored: Exception) {
 				if (current == cosmeticsGeneration) applyCosmeticsState(next)
 			}
 		}
@@ -1110,8 +1296,44 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 	fun legacyCosmeticsButtonCenter(): IntArray {
 		val buttonY = panelY + LegacyMenuLayout.actionY(panelH, 1)
 		val buttonX = panelX + SIDEBAR_W + GAP
-		return intArrayOf(buttonX + 168 + 45, buttonY + 10)
+		val secondaryW = min(80, max(50, (contentW() - 12) / 4))
+		return intArrayOf(buttonX + (secondaryW + 4) * 3 + secondaryW / 2, buttonY + 10)
 	}
+
+	/** Opens the Profiles page inline inside the shell (replaces the card grid). */
+	@VisibleForTesting
+	fun openProfilesPage() {
+		if (cosmeticsPageOpen) closeCosmeticsPage()
+		if (profilesPageOpen) return
+		if (settingsEntry != null) closeSettingsPanel()
+		// Park the search box while the profiles page owns the content area.
+		removeWidget(search)
+		clearFocus()
+		profilesPageOpen = true
+		pendingDeleteProfile = null
+		profilesScroll = 0.0
+		headerCacheW = -1
+		rebuildProfileNameBoxes()
+	}
+
+	/** Closes the inline Profiles page and restores the grid. */
+	@VisibleForTesting
+	fun closeProfilesPage() {
+		if (!profilesPageOpen) return
+		stripProfileNameBoxes()
+		profilesPageOpen = false
+		pendingDeleteProfile = null
+		profilesScroll = 0.0
+		headerCacheW = -1
+		if (!cosmeticsPageOpen && settingsEntry == null && searchVisible()) {
+			addRenderableWidget(search)
+			setInitialFocus(search)
+		}
+		Profiles.getInstance().saveProfiles()
+	}
+
+	@VisibleForTesting
+	fun isProfilesPageOpen(): Boolean = profilesPageOpen
 
 	/** Number of option rows (one per option, sub-category headers excluded). */
 	@VisibleForTesting
@@ -1161,6 +1383,302 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			}
 			y += rowAdvance(row)
 		}
+	}
+
+	// ── Profiles page ────────────────────────────────────────────────────────────────────────
+
+	private fun collectProfiles(): List<Profiles.Profile> {
+		val out = ArrayList<Profiles.Profile>()
+		Profiles.getInstance().iterateAvailable { out.add(it) }
+		return out
+	}
+
+	private fun stripProfileNameBoxes() {
+		for (box in profileNameBoxes) {
+			removeWidget(box)
+		}
+		profileNameBoxes.clear()
+	}
+
+	private fun rebuildProfileNameBoxes() {
+		stripProfileNameBoxes()
+		val profiles = collectProfiles()
+		for (p in profiles) {
+			val box = EditBox(font, 0, 0, 120, 14, Component.empty())
+			box.setValue(p.name())
+			box.setBordered(false)
+			box.setTextColor(if (v3()) Theme.TEXT else textColor)
+			box.setResponder { v: String -> p.name = v }
+			profileNameBoxes.add(box)
+			addRenderableWidget(box)
+		}
+		layoutProfileNameBoxes()
+	}
+
+	private fun profilesTop(): Int = contentY() + listTopInset()
+
+	private fun profilesBottom(): Int = contentY() + contentH()
+
+	private fun profileRowH(): Int = if (v3()) 28 else 24
+
+	private fun profileActionH(): Int = if (v3()) 18 else 16
+
+	private fun profilesContentHeight(): Int {
+		val profiles = collectProfiles()
+		val presets = Profiles.getInstance().findPresets()
+		var h = 0
+		h += 10 // section label
+		h += profiles.size * (profileRowH() + 4)
+		h += 8
+		h += profileActionH() + 6 // new/import row
+		if (presets.isNotEmpty()) {
+			h += 14 // presets header
+			h += presets.size * (profileRowH() + 4)
+		}
+		h += 8
+		return h
+	}
+
+	private fun maxProfilesScroll(): Double =
+		max(0.0, (profilesContentHeight() - (profilesBottom() - profilesTop())).toDouble())
+
+	private fun clampProfilesScroll() {
+		profilesScroll = Mth.clamp(profilesScroll, 0.0, maxProfilesScroll())
+	}
+
+	private fun layoutProfileNameBoxes() {
+		val top = profilesTop()
+		val bottom = profilesBottom()
+		val rowH = profileRowH()
+		val profiles = collectProfiles()
+		var y = top - profilesScroll.toInt() + 10 // after section label
+		for (i in profiles.indices) {
+			val box = profileNameBoxes.getOrNull(i) ?: break
+			val rowY = y
+			val nameX = contentX() + 10
+			val nameW = max(60, contentW() / 3)
+			box.setX(nameX)
+			box.setY(rowY + (rowH - 14) / 2)
+			box.width = nameW
+			box.visible = rowY + rowH > top && rowY < bottom
+			y += rowH + 4
+		}
+	}
+
+	private data class ProfileAction(val id: String, val label: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+	private fun profileRowActions(profile: Profiles.Profile, rowY: Int, rowH: Int): List<ProfileAction> {
+		val current = Profiles.getInstance().getCurrent()
+		val isCurrent = current === profile
+		val labels = ArrayList<Pair<String, String>>()
+		if (pendingDeleteProfile === profile) {
+			labels.add("delete_confirm" to Component.translatable("gui.yes").string)
+			labels.add("delete_cancel" to Component.translatable("gui.cancel").string)
+		} else {
+			if (!isCurrent) labels.add("switch" to Component.translatable("profiles.profile.load").string)
+			labels.add("duplicate" to Component.translatable("profiles.profile.duplicate").string)
+			labels.add("export" to Component.translatable("profiles.profile.export").string)
+			if (!isCurrent) labels.add("delete" to Component.translatable("profiles.profile.remove").string)
+		}
+		val out = ArrayList<ProfileAction>()
+		var right = contentX() + contentW() - 8
+		val bh = profileActionH()
+		val by = rowY + (rowH - bh) / 2
+		// lay out right-to-left
+		for (i in labels.indices.reversed()) {
+			val (id, label) = labels[i]
+			val bw = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 10
+			val bx = right - bw
+			out.add(0, ProfileAction(id, label, bx, by, bw, bh))
+			right = bx - 4
+		}
+		return out
+	}
+
+	private fun profilesFooterActions(y: Int): List<ProfileAction> {
+		val labels = listOf(
+			"new" to Component.translatable("profiles.profile.add").string,
+			"import" to Component.translatable("profiles.profile.import").string
+		)
+		val out = ArrayList<ProfileAction>()
+		var x = contentX() + 8
+		val bh = profileActionH()
+		for ((id, label) in labels) {
+			val bw = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 10
+			out.add(ProfileAction(id, label, x, y, bw, bh))
+			x += bw + 6
+		}
+		return out
+	}
+
+	private fun presetActions(preset: Profiles.ProfilePreset, y: Int): List<ProfileAction> {
+		val label = Component.translatable("profiles.profile.import_preset").string
+		val bw = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 10
+		val bh = profileActionH()
+		val bx = contentX() + contentW() - 8 - bw
+		return listOf(ProfileAction("preset_import:${preset.info.id}", label, bx, y + (profileRowH() - bh) / 2, bw, bh))
+	}
+
+	private fun handleProfilesClick(mx: Int, my: Int): Boolean {
+		val top = profilesTop()
+		val rowH = profileRowH()
+		val profiles = collectProfiles()
+		var y = top - profilesScroll.toInt() + 10
+		for (profile in profiles) {
+			val rowY = y
+			if (my >= rowY && my < rowY + rowH && my >= top && my < profilesBottom()) {
+				for (action in profileRowActions(profile, rowY, rowH)) {
+					if (mx >= action.x && mx < action.x + action.w && my >= action.y && my < action.y + action.h) {
+						return performProfileAction(action.id, profile)
+					}
+				}
+			}
+			y += rowH + 4
+		}
+
+		// footer actions (new/import)
+		val footerY = y + 8
+		for (action in profilesFooterActions(footerY)) {
+			if (mx >= action.x && mx < action.x + action.w && my >= action.y && my < action.y + action.h) {
+				return performProfileAction(action.id, null)
+			}
+		}
+
+		// presets
+		val presets = Profiles.getInstance().findPresets()
+		if (presets.isNotEmpty()) {
+			var py = footerY + profileActionH() + 14
+			for (preset in presets) {
+				if (my >= py && my < py + rowH && my >= top && my < profilesBottom()) {
+					for (action in presetActions(preset, py)) {
+						if (mx >= action.x && mx < action.x + action.w && my >= action.y && my < action.y + action.h) {
+							preset.importProfile()
+							rebuildProfileNameBoxes()
+							clampProfilesScroll()
+							return true
+						}
+					}
+				}
+				py += rowH + 4
+			}
+		}
+		return false
+	}
+
+	private fun performProfileAction(id: String, profile: Profiles.Profile?): Boolean {
+		when (id) {
+			"switch" -> {
+				if (profile != null) {
+					Profiles.getInstance().switchTo(profile)
+					pendingDeleteProfile = null
+				}
+				return true
+			}
+			"duplicate" -> {
+				if (profile != null) {
+					Profiles.getInstance().duplicate(profile)
+					pendingDeleteProfile = null
+					rebuildProfileNameBoxes()
+					clampProfilesScroll()
+				}
+				return true
+			}
+			"export" -> {
+				if (profile != null) {
+					Profiles.getInstance().exportProfile(profile)
+				}
+				return true
+			}
+			"delete" -> {
+				pendingDeleteProfile = profile
+				return true
+			}
+			"delete_cancel" -> {
+				pendingDeleteProfile = null
+				return true
+			}
+			"delete_confirm" -> {
+				if (profile != null && Profiles.getInstance().getCurrent() !== profile) {
+					Profiles.getInstance().remove(profile)
+					pendingDeleteProfile = null
+					rebuildProfileNameBoxes()
+					clampProfilesScroll()
+				} else {
+					pendingDeleteProfile = null
+				}
+				return true
+			}
+			"new" -> {
+				val name = try {
+					AxoI18n.translate("profiles.profile.default_new_name")
+				} catch (_: Exception) {
+					"New Profile"
+				}
+				Profiles.getInstance().newProfile(name)
+				Profiles.getInstance().saveProfiles()
+				pendingDeleteProfile = null
+				rebuildProfileNameBoxes()
+				clampProfilesScroll()
+				// scroll to bottom so the new profile is visible
+				profilesScroll = maxProfilesScroll()
+				layoutProfileNameBoxes()
+				return true
+			}
+			"import" -> {
+				Profiles.getInstance().importProfiles().thenRun {
+					minecraft!!.execute {
+						if (profilesPageOpen) {
+							rebuildProfileNameBoxes()
+							clampProfilesScroll()
+						}
+					}
+				}
+				return true
+			}
+		}
+		return false
+	}
+
+	@VisibleForTesting
+	fun profileRowCountForTest(): Int = collectProfiles().size
+
+	@VisibleForTesting
+	fun profileNameForTest(index: Int): String = collectProfiles()[index].name()
+
+	@VisibleForTesting
+	fun isProfileCurrentForTest(index: Int): Boolean = Profiles.getInstance().getCurrent() === collectProfiles().getOrNull(index)
+
+	@VisibleForTesting
+	fun hasPendingDeleteForTest(): Boolean = pendingDeleteProfile != null
+
+	@VisibleForTesting
+	fun presetCountForTest(): Int = Profiles.getInstance().findPresets().size
+
+	@VisibleForTesting
+	fun profileActionCenterForTest(profileIndex: Int, actionId: String): IntArray {
+		val profiles = collectProfiles()
+		val profile = profiles[profileIndex]
+		val rowY = profilesTop() - profilesScroll.toInt() + 10 + profileIndex * (profileRowH() + 4)
+		val action = profileRowActions(profile, rowY, profileRowH()).first { it.id == actionId }
+		return intArrayOf(action.x + action.w / 2, action.y + action.h / 2)
+	}
+
+	@VisibleForTesting
+	fun profilesFooterActionCenterForTest(actionId: String): IntArray {
+		val profiles = collectProfiles()
+		val footerY = profilesTop() - profilesScroll.toInt() + 10 + profiles.size * (profileRowH() + 4) + 8
+		val action = profilesFooterActions(footerY).first { it.id == actionId }
+		return intArrayOf(action.x + action.w / 2, action.y + action.h / 2)
+	}
+
+	@VisibleForTesting
+	fun presetActionCenterForTest(presetIndex: Int): IntArray {
+		val profiles = collectProfiles()
+		val footerY = profilesTop() - profilesScroll.toInt() + 10 + profiles.size * (profileRowH() + 4) + 8
+		val py = footerY + profileActionH() + 14 + presetIndex * (profileRowH() + 4)
+		val preset = Profiles.getInstance().findPresets()[presetIndex]
+		val action = presetActions(preset, py).first()
+		return intArrayOf(action.x + action.w / 2, action.y + action.h / 2)
 	}
 
 	/** A point over the settings row band (safe scroll target), in GUI coordinates. */
@@ -1426,6 +1944,22 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			extractSettingsPanel(graphics, mouseX, mouseY)
 			return
 		}
+		if (profilesPageOpen) {
+			graphics.enableScissor(contentX(), profilesTop(), contentX() + contentW(), profilesBottom())
+			super.extractRenderState(graphics, mouseX, mouseY, delta)
+			graphics.disableScissor()
+			if (carved()) {
+				CarvedTheme.engravedCaps(
+					graphics, font, Component.translatable("imperium.menu.title").string,
+					panelX + 10, panelY + 11, CarvedTheme.BRONZE_LIGHT
+				)
+			} else {
+				graphics.text(font, Component.translatable("imperium.menu.title"), panelX + 10, panelY + 11, gold, false)
+			}
+			extractSidebar(graphics, mouseX, mouseY)
+			extractProfilesPageLegacy(graphics, mouseX, mouseY)
+			return
+		}
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
 		if (carved()) {
 			CarvedTheme.engravedCaps(
@@ -1441,7 +1975,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 	private fun extractSidebar(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		var y = panelY + HEADER_H + 6
-		for (c in MenuCategory.entries) {
+		for (i in MenuCategory.entries.indices) {
+			val c = MenuCategory.entries[i]
 			val selected = c == category
 			val hovered = mouseX >= panelX && mouseX < panelX + SIDEBAR_W && mouseY >= y && mouseY < y + ROW_H
 			if (carved()) {
@@ -1469,6 +2004,13 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 					graphics.fill(panelX, y, panelX + SIDEBAR_W, y + ROW_H, 0x18FFFFFF)
 				}
 				graphics.text(font, Component.translatable(c.translationKey()), panelX + 10, y + 5, if (selected) gold else textColor, false)
+			}
+			if (focusZone == FocusZone.NAV && focusedNav == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				graphics.`br$outlineRectRoundVarying`(
+					panelX + 2 - rw, y - rw, SIDEBAR_W - 4 + rw * 2, ROW_H + rw * 2,
+					Theme.ACCENT_HOT, 4f + rw, 4f + rw, 4f + rw, 4f + rw, rw.toFloat()
+				)
 			}
 			y += ROW_H
 		}
@@ -1530,6 +2072,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				font, "⚙", gx + 2, gy + 2,
 				if (gearHovered) (if (carved) CarvedTheme.BRONZE else gold) else (if (carved) CarvedTheme.MUTED else muted), false
 			)
+
+			if (focusZone == FocusZone.GRID && focusedCard == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				graphics.`br$outlineRectRoundVarying`(
+					x - rw, y - rw, w + rw * 2, cardH() + rw * 2,
+					Theme.ACCENT_HOT, 4f + rw, 4f + rw, 4f + rw, 4f + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
@@ -1765,6 +2315,127 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		}
 	}
 
+	private fun extractProfilesPageLegacy(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		val ctx = graphics as AxoRenderContext
+		val carved = carved()
+		val top = profilesTop()
+		val bottom = profilesBottom()
+
+		// title band
+		val title = Component.translatable("profiles.title").string
+		if (carved) {
+			CarvedTheme.engravedCaps(graphics, font, title, contentX() + 8, contentY() + 6, CarvedTheme.BRONZE_LIGHT)
+			CarvedTheme.carvedRule(graphics, contentX() + 2, contentY() + SETTINGS_TITLE_H - 2, contentW() - 4)
+		} else {
+			graphics.text(font, title, contentX() + 8, contentY() + 6, gold, false)
+			graphics.fill(contentX() + 4, contentY() + SETTINGS_TITLE_H - 1, contentX() + contentW() - 4, contentY() + SETTINGS_TITLE_H, crimson)
+		}
+
+		// back button
+		val backHovered = overSettingsBack(mouseX.toDouble(), mouseY.toDouble())
+		val bx = settingsBackX()
+		val by = settingsBackY()
+		val backLabel = "< " + Component.translatable("imperium.menu.settings_back").string
+		if (carved) {
+			CarvedTheme.raisedTile(graphics, bx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, backHovered, false)
+			CarvedTheme.engravedText(graphics, font, backLabel, bx + 6, by + 3, if (backHovered) CarvedTheme.BRONZE_LIGHT else CarvedTheme.MUTED)
+		} else {
+			ctx.`br$fillRectRound`(bx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, if (backHovered) cardHover else card, 3f)
+			graphics.text(font, backLabel, bx + 6, by + 3, if (backHovered) gold else textColor, false)
+		}
+
+		graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
+		val rowH = profileRowH()
+		val profiles = collectProfiles()
+		val current = Profiles.getInstance().getCurrent()
+		var y = top - profilesScroll.toInt() + 10
+
+		for (profile in profiles) {
+			val rowY = y
+			if (rowY + rowH >= top && rowY <= bottom) {
+				val isCurrent = current === profile
+				val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= rowY && mouseY < rowY + rowH
+				if (carved) {
+					CarvedTheme.raisedTile(graphics, contentX() + 2, rowY, contentW() - 4, rowH, hovered, isCurrent)
+				} else {
+					ctx.`br$fillRectRound`(contentX() + 2, rowY, contentW() - 4, rowH, if (hovered) cardHover else card, 4f)
+					if (isCurrent) ctx.`br$outlineRectRound`(contentX() + 2, rowY, contentW() - 4, rowH, gold, 4f)
+				}
+
+				val nameBox = profileNameBoxes.getOrNull(profiles.indexOf(profile))
+				val nameRight = (nameBox?.x ?: (contentX() + 10)) + (nameBox?.width ?: 80)
+				if (pendingDeleteProfile === profile) {
+					graphics.text(font, Component.translatable("profiles.profile.remove").string + "?", nameRight + 6, rowY + (rowH - 8) / 2, if (carved) 0xFFE05A5A.toInt() else 0xFFE05A5A.toInt(), false)
+				} else if (isCurrent) {
+					graphics.text(font, Component.translatable("profiles.profile.current"), nameRight + 6, rowY + (rowH - 8) / 2, if (carved) CarvedTheme.BRONZE else gold, false)
+				}
+
+				for (action in profileRowActions(profile, rowY, rowH)) {
+					val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+					val danger = action.id == "delete" || action.id == "delete_confirm"
+					val bg = if (carved) (if (ah) 0x33CEA464 else 0x221A1410.toInt()) else (if (ah) cardHover else card)
+					ctx.`br$fillRectRound`(action.x, action.y, action.w, action.h, bg, 3f)
+					val fg = when {
+						danger -> 0xFFE05A5A.toInt()
+						ah -> if (carved) CarvedTheme.BRONZE_LIGHT else gold
+						else -> if (carved) CarvedTheme.MUTED else textColor
+					}
+					graphics.text(font, action.label, action.x + 5, action.y + (action.h - 8) / 2, fg, false)
+				}
+			}
+			y += rowH + 4
+		}
+
+		val footerY = y + 8
+		for (action in profilesFooterActions(footerY)) {
+			val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+			val bg = if (carved) (if (ah) 0x33CEA464 else 0x221A1410.toInt()) else (if (ah) cardHover else card)
+			ctx.`br$fillRectRound`(action.x, action.y, action.w, action.h, bg, 3f)
+			graphics.text(font, action.label, action.x + 5, action.y + (action.h - 8) / 2, if (ah) (if (carved) CarvedTheme.BRONZE_LIGHT else gold) else (if (carved) CarvedTheme.MUTED else textColor), false)
+		}
+
+		val presets = Profiles.getInstance().findPresets()
+		if (presets.isNotEmpty()) {
+			var py = footerY + profileActionH() + 14
+			val presetHeader = Component.translatable("profiles.profile.import_preset").string
+			graphics.text(font, presetHeader, contentX() + 8, py - 12, if (carved) CarvedTheme.BRONZE else gold, false)
+			for (preset in presets) {
+				if (py + rowH >= top && py <= bottom) {
+					val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= py && mouseY < py + rowH
+					if (carved) {
+						CarvedTheme.raisedTile(graphics, contentX() + 2, py, contentW() - 4, rowH, hovered, false)
+					} else {
+						ctx.`br$fillRectRound`(contentX() + 2, py, contentW() - 4, rowH, if (hovered) cardHover else card, 4f)
+					}
+					graphics.text(font, preset.info.name, contentX() + 10, py + (rowH - 8) / 2, if (carved) cardNameOff else textColor, false)
+					for (action in presetActions(preset, py)) {
+						val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+						val bg = if (carved) (if (ah) 0x33CEA464 else 0x221A1410.toInt()) else (if (ah) cardHover else card)
+						ctx.`br$fillRectRound`(action.x, action.y, action.w, action.h, bg, 3f)
+						graphics.text(font, action.label, action.x + 5, action.y + (action.h - 8) / 2, if (ah) (if (carved) CarvedTheme.BRONZE_LIGHT else gold) else (if (carved) CarvedTheme.MUTED else textColor), false)
+					}
+				}
+				py += rowH + 4
+			}
+		}
+
+		graphics.disableScissor()
+
+		val maxS = maxProfilesScroll()
+		if (maxS > 0) {
+			val trackX = contentX() + contentW() + 2
+			val bandH = bottom - top
+			val thumbH = max(16, (bandH * (bandH / (bandH + maxS))).toInt())
+			val thumbY = top + ((bandH - thumbH) * (profilesScroll / maxS)).toInt()
+			if (carved) {
+				graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, CarvedTheme.BRONZE_DARK)
+				graphics.fill(trackX, thumbY, trackX + 1, thumbY + thumbH, CarvedTheme.BRONZE)
+			} else {
+				graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, 0x80D4AF37.toInt())
+			}
+		}
+	}
+
 	// ── v3 rendering ─────────────────────────────────────────────────────────────────────────
 
 	private fun extractRenderStateV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
@@ -1775,14 +2446,18 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			profilesButton.visible = false
 			allSettingsButton.visible = false
 			accountButton.visible = false
+			legionButton.visible = false
 			storeButton.visible = false
 			cosmeticsButton.visible = false
 		}
-		if (settingsEntry != null) {
-			graphics.enableScissor(contentX(), settingsScrollTop(), contentX() + contentW(), settingsScrollBottom())
+		val panelOpen = settingsEntry != null || profilesPageOpen
+		if (panelOpen) {
+			val top = if (profilesPageOpen) profilesTop() else settingsScrollTop()
+			val bottom = if (profilesPageOpen) profilesBottom() else settingsScrollBottom()
+			graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
 		}
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
-		if (settingsEntry != null) {
+		if (panelOpen) {
 			graphics.disableScissor()
 		}
 
@@ -1792,6 +2467,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			extractSettingsPanelV3(graphics, mouseX, mouseY)
 		} else if (cosmeticsPageOpen) {
 			extractCosmeticsPageV3(graphics, mouseX, mouseY)
+		} else if (profilesPageOpen) {
+			extractProfilesPageV3(graphics, mouseX, mouseY)
 		} else {
 			extractSegmentsV3(graphics, mouseX, mouseY)
 			extractCardsV3(graphics, mouseX, mouseY)
@@ -1816,7 +2493,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		pillY = pillFromY + (targetY - pillFromY) * easeOut(t)
 
 		// nav items (clipped when a very short window compresses them toward the footer)
-		graphics.enableScissor(0, navTop - 2, V3_SIDEBAR_W, navClipBottom() + 2)
+		graphics.enableScissor(0, navTop - 4, V3_SIDEBAR_W, navClipBottom() + 4)
 		// the sliding pill: soft glow ring, primary fill, secondary border
 		val pillX = V3_PAD
 		val pillW = V3_SIDEBAR_W - V3_PAD * 2
@@ -1841,15 +2518,24 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				font, ImperiumFonts.label(text), labelX, labelY,
 				if (selected || hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
+			if (focusZone == FocusZone.NAV && focusedNav == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				val radius = navItemH / 2f
+				graphics.`br$outlineRectRoundVarying`(
+					pillX - rw, y - rw, pillW + rw * 2, navItemH + rw * 2,
+					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
-		// footer pills: edit hud / profiles / cosmetics / all settings / account / store
+		// footer pills: edit hud / profiles / cosmetics / all settings / legion / account / store
 		val actions = arrayOf(
 			Component.translatable("imperium.menu.edit_hud").string to Theme.GLYPH_HUD,
 			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.cosmetics").string to Theme.GLYPH_COSMETICS,
 			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
+			Component.translatable("imperium.menu.legion").string to Theme.GLYPH_SHIELD,
 			Component.translatable("imperium.menu.account").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
 		)
@@ -1913,6 +2599,9 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		} else if (cosmeticsPageOpen) {
 			title = Component.translatable(CosmeticsPageModel.TITLE_KEY).string
 			description = Component.translatable(CosmeticsPageModel.DESCRIPTION_KEY).string
+		} else if (profilesPageOpen) {
+			title = Component.translatable("profiles.title").string
+			description = Component.translatable("profiles.configure.list").string
 		} else {
 			title = Component.translatable("imperium.menu.header.title").string
 			description = Component.translatable("imperium.menu.header.description").string
@@ -1926,7 +2615,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 	/** The badge only renders when it leaves a usable title beside it (#57). */
 	private fun enabledBadgeVisible(): Boolean =
-		settingsEntry == null && !cosmeticsPageOpen && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
+		settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
 
 	private fun enabledBadgeWidth(): Int =
 		ImperiumFonts.width(font, enabledBadgeText(), ImperiumFonts.BARLOW_SEMIBOLD) + 22
@@ -1945,7 +2634,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		graphics.text(font, ImperiumFonts.semibold(headerTitleTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y, Theme.TEXT, false)
 		graphics.text(font, ImperiumFonts.label(headerDescriptionTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y + 11, Theme.TEXT_SECONDARY, false)
 
-		if (settingsEntry != null || cosmeticsPageOpen) return
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen) return
 		// search affordance over the pill + the enabled-count badge
 		if (searchVisible()) {
 			Theme.drawGlyph(graphics, Theme.GLYPH_SEARCH, searchX() + 7, searchY() + 4, Theme.TEXT_TERTIARY)
@@ -2057,6 +2746,15 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				Theme.drawGlyph(graphics, Theme.GLYPH_BLOCK, actionX(x, 0) - 12, actionY(y), Theme.ERROR)
 			}
 			pose.popMatrix()
+
+			if (focusZone == FocusZone.GRID && focusedCard == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				val radius = 6f
+				graphics.`br$outlineRectRoundVarying`(
+					x - rw, y - rw, cardW() + rw * 2, cardH() + rw * 2,
+					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
@@ -2138,6 +2836,136 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			val bandH = bottom - top
 			val thumbH = max(16, (bandH * (bandH / (bandH + max))).toInt())
 			val thumbY = top + ((bandH - thumbH) * (settingsScroll / max)).toInt()
+			Theme.roundRect(graphics, trackX, thumbY, 2, thumbH, Theme.ACCENT_HALF, 1f)
+		}
+	}
+
+	private fun extractProfilesPageV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		// back pill on the segment line
+		val bx = contentX()
+		val by = bandY() - 2
+		val bw = 44
+		val bh = V3_SEG_H + 2
+		val backHovered = mxInPill(mouseX, mouseY, bx, by, bw, bh)
+		val bt = controlFade("back", backHovered)
+		val bScale = controlScale(bt, pressFade("back"))
+		poseScale(graphics, bx, by, bw, bh, bScale) {
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			val text = ImperiumFonts.truncate(font, "< " + Component.translatable("imperium.menu.settings_back").string, bw - 12, ImperiumFonts.BARLOW_SEMIBOLD)
+			graphics.text(
+				font, ImperiumFonts.semibold(text), bx + 8,
+				by + (bh - font.lineHeight) / 2, if (bt > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			)
+		}
+
+		val top = profilesTop()
+		val bottom = profilesBottom()
+		graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
+		val rowH = profileRowH()
+		val profiles = collectProfiles()
+		val current = Profiles.getInstance().getCurrent()
+		var y = top - profilesScroll.toInt() + 10
+
+		// section label
+		graphics.fill(contentX() + 2, y - 7, contentX() + 16, y - 5, Theme.TEXT_ACCENT)
+		graphics.text(font, ImperiumFonts.semibold(Component.translatable("profiles.title").string.uppercase(Locale.ROOT)), contentX() + 21, y - 10, Theme.TEXT_SECONDARY, false)
+
+		for (profile in profiles) {
+			val rowY = y
+			if (rowY + rowH >= top && rowY <= bottom) {
+				val isCurrent = current === profile
+				val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= rowY && mouseY < rowY + rowH
+				Theme.roundRect(graphics, contentX(), rowY, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
+				Theme.roundOutline(graphics, contentX(), rowY, contentW(), rowH, if (isCurrent) Theme.ACCENT_HALF else if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+
+				// active marker
+				val markerX = contentX() + 4
+				val markerY = rowY + (rowH - 8) / 2
+				if (isCurrent) {
+					Theme.roundRect(graphics, markerX, markerY, 3, 8, Theme.TEXT_ACCENT, 1.5f)
+				}
+
+				// current / delete-confirm badge
+				val nameBox = profileNameBoxes.getOrNull(profiles.indexOf(profile))
+				val nameRight = (nameBox?.x ?: (contentX() + 10)) + (nameBox?.width ?: 80)
+				if (pendingDeleteProfile === profile) {
+					val badge = Component.translatable("profiles.profile.remove").string + "?"
+					graphics.text(font, ImperiumFonts.label(badge), nameRight + 6, rowY + (rowH - font.lineHeight + 1) / 2, Theme.ERROR, false)
+				} else if (isCurrent) {
+					val badge = Component.translatable("profiles.profile.current").string
+					graphics.text(font, ImperiumFonts.label(badge), nameRight + 6, rowY + (rowH - font.lineHeight + 1) / 2, Theme.TEXT_ACCENT, false)
+				}
+
+				// action buttons
+				for (action in profileRowActions(profile, rowY, rowH)) {
+					val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+					val danger = action.id == "delete" || action.id == "delete_confirm"
+					val fill = when {
+						ah && danger -> 0x40E05A5A.toInt()
+						ah -> Theme.PRIMARY_HOVER
+						else -> Theme.LAYER
+					}
+					val border = when {
+						danger -> Theme.ERROR
+						ah -> Theme.ACCENT_SOFT
+						else -> Theme.COMPONENT
+					}
+					Theme.roundRect(graphics, action.x, action.y, action.w, action.h, fill, action.h / 2f)
+					Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, border, action.h / 2f)
+					graphics.text(
+						font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2,
+						if (danger) Theme.ERROR else if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false
+					)
+				}
+
+
+			}
+			y += rowH + 4
+		}
+
+		// footer actions (new/import)
+		val footerY = y + 8
+		for (action in profilesFooterActions(footerY)) {
+			val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+			Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
+			Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+			graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
+		}
+
+		// presets
+		val presets = Profiles.getInstance().findPresets()
+		if (presets.isNotEmpty()) {
+			var py = footerY + profileActionH() + 14
+			graphics.fill(contentX() + 2, py - 11, contentX() + 16, py - 9, Theme.TEXT_ACCENT)
+			graphics.text(font, ImperiumFonts.semibold(Component.translatable("profiles.profile.import_preset").string.uppercase(Locale.ROOT)), contentX() + 21, py - 14, Theme.TEXT_SECONDARY, false)
+			for (preset in presets) {
+				if (py + rowH >= top && py <= bottom) {
+					val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= py && mouseY < py + rowH
+					Theme.roundRect(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
+					Theme.roundOutline(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+					val label = ImperiumFonts.truncate(font, preset.info.name, contentW() - 170)
+					graphics.text(font, ImperiumFonts.label(label), contentX() + 10, py + (rowH - font.lineHeight + 1) / 2, Theme.TEXT, false)
+					for (action in presetActions(preset, py)) {
+						val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
+						Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
+						Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+						graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
+					}
+				}
+				py += rowH + 4
+			}
+		}
+
+		graphics.disableScissor()
+
+		// scrollbar
+		val maxS = maxProfilesScroll()
+		if (maxS > 0) {
+			val trackX = contentX() + contentW() - 2
+			val bandH = bottom - top
+			val thumbH = max(16, (bandH * (bandH / (bandH + maxS))).toInt())
+			val thumbY = top + ((bandH - thumbH) * (profilesScroll / maxS)).toInt()
 			Theme.roundRect(graphics, trackX, thumbY, 2, thumbH, Theme.ACCENT_HALF, 1f)
 		}
 	}
@@ -2235,7 +3063,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			return
 		}
 		val targets = LinkedHashMap<String, Float>()
-		if (settingsEntry == null && !cosmeticsPageOpen && visible.isNotEmpty()) {
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && visible.isNotEmpty()) {
 			for (i in visible.indices) {
 				val entry = visible[i]
 				val x = cardX(i)
@@ -2252,7 +3080,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				targets["seg:$i"] = if (category != MenuCategory.entries[i] && mxInPill(mouseX, mouseY, pos[0], pos[1], w, V3_SEG_H)) 1f else 0f
 			}
 		}
-		if (settingsEntry != null) {
+		if (settingsEntry != null || profilesPageOpen) {
 			targets["back"] = if (overBackPillV3(mouseX, mouseY)) 1f else 0f
 		} else if (cosmeticsPageOpen) {
 			targets["back"] = if (overCosmeticsBack(mouseX, mouseY)) 1f else 0f
@@ -2324,7 +3152,15 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 	// input
 
+	override fun mouseMoved(mouseX: Double, mouseY: Double) {
+		if (focusZone != FocusZone.NONE) {
+			clearKeyboardFocus()
+		}
+		super.mouseMoved(mouseX, mouseY)
+	}
+
 	override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+		clearKeyboardFocus()
 		val mx = event.x()
 		val my = event.y()
 		if (v3()) {
@@ -2342,6 +3178,16 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				return true
 			}
 			if (super.mouseClicked(event, doubleClick)) return true
+		} else if (profilesPageOpen) {
+			if (overSettingsBack(mx, my)) {
+				closeProfilesPage()
+				return true
+			}
+			if (my >= profilesTop() && my < profilesBottom()) {
+				if (super.mouseClicked(event, doubleClick)) return true
+				if (handleProfilesClick(mx.toInt(), my.toInt())) return true
+			}
+			if (super.mouseClicked(event, doubleClick)) return true
 		} else if (settingsEntry != null) {
 			// the back button wins over any row scrolled under it
 			if (overSettingsBack(mx, my)) {
@@ -2355,6 +3201,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		var y = panelY + HEADER_H + 6
 		for (c in MenuCategory.entries) {
 			if (mx >= panelX && mx < panelX + SIDEBAR_W && my >= y && my < y + ROW_H) {
+				if (profilesPageOpen) closeProfilesPage()
 				if (settingsEntry != null) closeSettingsPanel()
 				if (cosmeticsPageOpen) closeCosmeticsPage()
 				category = c
@@ -2366,7 +3213,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			y += ROW_H
 		}
 
-		if (settingsEntry != null || cosmeticsPageOpen || !inContent(mx, my)) return false
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen || !inContent(mx, my)) return false
 		for (i in visible.indices) {
 			val x = cardX(i)
 			val cy = cardY(i)
@@ -2397,8 +3244,17 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				refreshCosmetics()
 				return true
 			}
-		}
-		if (settingsEntry != null) {
+		} else if (profilesPageOpen) {
+			if (overBackPillV3(mx, my)) {
+				pressedKey = "back"
+				closeProfilesPage()
+				return true
+			}
+			if (my >= profilesTop() && my < profilesBottom()) {
+				if (super.mouseClicked(event, false)) return true
+				if (handleProfilesClick(mx, my)) return true
+			}
+		} else if (settingsEntry != null) {
 			// the back pill wins over any row scrolled under it
 			if (overBackPillV3(mx, my)) {
 				pressedKey = "back"
@@ -2419,6 +3275,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		for (i in MenuCategory.entries.indices) {
 			val y = navItemY(i) - navScroll.toInt()
 			if (mx < V3_SIDEBAR_W && my >= y && my < y + navItemH) {
+				if (profilesPageOpen) closeProfilesPage()
 				if (settingsEntry != null) closeSettingsPanel()
 				if (cosmeticsPageOpen) closeCosmeticsPage()
 				selectCategory(MenuCategory.entries[i])
@@ -2439,7 +3296,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 							return true
 						}
 						PILL_PROFILES -> {
-							minecraft!!.gui.setScreen(ProfilesScreen(this))
+							openProfilesPage()
 							return true
 						}
 						PILL_COSMETICS -> {
@@ -2448,6 +3305,10 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 						}
 						PILL_ALL_SETTINGS -> {
 							openGeneralSettings()
+							return true
+						}
+						PILL_LEGION -> {
+							minecraft!!.gui.setScreen(LegionScreen(this))
 							return true
 						}
 						PILL_ACCOUNT -> {
@@ -2467,9 +3328,10 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 						pressedKey = "pill:$i"
 						when (i) {
 							PILL_EDIT_HUD -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
-							PILL_PROFILES -> minecraft!!.gui.setScreen(ProfilesScreen(this))
+							PILL_PROFILES -> openProfilesPage()
 							PILL_COSMETICS -> openCosmeticsPage()
 							PILL_ALL_SETTINGS -> openGeneralSettings()
+							PILL_LEGION -> minecraft!!.gui.setScreen(LegionScreen(this))
 							PILL_ACCOUNT -> minecraft!!.gui.setScreen(AccountScreen(this))
 							PILL_STORE -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 						}
@@ -2481,7 +3343,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		}
 
 		// category segments
-		if (settingsEntry == null && !cosmeticsPageOpen) {
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen) {
 			for (i in MenuCategory.entries.indices) {
 				val pos = segmentPos[i] ?: continue
 				val w = segmentWidth(i) + V3_SEG_PAD * 2
@@ -2493,7 +3355,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			}
 		}
 
-		if (settingsEntry != null || cosmeticsPageOpen || !inContent(mx.toDouble(), my.toDouble())) return false
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen || !inContent(mx.toDouble(), my.toDouble())) return false
 		for (i in visible.indices) {
 			val x = cardX(i)
 			val cy = cardY(i)
@@ -2596,6 +3458,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			}
 			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
 		}
+		if (profilesPageOpen) {
+			if (mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= profilesTop() && mouseY < profilesBottom()) {
+				profilesScroll = Mth.clamp(profilesScroll - scrollY * (profileRowH() + 4) / 2, 0.0, maxProfilesScroll())
+				layoutProfileNameBoxes()
+				return true
+			}
+			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+		}
 		if (settingsEntry != null) {
 			if (mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= settingsScrollTop() && mouseY < settingsScrollBottom()) {
 				settingsScroll = Mth.clamp(settingsScroll - scrollY * SETTINGS_ROW_H / 2, 0.0, maxSettingsScroll())
@@ -2621,11 +3491,70 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			closeCosmeticsPage()
 			return true
 		}
+		if (profilesPageOpen && event.isEscape) {
+			closeProfilesPage()
+			return true
+		}
 		if (settingsEntry != null && event.isEscape) {
 			closeSettingsPanel()
 			return true
 		}
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && handleMenuNavigation(event)) {
+			return true
+		}
 		return super.keyPressed(event)
+	}
+
+	private fun handleMenuNavigation(event: KeyEvent): Boolean {
+		val key = event.key()
+		val searchFocused = ::search.isInitialized && search.isFocused
+
+		when (key) {
+			InputConstants.KEY_DOWN -> {
+				if (focusZone == FocusZone.GRID) {
+					moveCardFocus(0, 1)
+				} else {
+					moveNavFocus(1)
+				}
+				return true
+			}
+			InputConstants.KEY_UP -> {
+				if (focusZone == FocusZone.GRID) {
+					moveCardFocus(0, -1)
+				} else {
+					moveNavFocus(-1)
+				}
+				return true
+			}
+			InputConstants.KEY_LEFT -> {
+				// Arrow keys drive card nav (issue #148). When the search box is focused, no
+				// keyboard nav has started yet, and the user is editing text, keep left/right
+				// for caret movement.
+				if (searchFocused && focusZone == FocusZone.NONE && search.value.isNotEmpty()) return false
+				moveCardFocus(-1, 0)
+				return true
+			}
+			InputConstants.KEY_RIGHT -> {
+				if (searchFocused && focusZone == FocusZone.NONE && search.value.isNotEmpty()) return false
+				moveCardFocus(1, 0)
+				return true
+			}
+			InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
+				if (focusZone == FocusZone.GRID || focusZone == FocusZone.NAV) {
+					activateFocused()
+					return true
+				}
+				return false
+			}
+			InputConstants.KEY_SPACE -> {
+				if (focusZone == FocusZone.GRID && focusedCard in visible.indices) {
+					toggleFocusedCard()
+					return true
+				}
+				return false
+			}
+		}
+		return false
 	}
 
 	override fun onClose() {
@@ -2718,13 +3647,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
-		private const val V3_FOOTER_PILLS = 6
+		private const val V3_FOOTER_PILLS = 7
 		private const val PILL_EDIT_HUD = 0
 		private const val PILL_PROFILES = 1
 		private const val PILL_COSMETICS = 2
 		private const val PILL_ALL_SETTINGS = 3
-		private const val PILL_ACCOUNT = 4
-		private const val PILL_STORE = 5
+		private const val PILL_LEGION = 4
+		private const val PILL_ACCOUNT = 5
+		private const val PILL_STORE = 6
 		private const val COSMETICS_BACK_W = 44
 		private const val COSMETICS_TITLE_H = 12
 		private const val COSMETICS_LINE_H = 10

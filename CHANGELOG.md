@@ -18,6 +18,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 ## Unreleased
 
 ### Added
+- Added Imperium Client and HUD Editor buttons to the pause screen
 
 - A "What's new" entry on the title screen with an unread dot (issue #28).
 - A rank HUD showing your donor rank on Romanica, with a toast when your rank changes (issue #84).
