@@ -44,6 +44,7 @@ import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
 import io.github.axolotlclient.imperium.menu.SettingsBand;
 import io.github.axolotlclient.imperium.menu.StoreLinks;
+import io.github.axolotlclient.config.profiles.Profiles;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
 import io.github.axolotlclient.modules.auth.Auth;
@@ -109,6 +110,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.takeScreenshot("imperium-menu-scale2");
 			storePillOpensTheStore(context);
 			accountPillOpensTheAccountScreen(context);
+			profilesPageInPlace(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -552,6 +554,162 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return screen;
 		}
 		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
+	}
+
+	/**
+	 * Issue #145: the Profiles footer pill opens the profiles page in place inside the
+	 * Imperium shell (v3 and legacy), back returns to the module grid, and the page lists
+	 * profiles with the active marker and mutates only through Profiles.getInstance().
+	 */
+	private void profilesPageInPlace(ClientGameTestContext context) {
+		Profiles profiles = Profiles.getInstance();
+		String originalName = profiles.getCurrent() != null ? profiles.getCurrent().name() : null;
+		int originalCount = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+
+		// v3: footer pill opens the Profiles page in place (no screen change).
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Profiles pill must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"Profiles pill must open the in-shell profiles page");
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"profiles page must not open the settings panel");
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) >= 1,
+			"profiles page must list at least the current profile");
+		// the active profile is marked
+		boolean anyCurrent = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = 0; i < m.profileRowCountForTest(); i++) {
+				if (m.isProfileCurrentForTest(i)) return true;
+			}
+			return false;
+		});
+		check(anyCurrent, "the active profile must be marked on the profiles page");
+		context.takeScreenshot("imperium-menu-profiles");
+
+		// Back returns to the module grid.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"back must close the profiles page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"back must return to the Imperium module grid (same shell)");
+
+		// Operations mutate only Profiles.getInstance().
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesPillCenter()));
+		context.waitTicks(5);
+		int before = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+
+		// New profile
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesFooterActionCenterForTest("new")));
+		context.waitTicks(5);
+		int afterNew = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		check(afterNew == before + 1, "new profile must add one profile, got " + before + " -> " + afterNew);
+
+		// Duplicate the last (newly created) profile
+		int newIndex = afterNew - 1;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(newIndex, "duplicate")));
+		context.waitTicks(5);
+		int afterDup = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		check(afterDup == afterNew + 1, "duplicate must add one profile, got " + afterNew + " -> " + afterDup);
+
+		// Switch to the duplicated profile
+		int dupIndex = afterDup - 1;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(dupIndex, "switch")));
+		context.waitTicks(5);
+		final int dupIndexFinal = dupIndex;
+		check(context.computeOnClient(mc -> menu(mc).isProfileCurrentForTest(dupIndexFinal)),
+			"switch must mark the selected profile active");
+
+		// Delete with confirmation: switch back to original first, then delete the non-current dup.
+		final String originalNameFinal = originalName;
+		int origIndex = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = 0; i < m.profileRowCountForTest(); i++) {
+				if (originalNameFinal != null && originalNameFinal.equals(m.profileNameForTest(i))) return i;
+			}
+			return 0;
+		});
+		final int origIndexFinal = origIndex;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(origIndexFinal, "switch")));
+		context.waitTicks(5);
+		int deleteIndex = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = m.profileRowCountForTest() - 1; i >= 0; i--) {
+				if (!m.isProfileCurrentForTest(i)) return i;
+			}
+			return -1;
+		});
+		check(deleteIndex >= 0, "there must be a non-current profile to delete");
+		final int deleteIndexFinal = deleteIndex;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete")));
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
+			"delete must ask for confirmation first");
+		int countBeforeConfirm = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete_confirm")));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == countBeforeConfirm - 1,
+			"confirmed delete must remove the profile");
+		check(!context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
+			"confirmation state must clear after delete");
+
+		// clean up remaining created profile(s)
+		while (context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) > before) {
+			int idx = context.computeOnClient(mc -> {
+				ImperiumMenuScreen m = menu(mc);
+				for (int i = m.profileRowCountForTest() - 1; i >= 0; i--) {
+					if (!m.isProfileCurrentForTest(i)) return i;
+				}
+				return -1;
+			});
+			if (idx < 0) break;
+			final int di = idx;
+			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete")));
+			context.waitTicks(2);
+			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete_confirm")));
+			context.waitTicks(3);
+		}
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == before,
+			"profiles count must be restored after cleanup");
+
+		// Legacy layout: footer Profiles button opens in place.
+		setTheme(context, MenuTheme.CARVED);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] legacyProfilesPos = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (var child : m.children()) {
+				if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+						&& w.getMessage().getString().equals(Component.translatable("imperium.menu.profiles").getString())) {
+					return new int[] { w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2 };
+				}
+			}
+			return null;
+		});
+		check(legacyProfilesPos != null, "legacy Profiles footer button not found");
+		clickGui(context, legacyProfilesPos);
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"legacy Profiles button must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"legacy Profiles button must open the in-shell profiles page");
+		// Back returns to the module grid.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"back must close the legacy profiles page");
+
+		// Restore v3 theme and menu for remaining tests.
+		setTheme(context, MenuTheme.IMPERIUM);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+
+		check(profiles.getCurrent() != null && (originalName == null || originalName.equals(profiles.getCurrent().name())),
+			"current profile must remain " + originalName);
 	}
 
 	/**
