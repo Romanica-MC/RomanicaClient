@@ -1001,5 +1001,18 @@
 	"imperium.menu.pin": "Épingler",
 	"imperium.menu.setting_match": "Paramètre : %s",
 	"imperium.pause.client": "Client Romanica",
-	"imperium.pause.hud_editor": "Éditeur de HUD"
+	"imperium.pause.hud_editor": "Éditeur de HUD",
+	"imperium.menu.legion": "Légion",
+	"imperium.legion.title": "Légion",
+	"imperium.legion.back": "Retour",
+	"imperium.legion.status": "Statut",
+	"imperium.legion.name": "Nom",
+	"imperium.legion.level": "Niveau",
+	"imperium.legion.members": "Membres",
+	"imperium.legion.members.value": "%s / %s en ligne",
+	"imperium.legion.power": "Puissance",
+	"imperium.legion.members.list": "Membres connus (%s)",
+	"imperium.legion.members.unknown": "Aucune liste de membres connue pour l'instant.",
+	"imperium.legion.empty": "Vous n'êtes pas dans une légion.",
+	"imperium.legion.empty_hint": "Quand le serveur signalera votre légion, elle apparaîtra ici."
 }

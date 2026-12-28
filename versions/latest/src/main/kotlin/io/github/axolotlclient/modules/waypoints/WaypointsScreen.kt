@@ -23,10 +23,12 @@
 package io.github.axolotlclient.modules.waypoints
 
 import io.github.axolotlclient.api.SimpleTextInputScreen
+import io.github.axolotlclient.imperium.menu.ImperiumButton
+import io.github.axolotlclient.imperium.theme.ImperiumFonts
+import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.ObjectSelectionList
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.MouseButtonEvent
@@ -43,8 +45,8 @@ class WaypointsScreen(private val parent: Screen?) :
     Screen(Component.translatable("waypoints.screen.title")) {
 
     private var list: WaypointListWidget? = null
-    private lateinit var deleteButton: Button
-    private lateinit var toggleButton: Button
+    private lateinit var deleteButton: ImperiumButton
+    private lateinit var toggleButton: ImperiumButton
 
     override fun init() {
         val list = addRenderableWidget(
@@ -54,7 +56,7 @@ class WaypointsScreen(private val parent: Screen?) :
         list.populate()
 
         addRenderableWidget(
-            Button.builder(Component.translatable("waypoints.add")) {
+            ImperiumButton(width / 2 - 155, height - 52, 150, 20, Component.translatable("waypoints.add")) {
                 minecraft.gui.setScreen(
                     SimpleTextInputScreen(
                         this,
@@ -63,33 +65,34 @@ class WaypointsScreen(private val parent: Screen?) :
                         WaypointsHud::addWaypointAtCurrentPosition
                     )
                 )
-            }.bounds(width / 2 - 155, height - 52, 150, 20).build()
+            }
         )
 
         toggleButton = addRenderableWidget(
-            Button.builder(Component.translatable("waypoints.toggle")) {
+            ImperiumButton(width / 2 + 5, height - 52, 150, 20, Component.translatable("waypoints.toggle")) {
                 val entry = list.selected
                 if (entry != null) {
                     val wp = entry.waypoint
                     WaypointManager.getInstance().replace(wp, wp.withEnabled(!wp.enabled))
                     refresh()
                 }
-            }.bounds(width / 2 + 5, height - 52, 150, 20).build()
+            }
         )
 
         deleteButton = addRenderableWidget(
-            Button.builder(Component.translatable("selectServer.delete")) {
+            ImperiumButton(width / 2 - 155, height - 28, 150, 20, Component.translatable("selectServer.delete")) {
                 val entry = list.selected
                 if (entry != null) {
                     WaypointManager.getInstance().remove(entry.waypoint)
                     refresh()
                 }
-            }.bounds(width / 2 - 155, height - 28, 150, 20).build()
+            }
         )
 
         addRenderableWidget(
-            Button.builder(CommonComponents.GUI_DONE) { minecraft.gui.setScreen(parent) }
-                .bounds(width / 2 + 5, height - 28, 150, 20).build()
+            ImperiumButton(width / 2 + 5, height - 28, 150, 20, CommonComponents.GUI_DONE) {
+                minecraft.gui.setScreen(parent)
+            }
         )
 
         updateButtonStates()
@@ -112,7 +115,15 @@ class WaypointsScreen(private val parent: Screen?) :
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
         super.extractRenderState(graphics, mouseX, mouseY, delta)
-        graphics.centeredText(font, title, width / 2, 20, -1)
+        val titleText = title.string
+        graphics.text(
+            font,
+            ImperiumFonts.semibold(titleText),
+            width / 2 - ImperiumFonts.width(font, titleText, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
+            20,
+            Theme.OVERLAY_TEXT,
+            false
+        )
     }
 
     private class WaypointListWidget(
@@ -150,12 +161,12 @@ class WaypointsScreen(private val parent: Screen?) :
             graphics.text(client.font, waypoint.name, x + 14, y, waypoint.color)
             graphics.text(
                 client.font, Component.translatable(state), x + 14 + client.font.width(waypoint.name) + 6, y,
-                if (waypoint.enabled) 0xFF55FF55.toInt() else 0xFFFF5555.toInt()
+                if (waypoint.enabled) Theme.SUCCESS else Theme.ERROR
             )
 
             val coords = "${floor(waypoint.x).toInt()} / ${floor(waypoint.y).toInt()} / ${floor(waypoint.z).toInt()}"
             val dimension = waypoint.dimension.removePrefix("minecraft:")
-            graphics.text(client.font, "$coords  ($dimension)", x + 14, y + 12, 0xFFAAAAAA.toInt())
+            graphics.text(client.font, "$coords  ($dimension)", x + 14, y + 12, Theme.TEXT_TERTIARY)
         }
 
         override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
