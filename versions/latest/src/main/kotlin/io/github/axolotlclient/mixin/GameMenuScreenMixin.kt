@@ -23,8 +23,8 @@
 package io.github.axolotlclient.mixin
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod
-import com.llamad7.mixinextras.injector.wrapoperation.Operation
-import com.llamad7.mixinextras.sugar.Local
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation
+import com.llamalad7.mixinextras.sugar.Local
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfigCommon
