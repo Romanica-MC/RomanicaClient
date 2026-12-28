@@ -146,6 +146,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private var pressedKey: String? = null
 	private var lastFrameMs = 0L
 
+	// Keyboard focus cursor (v3 + legacy): nav and grid are separate zones. Mouse movement
+	// clears the cursor so hover and keyboard focus never fight (issue #148/#150).
+	private enum class FocusZone { NONE, NAV, GRID }
+	private var focusZone: FocusZone = FocusZone.NONE
+	private var focusedNav: Int = -1
+	private var focusedCard: Int = -1
+
 	// The inline settings panel. While open, the card grid is not drawn and the search box
 	// is parked (removed from the widget tree) so nothing steals input or peeks out from
 	// under the panel; closing restores it and saves the config.
@@ -304,6 +311,104 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		openGeneralSettings()
 	}
 
+	private fun clearKeyboardFocus() {
+		focusZone = FocusZone.NONE
+		focusedNav = -1
+		focusedCard = -1
+	}
+
+	private fun clampFocusedCard() {
+		if (visible.isEmpty()) {
+			focusedCard = -1
+			if (focusZone == FocusZone.GRID) focusZone = FocusZone.NONE
+			return
+		}
+		if (focusedCard >= visible.size) focusedCard = visible.size - 1
+		if (focusedCard < -1) focusedCard = -1
+	}
+
+	/** Keeps the focused card fully inside the scroll viewport (issue #150). */
+	private fun ensureFocusedCardVisible() {
+		if (focusedCard < 0 || focusedCard >= visible.size) return
+		val row = focusedCard / columns()
+		val cardTopInContent = listTopInset() + row * (cardH() + cardGap())
+		val cardBottomInContent = cardTopInContent + cardH()
+		if (cardTopInContent < scroll) {
+			scroll = cardTopInContent.toDouble()
+		} else if (cardBottomInContent > scroll + contentH()) {
+			scroll = (cardBottomInContent - contentH()).toDouble()
+		}
+		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+	}
+
+	private fun moveNavFocus(delta: Int) {
+		val count = MenuCategory.entries.size
+		if (count == 0) return
+		val current = if (focusedNav in 0 until count) focusedNav else navIndex(category)
+		focusedNav = Math.floorMod(current + delta, count)
+		focusZone = FocusZone.NAV
+		ensureFocusedNavVisible()
+	}
+
+	private fun ensureFocusedNavVisible() {
+		if (!v3() || focusedNav < 0) return
+		val top = navItemY(focusedNav)
+		val bottom = top + navItemH
+		val viewTop = navTop
+		val viewBottom = navClipBottom()
+		if (top - navScroll < viewTop) {
+			navScroll = (top - viewTop).toDouble()
+		} else if (bottom - navScroll > viewBottom) {
+			navScroll = (bottom - viewBottom).toDouble()
+		}
+		navScroll = Mth.clamp(navScroll, 0.0, maxNavScroll())
+	}
+
+	private fun moveCardFocus(dx: Int, dy: Int) {
+		if (visible.isEmpty()) return
+		val cols = columns().coerceAtLeast(1)
+		val current = if (focusedCard in visible.indices) focusedCard else 0
+		val row = current / cols
+		val col = current % cols
+		var nextRow = row + dy
+		var nextCol = col + dx
+		// horizontal wrap within row is not desired; clamp.
+		nextCol = nextCol.coerceIn(0, cols - 1)
+		var next = nextRow * cols + nextCol
+		if (next < 0) next = 0
+		if (next >= visible.size) {
+			// If moving down past last row, clamp to last item; if moving right on last row, clamp.
+			next = if (dy > 0 || dx > 0) visible.size - 1 else 0
+		}
+		focusedCard = next
+		focusZone = FocusZone.GRID
+		ensureFocusedCardVisible()
+	}
+
+	private fun activateFocused() {
+		when (focusZone) {
+			FocusZone.NAV -> {
+				val idx = if (focusedNav in MenuCategory.entries.indices) focusedNav else navIndex(category)
+				focusedNav = idx
+				selectCategory(MenuCategory.entries[idx])
+			}
+			FocusZone.GRID -> {
+				if (focusedCard in visible.indices) {
+					openSettings(focusedCard)
+				}
+			}
+			FocusZone.NONE -> {}
+		}
+	}
+
+	private fun toggleFocusedCard() {
+		if (focusZone != FocusZone.GRID || focusedCard !in visible.indices) return
+		val entry = visible[focusedCard]
+		if (!isBlocked(entry) && entry.hasToggle()) {
+			toggleEntry(entry)
+		}
+	}
+
 	private fun refilter() {
 		visible = allEntries
 			.filter { e: MenuEntry -> category == MenuCategory.ALL || e.category() == category }
@@ -320,6 +425,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			}
 			.sortedWith(compareByDescending<MenuEntry> { pinnedIds.contains(it.id()) }.thenBy { it.name().lowercase(Locale.ROOT) })
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+		clampFocusedCard()
+		if (focusZone == FocusZone.GRID) {
+			ensureFocusedCardVisible()
+		}
 	}
 
 	private fun translateSettingLabel(nameKey: String): String =
@@ -513,6 +622,23 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun visibleEntries(): List<MenuEntry> = visible
+
+	/** Keyboard focus accessors for gametests (issue #148/#150). -1 means no keyboard cursor. */
+	@VisibleForTesting
+	fun focusedSidebarIndex(): Int = focusedNav
+
+	@VisibleForTesting
+	fun focusedCardIndex(): Int = focusedCard
+
+	@VisibleForTesting
+	fun setCategoryForTest(c: MenuCategory) {
+		selectCategory(c)
+	}
+
+	@VisibleForTesting
+	fun clearKeyboardFocusForTest() {
+		clearKeyboardFocus()
+	}
 
 	/** Grid geometry for layout tests (issue #44): column count, content/card widths, card origins. */
 	@VisibleForTesting
@@ -1548,7 +1674,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun extractSidebar(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		var y = panelY + HEADER_H + 6
-		for (c in MenuCategory.entries) {
+		for (i in MenuCategory.entries.indices) {
+			val c = MenuCategory.entries[i]
 			val selected = c == category
 			val hovered = mouseX >= panelX && mouseX < panelX + SIDEBAR_W && mouseY >= y && mouseY < y + ROW_H
 			if (carved()) {
@@ -1576,6 +1703,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 					graphics.fill(panelX, y, panelX + SIDEBAR_W, y + ROW_H, 0x18FFFFFF)
 				}
 				graphics.text(font, Component.translatable(c.translationKey()), panelX + 10, y + 5, if (selected) gold else textColor, false)
+			}
+			if (focusZone == FocusZone.NAV && focusedNav == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				graphics.`br$outlineRectRoundVarying`(
+					panelX + 2 - rw, y - rw, SIDEBAR_W - 4 + rw * 2, ROW_H + rw * 2,
+					Theme.ACCENT_HOT, 4f + rw, 4f + rw, 4f + rw, 4f + rw, rw.toFloat()
+				)
 			}
 			y += ROW_H
 		}
@@ -1637,6 +1771,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				font, "⚙", gx + 2, gy + 2,
 				if (gearHovered) (if (carved) CarvedTheme.BRONZE else gold) else (if (carved) CarvedTheme.MUTED else muted), false
 			)
+
+			if (focusZone == FocusZone.GRID && focusedCard == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				graphics.`br$outlineRectRoundVarying`(
+					x - rw, y - rw, w + rw * 2, cardH() + rw * 2,
+					Theme.ACCENT_HOT, 4f + rw, 4f + rw, 4f + rw, 4f + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
@@ -1937,7 +2079,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		pillY = pillFromY + (targetY - pillFromY) * easeOut(t)
 
 		// nav items (clipped when a very short window compresses them toward the footer)
-		graphics.enableScissor(0, navTop - 2, V3_SIDEBAR_W, navClipBottom() + 2)
+		graphics.enableScissor(0, navTop - 4, V3_SIDEBAR_W, navClipBottom() + 4)
 		// the sliding pill: soft glow ring, primary fill, secondary border
 		val pillX = V3_PAD
 		val pillW = V3_SIDEBAR_W - V3_PAD * 2
@@ -1962,6 +2104,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				font, ImperiumFonts.label(text), labelX, labelY,
 				if (selected || hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
+			if (focusZone == FocusZone.NAV && focusedNav == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				val radius = navItemH / 2f
+				graphics.`br$outlineRectRoundVarying`(
+					pillX - rw, y - rw, pillW + rw * 2, navItemH + rw * 2,
+					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
@@ -2178,6 +2328,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				Theme.drawGlyph(graphics, Theme.GLYPH_BLOCK, actionX(x, 0) - 12, actionY(y), Theme.ERROR)
 			}
 			pose.popMatrix()
+
+			if (focusZone == FocusZone.GRID && focusedCard == i) {
+				val rw = ButtonVisualState.FOCUS_RING_WIDTH
+				val radius = 6f
+				graphics.`br$outlineRectRoundVarying`(
+					x - rw, y - rw, cardW() + rw * 2, cardH() + rw * 2,
+					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+				)
+			}
 		}
 		graphics.disableScissor()
 
@@ -2569,7 +2728,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	// input
 
+	override fun mouseMoved(mouseX: Double, mouseY: Double) {
+		if (focusZone != FocusZone.NONE) {
+			clearKeyboardFocus()
+		}
+		super.mouseMoved(mouseX, mouseY)
+	}
+
 	override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+		clearKeyboardFocus()
 		val mx = event.x()
 		val my = event.y()
 		if (v3()) {
@@ -2864,7 +3031,62 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			closeSettingsPanel()
 			return true
 		}
+		if (settingsEntry == null && handleMenuNavigation(event)) {
+			return true
+		}
 		return super.keyPressed(event)
+	}
+
+	private fun handleMenuNavigation(event: KeyEvent): Boolean {
+		val key = event.key()
+		val searchFocused = ::search.isInitialized && search.isFocused
+
+		when (key) {
+			InputConstants.KEY_DOWN -> {
+				if (focusZone == FocusZone.GRID) {
+					moveCardFocus(0, 1)
+				} else {
+					moveNavFocus(1)
+				}
+				return true
+			}
+			InputConstants.KEY_UP -> {
+				if (focusZone == FocusZone.GRID) {
+					moveCardFocus(0, -1)
+				} else {
+					moveNavFocus(-1)
+				}
+				return true
+			}
+			InputConstants.KEY_LEFT -> {
+				// Arrow keys drive card nav (issue #148). When the search box is focused, no
+				// keyboard nav has started yet, and the user is editing text, keep left/right
+				// for caret movement.
+				if (searchFocused && focusZone == FocusZone.NONE && search.value.isNotEmpty()) return false
+				moveCardFocus(-1, 0)
+				return true
+			}
+			InputConstants.KEY_RIGHT -> {
+				if (searchFocused && focusZone == FocusZone.NONE && search.value.isNotEmpty()) return false
+				moveCardFocus(1, 0)
+				return true
+			}
+			InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
+				if (focusZone == FocusZone.GRID || focusZone == FocusZone.NAV) {
+					activateFocused()
+					return true
+				}
+				return false
+			}
+			InputConstants.KEY_SPACE -> {
+				if (focusZone == FocusZone.GRID && focusedCard in visible.indices) {
+					toggleFocusedCard()
+					return true
+				}
+				return false
+			}
+		}
+		return false
 	}
 
 	override fun onClose() {

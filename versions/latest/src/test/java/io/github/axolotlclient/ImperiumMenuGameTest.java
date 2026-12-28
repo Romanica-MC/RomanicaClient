@@ -312,6 +312,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int fpsFull = context.computeOnClient(mc -> indexOf(menu(mc), "fps"));
 			check(fpsFull > 0, "unpinning should restore the alphabetical order");
 
+			keyboardNavigation(context);
+
 			// CARVED and CLASSIC are the fallback themes; prove they still render and return.
 			// A theme switch mid-session does not re-init the screen, so relayout to rebuild
 			// the legacy footer's themed buttons before photographing them.
@@ -470,6 +472,188 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	 * Issue #86: the in-game menu's Store pill opens the central store URL through the
 	 * URL-opener seam. The recorder stands in for the browser; nothing is purchased.
 	 */
+	private void keyboardNavigation(ClientGameTestContext context) {
+		// Reset to a known state: menu open, ALL category, no search, top of list.
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.setCategoryForTest(MenuCategory.ALL);
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(3);
+
+		// Focus movement: Down moves sidebar focus, Right moves card focus.
+		int navBefore = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+		check(navBefore == -1, "keyboard cursor should start cleared, got nav=" + navBefore);
+		context.getInput().pressKey(InputConstants.KEY_DOWN);
+		context.waitTicks(2);
+		int navAfterDown = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+		check(navAfterDown >= 0, "Down should move sidebar focus, got " + navAfterDown);
+
+		context.getInput().pressKey(InputConstants.KEY_RIGHT);
+		context.waitTicks(2);
+		int cardAfterRight = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		check(cardAfterRight >= 0, "Right should move card focus into the grid, got " + cardAfterRight);
+
+		// Space toggles the focused card's module.
+		boolean enabledBefore = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		boolean blocked = context.computeOnClient(mc -> menu(mc).isCardBlocked(menu(mc).focusedCardIndex()));
+		check(!blocked, "keyboard nav test expects a non-blocked focused card");
+		context.getInput().pressKey(InputConstants.KEY_SPACE);
+		context.waitTicks(2);
+		boolean enabledAfter = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		check(enabledAfter != enabledBefore, "Space should toggle the focused card's module");
+		// Toggle back to leave state stable.
+		context.getInput().pressKey(InputConstants.KEY_SPACE);
+		context.waitTicks(2);
+		boolean enabledRestored = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		check(enabledRestored == enabledBefore, "second Space should restore the focused card's module state");
+
+		// Enter opens the focused card's settings page.
+		context.getInput().pressKey(InputConstants.KEY_RETURN);
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"Enter should open the focused card's settings page");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"Escape should close the settings page after keyboard activation");
+
+		// Focused card stays visible when the list scrolls (issue #150).
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.setCategoryForTest(MenuCategory.ALL);
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_RIGHT); // enter grid
+		context.waitTicks(1);
+		for (int i = 0; i < 40; i++) {
+			context.getInput().pressKey(InputConstants.KEY_DOWN);
+		}
+		context.waitTicks(3);
+		int focused = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		check(focused > 0, "repeated Down should move card focus down, got " + focused);
+		int[] focusPos = context.computeOnClient(mc -> {
+			var m = menu(mc);
+			int idx = m.focusedCardIndex();
+			int[] center = m.cardBodyCenter(idx);
+			int[] band = m.contentBand();
+			return new int[]{center[1], band[0], band[1], idx};
+		});
+		check(focusPos[0] >= focusPos[1] && focusPos[0] < focusPos[2],
+			"focused card must remain visible in the content band, y=" + focusPos[0]
+				+ " band=[" + focusPos[1] + "," + focusPos[2] + "] index=" + focusPos[3]);
+
+		// Filtering clamps focus to the filtered list and keeps it visible.
+		context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
+		context.waitTicks(3);
+		int clampedFocus = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		int visibleCount = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
+		check(clampedFocus < visibleCount, "filtered list should clamp focused card index, focus=" + clampedFocus + " visible=" + visibleCount);
+		if (clampedFocus >= 0) {
+			int[] clampedPos = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				int[] center = m.cardBodyCenter(m.focusedCardIndex());
+				int[] band = m.contentBand();
+				return new int[]{center[1], band[0], band[1]};
+			});
+			check(clampedPos[0] >= clampedPos[1] && clampedPos[0] < clampedPos[2],
+				"clamped focused card must remain visible after filtering");
+		}
+
+		// Keyboard navigation works at GUI scales 1-4 (issue #150).
+		for (int scale : new int[]{1, 2, 3, 4}) {
+			final int s = scale;
+			withGuiScale(context, s, () -> {
+				context.runOnClient(mc -> {
+					var m = menu(mc);
+					m.setSearchQuery("");
+					m.clearGridScrollForTest();
+					m.setCategoryForTest(MenuCategory.ALL);
+					m.clearKeyboardFocusForTest();
+				});
+				context.waitTicks(2);
+				context.getInput().pressKey(InputConstants.KEY_DOWN);
+				context.waitTicks(2);
+				int nav = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+				check(nav >= 0, "Down should move sidebar focus at GUI scale " + s + ", got " + nav);
+				context.getInput().pressKey(InputConstants.KEY_RIGHT);
+				context.waitTicks(2);
+				int card = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+				check(card >= 0, "Right should move card focus at GUI scale " + s + ", got " + card);
+			});
+		}
+		// Restore default scale layout (withGuiScale restores, but be explicit).
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+		});
+		context.waitTicks(2);
+
+		// Mouse movement clears the keyboard cursor.
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_DOWN);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) >= 0,
+			"Down should set nav focus before mouse-move check");
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.mouseMoved(10, 10);
+			}
+		});
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) == -1,
+			"mouse movement should clear the keyboard cursor");
+
+		// Legacy themes keep/gain the same navigation (issue #150).
+		for (MenuTheme theme : new MenuTheme[]{MenuTheme.CARVED, MenuTheme.CLASSIC}) {
+			final MenuTheme t = theme;
+			setTheme(context, t);
+			context.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+					m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+					m.setSearchQuery("");
+					m.clearGridScrollForTest();
+					m.setCategoryForTest(MenuCategory.ALL);
+					m.clearKeyboardFocusForTest();
+				}
+			});
+			context.waitTicks(2);
+			context.getInput().pressKey(InputConstants.KEY_DOWN);
+			context.waitTicks(2);
+			int nav = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+			check(nav >= 0, "Down should move sidebar focus in legacy theme " + t + ", got " + nav);
+			context.getInput().pressKey(InputConstants.KEY_RIGHT);
+			context.waitTicks(2);
+			int card = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+			check(card >= 0, "Right should move card focus in legacy theme " + t + ", got " + card);
+		}
+		setTheme(context, MenuTheme.IMPERIUM);
+
+		// Restore clean state for following tests.
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.setSearchQuery("");
+				m.clearGridScrollForTest();
+				m.setCategoryForTest(MenuCategory.ALL);
+				m.clearKeyboardFocusForTest();
+				m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+		});
+		context.waitTicks(2);
+	}
+
 	private void storePillOpensTheStore(ClientGameTestContext context) {
 		AtomicReference<URI> opened = new AtomicReference<>();
 		Function2<net.minecraft.client.gui.screens.Screen, URI, Unit> original = UrlOpener.getOpener();
