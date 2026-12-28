@@ -33,7 +33,10 @@ import io.github.axolotlclient.api.APIOptions
 import io.github.axolotlclient.api.ChatsSidebar
 import io.github.axolotlclient.api.FriendsScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
+import io.github.axolotlclient.imperium.menu.PauseButtonPolicy
+import io.github.axolotlclient.imperium.menu.PauseButtonTarget
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -95,20 +98,21 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                     }
                 }
             )
-            // Add Imperium Client button
+        }
+        // design spec #4 §5: "Imperium Client" (opens the menu) and "HUD Editor" (opens the HUD
+        // editor), styled as design-system buttons, stacked in the left column.
+        for ((spec, rect) in PauseButtonPolicy.rects(width, height, buttonY)) {
             addRenderableWidget(
-                Button.builder(
-                    Component.translatable("imperiumclient.pause.imperium_client"),
-                    { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
-                ).bounds(10, buttonY, 150, 20).build()
-            )
-            buttonY -= 25
-            // Add HUD Editor button
-            addRenderableWidget(
-                Button.builder(
-                    Component.translatable("imperiumclient.pause.hud_editor"),
-                    { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
-                ).bounds(10, buttonY, 150, 20).build()
+                ImperiumButton(
+                    rect.x, rect.y, rect.width, rect.height,
+                    Component.translatable(spec.labelKey)
+                ) {
+                    if (spec.target == PauseButtonTarget.MENU) {
+                        minecraft.gui.setScreen(ImperiumMenuScreen(this))
+                    } else {
+                        minecraft.gui.setScreen(ImperiumHudEditScreen(this))
+                    }
+                }
             )
         }
     }
