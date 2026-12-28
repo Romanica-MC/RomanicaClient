@@ -40,6 +40,13 @@ import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.hud.gui.hud.CoordsHud
 import io.github.axolotlclient.modules.hud.util.DrawPosition
+import io.github.axolotlclient.modules.hud.util.HudRowFormat
+import io.github.axolotlclient.modules.hud.util.HudRowPart
+import io.github.axolotlclient.modules.hud.util.InfoHudRow
+import io.github.axolotlclient.modules.hud.util.InfoHudRowSource
+import io.github.axolotlclient.modules.hud.util.LabelPosition
+import io.github.axolotlclient.modules.hud.util.LabelWrapStyle
+import io.github.axolotlclient.modules.hud.util.build
 import io.github.axolotlclient.util.ClientColors
 
 /**
@@ -54,7 +61,7 @@ import io.github.axolotlclient.util.ClientColors
  * `AxoMinecraftClient.getCurrentFps()`, day counter and playtime formatting
  * identical to [DayCounterHud] and [PlaytimeHud].</p>
  */
-class InfoHud : TextHudEntry(60, 13, true) {
+class InfoHud : TextHudEntry(60, 13, true), InfoHudRowSource {
     private val showCoordinates = BooleanOption("infohud.show_coordinates", true)
     private val showFacing = BooleanOption("infohud.show_facing", true)
     private val showBiome = BooleanOption("infohud.show_biome", false)
@@ -82,6 +89,11 @@ class InfoHud : TextHudEntry(60, 13, true) {
     }
 
     private data class InfoLine(val label: String, val value: String)
+
+    override fun infoRows(): List<InfoHudRow> {
+        // The live row set (with live values when in a world) feeds the Info HUD row adapter.
+        return collectLines(true).map { InfoHudRow(it.label, it.value) }
+    }
 
     override fun renderComponent(context: AxoRenderContext, delta: Float) {
         drawLines(context, collectLines(true))
@@ -190,10 +202,24 @@ class InfoHud : TextHudEntry(60, 13, true) {
             width = maxOf(width, end - pos.x())
             y += lineHeight
         }
+        val labelWrap = when (braceStyle.get()) {
+            InfoHud.BraceStyle.COLON -> LabelWrapStyle.COLON
+            InfoHud.BraceStyle.BRACKETS -> LabelWrapStyle.BRACKETS
+            InfoHud.BraceStyle.DASH -> LabelWrapStyle.DASH
+            InfoHud.BraceStyle.NONE -> LabelWrapStyle.NONE
+        }
         for (line in lines) {
-            val cursor = context.`br$drawString`(braceStyle.get().wrap(line.label), pos.x(), y, labelColor.get(), shadow.get())
-            val end = context.`br$drawString`(line.value, cursor, y, textColor.get(), shadow.get())
-            width = maxOf(width, end - pos.x())
+            val row = HudRowFormat(labelPosition = LabelPosition.BEFORE, labelWrap = labelWrap).build(line.label, line.value)
+            var cursor = pos.x()
+            for (part in row.parts) {
+                val color = when (part) {
+                    is HudRowPart.Label -> labelColor.get()
+                    is HudRowPart.Value -> textColor.get()
+                }
+                val end = context.`br$drawString`(part.text, cursor, y, color, shadow.get())
+                cursor = end
+            }
+            width = maxOf(width, cursor - pos.x())
             y += lineHeight
         }
         val height = y - pos.y() - 1

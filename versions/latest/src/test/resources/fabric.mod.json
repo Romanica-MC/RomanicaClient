@@ -56,7 +56,8 @@
       "io.github.axolotlclient.HighDetailTexturesGameTest",
       "io.github.axolotlclient.MenuIconsGameTest",
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
-      "io.github.axolotlclient.ServerPackSkipGameTest"
+      "io.github.axolotlclient.ServerPackSkipGameTest",
+      "io.github.axolotlclient.SharedTextHudFrameworkGameTest"
     ]
   },
   "depends": {
