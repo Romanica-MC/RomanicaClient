@@ -35,6 +35,7 @@ import io.github.axolotlclient.api.FriendsScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
+import io.github.axolotlclient.imperium.menu.PauseButtonsLayout
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -99,19 +100,23 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
         // UI v3 pause screen (docs/design/README.md, "Pause screen" row; issue #143): the two
         // shell entry points sit under the vanilla grid as themed buttons, always visible by
         // default - game_menu_screen_button_mode keeps controlling only the legacy badge above.
-        val imperiumButtonsY = (widget.y + widget.height + 8).coerceAtMost(height - 20)
-        addRenderableWidget(
-            ImperiumButton(
-                width / 2 - 122, imperiumButtonsY, 120, 20,
-                Component.translatable("imperium.pause.client")
-            ) { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
-        )
-        addRenderableWidget(
-            ImperiumButton(
-                width / 2 + 2, imperiumButtonsY, 120, 20,
-                Component.translatable("imperium.pause.hud_editor")
-            ) { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
-        )
+        // The layout rule is pure (PauseButtonsLayout) so a unit test can pin it; the gametest
+        // reads the live rects back and ties the screen to the rule.
+        for (rect in PauseButtonsLayout.buttons(width, height, widget.y + widget.height)) {
+            val screen = when (rect.target) {
+                PauseButtonsLayout.Target.IMPERIUM_MENU -> ImperiumMenuScreen(this)
+                PauseButtonsLayout.Target.HUD_EDITOR -> ImperiumHudEditScreen(this)
+            }
+            addRenderableWidget(
+                ImperiumButton(
+                    rect.x, rect.y, PauseButtonsLayout.BUTTON_W, PauseButtonsLayout.BUTTON_H,
+                    Component.translatable(
+                        if (rect.target == PauseButtonsLayout.Target.IMPERIUM_MENU) "imperium.pause.client"
+                        else "imperium.pause.hud_editor"
+                    )
+                ) { _ -> minecraft.gui.setScreen(screen) }
+            )
+        }
     }
 
     @ModifyArg(

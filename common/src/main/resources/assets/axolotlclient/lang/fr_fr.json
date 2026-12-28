@@ -999,5 +999,7 @@
 	"imperium.menu.no_results": "Aucun module ne correspond",
 	"imperium.menu.blocked": "Bloqué par ce serveur",
 	"imperium.menu.pin": "Épingler",
-	"imperium.menu.setting_match": "Paramètre : %s"
+	"imperium.menu.setting_match": "Paramètre : %s",
+	"imperium.pause.client": "Client Romanica",
+	"imperium.pause.hud_editor": "Éditeur de HUD"
 }
