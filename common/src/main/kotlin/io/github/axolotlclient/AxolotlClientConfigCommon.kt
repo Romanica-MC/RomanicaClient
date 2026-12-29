@@ -765,6 +765,12 @@ abstract class AxolotlClientConfigCommon {
 
         hidden.add(creditsBGM, someNiceBackground, noAltIcons, changelogLastSeenId)
 
+        // Client-wide Settings page (#215): aggregate every client-wide category under the
+        // "general" entry so a single page reaches all client-wide options (grouped sections).
+        general.add(rendering)
+        general.add(chatSettings)
+        general.add(performance)
+
         AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "toggle_hide_chat").`br$registerOnConsumeClick`(Runnable {
             hideChat.toggle()
             AxolotlClientCommon.getInstance().saveConfig()
