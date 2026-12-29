@@ -1292,7 +1292,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 					Profiles.getInstance().duplicate(profile)
 					pendingDeleteProfile = null
 					rebuildProfileNameBoxes()
-					clampProfilesScroll()
+					profilesScroll = maxProfilesScroll()
+					layoutProfileNameBoxes()
 				}
 				return true
 			}
@@ -1363,6 +1364,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun hasPendingDeleteForTest(): Boolean = pendingDeleteProfile != null
+
+	@VisibleForTesting
+	fun scrollProfileRowIntoViewForTest(index: Int) {
+		val step = profileRowH() + 4
+		val viewH = profilesBottom() - profilesTop()
+		val minScroll = max(0.0, (10 + index * step + profileRowH() - viewH).toDouble())
+		val maxScroll = min(maxProfilesScroll(), (10 + index * step).toDouble())
+		profilesScroll = if (minScroll <= maxScroll) Mth.clamp(profilesScroll, minScroll, maxScroll) else minScroll
+		layoutProfileNameBoxes()
+	}
 
 	@VisibleForTesting
 	fun presetCountForTest(): Int = Profiles.getInstance().findPresets().size
@@ -2748,8 +2759,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				return true
 			}
 			if (my >= profilesTop() && my < profilesBottom()) {
-				if (super.mouseClicked(event, doubleClick)) return true
 				if (handleProfilesClick(mx.toInt(), my.toInt())) return true
+				if (super.mouseClicked(event, doubleClick)) return true
 			}
 			if (super.mouseClicked(event, doubleClick)) return true
 		} else if (settingsEntry != null) {
@@ -2803,8 +2814,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				return true
 			}
 			if (my >= profilesTop() && my < profilesBottom()) {
-				if (super.mouseClicked(event, false)) return true
 				if (handleProfilesClick(mx, my)) return true
+				if (super.mouseClicked(event, false)) return true
 			}
 		} else if (settingsEntry != null) {
 			// the back pill wins over any row scrolled under it
