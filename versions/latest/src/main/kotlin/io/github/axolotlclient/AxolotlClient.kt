@@ -120,6 +120,12 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.util.ServerPackSkip.init()
 
         init(Notifications.getInstance())
+        // Performance layer foundation (issue #187): one immutable mod-detection snapshot
+        // at init (mods cannot load mid-session), then ownership applied to the config so
+        // duplicated options (the frame limiter family vs Dynamic FPS) disable with a
+        // handled-by reason instead of fighting the other mod.
+        io.github.axolotlclient.imperium.performance.PerformanceMods.init()
+        io.github.axolotlclient.imperium.performance.PerformanceMods.applyToConfig(config())
         // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
         // instance init() above sets — registering it in addBuiltinModules crashed startup.
         ChatScreenshot.initKeybind()

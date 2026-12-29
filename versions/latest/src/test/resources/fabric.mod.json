@@ -38,6 +38,7 @@
       "io.github.axolotlclient.LegionScreenGameTest",
       "io.github.axolotlclient.RenderTweaksGameTest",
       "io.github.axolotlclient.PerformanceGameTest",
+      "io.github.axolotlclient.PerformanceModsGameTest",
       "io.github.axolotlclient.PerformanceBenchmarkGameTest",
       "io.github.axolotlclient.MovementEnvelopeGameTest",
       "io.github.axolotlclient.LocalEnforcementGameTest",
