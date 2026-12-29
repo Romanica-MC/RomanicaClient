@@ -32,6 +32,7 @@ import io.github.axolotlclient.api.API
 import io.github.axolotlclient.api.APIOptions
 import io.github.axolotlclient.api.ChatsSidebar
 import io.github.axolotlclient.api.FriendsScreen
+import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
@@ -57,8 +58,9 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
 
     @Inject(method = ["createPauseMenu"], at = [At("TAIL")])
     private fun `axolotlclient$addButtons`(ci: CallbackInfo, @Local(name = ["gridLayout"]) widget: GridLayout) {
+        var buttonY = height - 30
         if (API.getInstance().isAuthenticated()) {
-            var buttonY = height - 30
+            buttonY = height - 30
             if (APIOptions.getInstance().addShortcutButtons.get()) {
                 addRenderableWidget(
                     Button.builder(
@@ -92,6 +94,22 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                         )
                     }
                 }
+            )
+            var buttonY = height - 30
+            // Add Imperium Client button
+            addRenderableWidget(
+                Button.builder(
+                    Component.translatable("imperiumclient.pause.imperium_client"),
+                    { _ -> minecraft.gui.setScreen(ImperiumMenuScreen(this)) }
+                ).bounds(10, buttonY, 150, 20).build()
+            )
+            buttonY -= 25
+            // Add HUD Editor button
+            addRenderableWidget(
+                Button.builder(
+                    Component.translatable("imperiumclient.pause.hud_editor"),
+                    { _ -> minecraft.gui.setScreen(ImperiumHudEditScreen(this)) }
+                ).bounds(10, buttonY, 150, 20).build()
             )
         }
     }

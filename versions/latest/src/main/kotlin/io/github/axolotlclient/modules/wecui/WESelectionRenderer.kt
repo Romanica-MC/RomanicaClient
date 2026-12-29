@@ -80,7 +80,7 @@ object WESelectionRenderer {
 			Shape.CUBOID -> buildCuboid(selection, palette, showGrid, segments)
 			Shape.ELLIPSOID -> buildEllipsoid(selection, palette, showGrid, segments)
 			// Parsed but not rendered (yet); classic clients render these, we draw nothing.
-			Shape.POLYGON2D, Shape.CYLINDER, null -> {}
+			Shape.POLYGON2D, Shape.CYLINDER, Shape.CONVEX, null -> {}
 		}
 		return segments
 	}
