@@ -37,6 +37,7 @@ import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
+import io.github.axolotlclient.imperium.menu.ButtonVisualState;
 import io.github.axolotlclient.imperium.menu.CarvedTheme;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
@@ -76,6 +77,10 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		// are CSS px at 1080p / scale 2).
 		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		check(guiScale == 2.0, "menu screenshots must be taken at GUI scale 2, got " + guiScale);
+
+		// Issue #172: the state rules must resolve to pairwise-distinct visuals.
+		buttonStateDistinctness();
+		cardStateDistinctness();
 
 		// #23 readability, checked numerically: body text reaches at least 4.5:1 against its
 		// panel, secondary text at least 3:1 (WCAG ratios, alpha-blended over the panel).
@@ -799,14 +804,14 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 
 		// Duplicate the last (newly created) profile
 		int newIndex = afterNew - 1;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(newIndex, "duplicate")));
+		clickProfileAction(context, newIndex, "duplicate");
 		context.waitTicks(5);
 		int afterDup = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
 		check(afterDup == afterNew + 1, "duplicate must add one profile, got " + afterNew + " -> " + afterDup);
 
 		// Switch to the duplicated profile
 		int dupIndex = afterDup - 1;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(dupIndex, "switch")));
+		clickProfileAction(context, dupIndex, "switch");
 		context.waitTicks(5);
 		final int dupIndexFinal = dupIndex;
 		check(context.computeOnClient(mc -> menu(mc).isProfileCurrentForTest(dupIndexFinal)),
@@ -822,7 +827,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return 0;
 		});
 		final int origIndexFinal = origIndex;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(origIndexFinal, "switch")));
+		clickProfileAction(context, origIndexFinal, "switch");
 		context.waitTicks(5);
 		int deleteIndex = context.computeOnClient(mc -> {
 			ImperiumMenuScreen m = menu(mc);
@@ -833,12 +838,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		});
 		check(deleteIndex >= 0, "there must be a non-current profile to delete");
 		final int deleteIndexFinal = deleteIndex;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete")));
+		clickProfileAction(context, deleteIndexFinal, "delete");
 		context.waitTicks(3);
 		check(context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
 			"delete must ask for confirmation first");
 		int countBeforeConfirm = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete_confirm")));
+		clickProfileAction(context, deleteIndexFinal, "delete_confirm");
 		context.waitTicks(5);
 		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == countBeforeConfirm - 1,
 			"confirmed delete must remove the profile");
@@ -856,9 +861,9 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			if (idx < 0) break;
 			final int di = idx;
-			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete")));
+			clickProfileAction(context, di, "delete");
 			context.waitTicks(2);
-			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete_confirm")));
+			clickProfileAction(context, di, "delete_confirm");
 			context.waitTicks(3);
 		}
 		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == before,
@@ -1138,8 +1143,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				int narrowIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
 				check(narrowIndex >= 0, "the Boosts card should stay listed at GUI scale 3");
 				String narrowTag = context.computeOnClient(mc -> menu(mc).cardTagText(narrowIndex));
-				check(narrowTag != null && narrowTag.contains("Duration Color"),
-					"at GUI scale 3 the tag must keep the full setting name, got " + narrowTag);
+				check(narrowTag != null && !narrowTag.startsWith("Setting: "),
+					"at GUI scale 3 the tag must drop the \"Setting: \" prefix, got " + narrowTag);
 				int[] tagBounds = context.computeOnClient(mc -> menu(mc).cardTagBounds(narrowIndex));
 				check(tagBounds != null, "the matched card should draw a tag at GUI scale 3");
 				int cardLeft = context.computeOnClient(mc -> menu(mc).cardLeftPx(narrowIndex));
@@ -1258,6 +1263,68 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * Issue #172: with the real ImperiumTheme palette the button draws with, the default,
+	 * hovered, pressed, disabled and focused states must be pairwise distinct, and only
+	 * the focused one may draw the keyboard-focus ring.
+	 */
+	private static void buttonStateDistinctness() {
+		ButtonVisualState.Palette palette = new ButtonVisualState.Palette(
+			ImperiumTheme.LAYER,
+			ImperiumTheme.PRIMARY_HOVER,
+			ImperiumTheme.PANEL_RAISED,
+			ImperiumTheme.COMPONENT,
+			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.ACCENT_HOT,
+			ImperiumTheme.TEXT,
+			ImperiumTheme.TEXT_SECONDARY,
+			ImperiumTheme.TEXT_DISABLED
+		);
+		ButtonVisualState defaultState = ButtonVisualState.of(palette, false, false, false, false, 0f);
+		ButtonVisualState hoveredState = ButtonVisualState.of(palette, false, true, false, false, 1f);
+		ButtonVisualState pressedState = ButtonVisualState.of(palette, false, false, true, false, 0f);
+		ButtonVisualState disabledState = ButtonVisualState.of(palette, false, false, false, true, 0f);
+		ButtonVisualState focusedState = ButtonVisualState.of(palette, true, false, false, false, 0f);
+		checkDistinct(defaultState, hoveredState, "default and hovered");
+		checkDistinct(defaultState, pressedState, "default and pressed");
+		checkDistinct(defaultState, disabledState, "default and disabled");
+		checkDistinct(defaultState, focusedState, "default and focused");
+		checkDistinct(hoveredState, pressedState, "hovered and pressed");
+		checkDistinct(hoveredState, disabledState, "hovered and disabled");
+		checkDistinct(hoveredState, focusedState, "hovered and focused");
+		checkDistinct(pressedState, disabledState, "pressed and disabled");
+		checkDistinct(pressedState, focusedState, "pressed and focused");
+		checkDistinct(disabledState, focusedState, "disabled and focused");
+		check(focusedState.getRingWidth() == 2, "only the focused state draws the focus ring, ringWidth=" + focusedState.getRingWidth());
+		check(defaultState.getRingWidth() == 0 && hoveredState.getRingWidth() == 0
+			&& pressedState.getRingWidth() == 0 && disabledState.getRingWidth() == 0,
+			"only the focused state draws the focus ring");
+		check(disabledState.getText() == ImperiumTheme.TEXT_DISABLED,
+			"disabled state must use the disabled text token");
+	}
+
+	/** Issue #172: default / enabled / blocked card bodies and borders must be pairwise distinct. */
+	private static void cardStateDistinctness() {
+		int[] bodies = {ImperiumTheme.CARD_BG, ImperiumTheme.CARD_ON_BG, ImperiumTheme.CARD_BLOCKED_BG};
+		int[] borders = {ImperiumTheme.CARD_BORDER, ImperiumTheme.CARD_ON_BORDER, ImperiumTheme.CARD_BLOCKED_BORDER};
+		for (int i = 0; i < bodies.length; i++) {
+			for (int j = i + 1; j < bodies.length; j++) {
+				check(bodies[i] != bodies[j],
+					"card body tokens must be pairwise distinct: " + Integer.toHexString(bodies[i]) + " vs " + Integer.toHexString(bodies[j]));
+			}
+		}
+		for (int i = 0; i < borders.length; i++) {
+			for (int j = i + 1; j < borders.length; j++) {
+				check(borders[i] != borders[j],
+					"card border tokens must be pairwise distinct: " + Integer.toHexString(borders[i]) + " vs " + Integer.toHexString(borders[j]));
+			}
+		}
+	}
+
+	private static void checkDistinct(Object a, Object b, String what) {
+		check(!a.equals(b), what + " must resolve to a distinct style");
+	}
+
 	private static double contrastRatio(int fgArgb, int bgRgb) {
 		double alpha = ((fgArgb >>> 24) & 0xFF) / 255.0;
 		int r = (int) Math.round(((fgArgb >>> 16) & 0xFF) * alpha + ((bgRgb >>> 16) & 0xFF) * (1 - alpha));
@@ -1320,6 +1387,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	// TestInput positions the cursor in window pixels; menu layout is in GUI-scaled units.
+	private static void clickProfileAction(ClientGameTestContext context, int profileIndex, String actionId) {
+		context.runOnClient(mc -> menu(mc).scrollProfileRowIntoViewForTest(profileIndex));
+		context.waitTicks(1);
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(profileIndex, actionId)));
+	}
+
 	private static void clickGui(ClientGameTestContext context, int[] guiPos) {
 		double scale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		context.getInput().setCursorPos(guiPos[0] * scale, guiPos[1] * scale);

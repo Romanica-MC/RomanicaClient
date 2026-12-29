@@ -36,8 +36,8 @@ import net.minecraft.network.chat.Component
 /**
  * A button in the theme's control materials (docs/design/README.md): a stone-toned fill under a
  * 1px component hairline, the spec's radius, hover brightening the fill and accenting the border,
- * and the spec's button motion - scale 1.033 on hover, 0.966 while pressed, eased over 200/100 ms
- * (200 ms colour), all disabled by the "Reduce motion" setting.
+ * and the spec's button motion - scale 1.033 on hover, 0.966 while pressed, eased over 150/100 ms
+ * (150 ms colour), all disabled by the "Reduce motion" setting.
  *
  * It is a real widget (an [AbstractWidget]), so keyboard focus traversal, ENTER/SPACE activation
  * and narration keep working; it just draws itself instead of the vanilla grey sprites.
@@ -159,7 +159,7 @@ class ImperiumButton(
 	private fun easeOut(t: Float): Float = 1f - (1f - t) * (1f - t)
 
 	companion object {
-		private const val HOVER_MS = 0.2f
+		private const val HOVER_MS = 0.15f
 		private const val PRESS_MS = 0.1f
 	}
 }
