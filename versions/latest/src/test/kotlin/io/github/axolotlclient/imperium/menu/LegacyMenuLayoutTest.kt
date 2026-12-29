@@ -31,7 +31,8 @@ import org.junit.jupiter.api.Test
 /**
  * Issue #103: in the CLASSIC theme the Store button (second footer action row) sat inside the
  * card list viewport, and because widgets render before the card grid the cards painted over
- * it. The rule is vertical: the action rows' band must not intersect the viewport band.
+ * it. The rule is vertical: every action row's band (row 0 footer through row 2, which holds
+ * Cosmetics) must not intersect the viewport band.
  *
  * The gametest window is 854x480, so its GUI frame ranges from 854x480 at scale 1 down to
  * 284x160 at scale 3; 160 is the shortest frame the menu has to survive, and the sweep covers
@@ -49,7 +50,7 @@ class LegacyMenuLayoutTest {
 			val panelH = panelH(frameH)
 			val viewportTop = LegacyMenuLayout.contentTop()
 			val viewportBottom = viewportTop + LegacyMenuLayout.contentHeight(panelH)
-			for (row in 0..1) {
+			for (row in 0..LegacyMenuLayout.ACTION_ROWS_ABOVE) {
 				val top = LegacyMenuLayout.actionY(panelH, row)
 				val bottom = top + LegacyMenuLayout.BUTTON_H
 				assertFalse(
@@ -70,7 +71,7 @@ class LegacyMenuLayoutTest {
 				"frame ${frameH}px (panel ${panelH}px): the card viewport must stay positive, " +
 					"got ${LegacyMenuLayout.contentHeight(panelH)}"
 			)
-			for (row in 0..1) {
+			for (row in 0..LegacyMenuLayout.ACTION_ROWS_ABOVE) {
 				val top = LegacyMenuLayout.actionY(panelH, row)
 				val bottom = top + LegacyMenuLayout.BUTTON_H
 				assertTrue(top >= 0, "frame ${frameH}px: action row $row starts above the panel at $top")

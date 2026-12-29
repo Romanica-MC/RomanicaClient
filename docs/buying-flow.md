@@ -189,6 +189,10 @@ plugin owns any future push channel.
   `RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/online/ClientApi.kt:64-67`
   (paths), `:125-132`
   (`fetchCosmetics`, `fetchBalances`), `:225` (cosmetics parser).
+- Read-only account views over that fetch layer: the standalone `AccountScreen`
+  (#87) and the in-shell Cosmetics page in `ImperiumMenuScreen` (#160), both driven by
+  the injected `AccountOverviewApi`
+  (`RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/account/`).
 - A cosmetics dispatcher seam, not a channel: `EmoteDispatch` holds the swap point
   (`RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/emotes/EmoteDispatch.kt:28-38`),
   the interface documents the future `imperiumclient:cosmetics` receiver
@@ -212,10 +216,9 @@ plugin owns any future push channel.
 - A grant/receipt channel receiver plus a toast or HUD line. This is what would make the
   storefront's "confirmation message in-game" promise
   (`romanica-frontend src/app/store/page.tsx:1697`) true.
-- Any UI for cosmetics or balances. `fetchCosmetics` and `fetchBalances` have no
-  callers: a repo-wide search for `fetchCosmetics(` / `fetchBalances(` returns only the
-  declarations at
-  `RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/online/ClientApi.kt:127,131`.
+- A balances page inside the Imperium shell (the standalone `AccountScreen` shows them;
+  the Cosmetics page deliberately does not fetch them). Both views are read-only: buying
+  or equipping cosmetics in game is still missing.
 - Order history (needs the backend allowlist change) and an in-game store entry that
   carries the player identity (#12 gaps 3 and 5).
 
@@ -259,7 +262,7 @@ The ranked gaps this map feeds are in #12, gaps 1-9 of the 2026-12-22 audit comm
 | 3 | `/api/v2/me/next-rank` exists but `mc_client` is not allowlisted | backend | delivery |
 | 4 | No first-join guidance | client | display |
 | 5 | Store reachable only from the title screen; no player-name handoff | client | store |
-| 6 | Cosmetics/balances fetchable but not shown | client | display |
+| 6 | Balances not shown in the shell yet; cosmetics shown read-only in-shell (#160) | client | display |
 | 7 | No grant/receipt feedback | client + plugin | display |
 | 8 | Prove store → command → grant end to end; the client sees none of it | backend + plugin | delivery + grant |
 | 9 | Rank-up celebration: `PlayerRankUpEvent` exists server-side with no client push | plugin | display |

@@ -36,17 +36,28 @@ class FakeAccountOverviewApi @JvmOverloads constructor(
 	private val fail: Boolean = false,
 ) : AccountOverviewApi {
 
-	override fun fetchCosmetics(): CompletableFuture<ClientApi.FetchResult<ClientApi.CosmeticsSnapshot>> =
-		if (fail) {
+	/** How many times each fetch was called; lets tests prove a consumer only uses one half. */
+	@JvmField
+	var cosmeticsCalls: Int = 0
+
+	@JvmField
+	var balancesCalls: Int = 0
+
+	override fun fetchCosmetics(): CompletableFuture<ClientApi.FetchResult<ClientApi.CosmeticsSnapshot>> {
+		cosmeticsCalls++
+		return if (fail) {
 			CompletableFuture.failedFuture(IllegalStateException("fake cosmetics failure"))
 		} else {
 			CompletableFuture.completedFuture(cosmetics)
 		}
+	}
 
-	override fun fetchBalances(): CompletableFuture<ClientApi.FetchResult<ClientApi.BalancesSnapshot>> =
-		if (fail) {
+	override fun fetchBalances(): CompletableFuture<ClientApi.FetchResult<ClientApi.BalancesSnapshot>> {
+		balancesCalls++
+		return if (fail) {
 			CompletableFuture.failedFuture(IllegalStateException("fake balances failure"))
 		} else {
 			CompletableFuture.completedFuture(balances)
 		}
+	}
 }

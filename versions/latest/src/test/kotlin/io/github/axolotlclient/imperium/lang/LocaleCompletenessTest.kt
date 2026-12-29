@@ -85,6 +85,29 @@ class LocaleCompletenessTest {
 		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
 	}
 
+	/**
+	 * The in-shell Cosmetics page's strings: the footer entry, page chrome and the
+	 * not-signed-in prompt must exist in every module locale (en_us, de_de, es_es, pt_br).
+	 */
+	@Test
+	fun cosmeticsSectionStringsExistInAllFourLocales() {
+		val required = listOf(
+			"imperium.menu.cosmetics",
+			"imperium.cosmetics.title",
+			"imperium.cosmetics.description",
+			"imperium.cosmetics.back",
+			"imperium.cosmetics.refresh",
+			"imperium.cosmetics.loading",
+			"imperium.cosmetics.error.offline",
+		)
+		val problems = listOf("en_us", "de_de", "es_es", "pt_br").mapNotNull { locale ->
+			val keys = load(File(langDir, "$locale.json")).keySet()
+			val missing = required.filter { it !in keys }
+			if (missing.isEmpty()) null else "$locale.json is missing the cosmetics section keys: $missing"
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
 	/** A locale's keys across both lang directories, the way the game merges them. */
 	private fun mergedKeys(locale: String): Set<String> {
 		val keys = mutableSetOf<String>()
