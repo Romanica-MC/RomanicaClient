@@ -23,8 +23,12 @@
 package io.github.axolotlclient.imperium.theme
 
 import io.github.axolotlclient.bridge.render.AxoRenderContext
+import com.mojang.blaze3d.platform.NativeImage
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.resources.Identifier
 
 /**
@@ -203,11 +207,21 @@ object ImperiumTheme {
 	 */
 	@JvmStatic
 	fun drawGlyph(graphics: GuiGraphicsExtractor, glyph: Array<String>, x: Int, y: Int, color: Int) {
-		for (row in glyph.indices) {
-			val line = glyph[row]
-			for (col in line.indices) {
-				if (line[col] == '#') {
-					graphics.fill(x + col, y + row, x + col + 1, y + row + 1, color)
+		val atlas = ensureBakedGlyphAtlas()
+		val slot = glyphSlots[glyph]
+		if (atlas != null && slot != null && slot.width > 0 && slot.height > 0) {
+			graphics.blit(
+				RenderPipelines.GUI_TEXTURED, atlas, x, y,
+				slot.u.toFloat(), slot.v.toFloat(), slot.width, slot.height,
+				GLYPH_ATLAS_W, GLYPH_ATLAS_H, color
+			)
+		} else {
+			for (row in glyph.indices) {
+				val line = glyph[row]
+				for (col in line.indices) {
+					if (line[col] == '#') {
+						graphics.fill(x + col, y + row, x + col + 1, y + row + 1, color)
+					}
 				}
 			}
 		}
@@ -216,6 +230,72 @@ object ImperiumTheme {
 	/** Glyph height in GUI pixels, for vertical centring. */
 	@JvmStatic
 	fun glyphHeight(glyph: Array<String>): Int = glyph.size
+
+	// ── glyph atlas ────────────────────────────────────────────────────────────────────────
+
+	/** Width/height of the baked glyph atlas. */
+	private const val GLYPH_ATLAS_W = 16
+	private const val GLYPH_ATLAS_H = 256
+
+	private val GLYPH_ATLAS_ID = Identifier.fromNamespaceAndPath("imperiumclient", "imperium_glyphs")
+
+	private data class GlyphSlot(val u: Int, val v: Int, val width: Int, val height: Int)
+
+	/** Registered slot for each known glyph, populated by [ensureBakedGlyphAtlas]. */
+	private val glyphSlots = mutableMapOf<Array<String>, GlyphSlot>()
+
+	/** The baked atlas id, or null while unbuilt / after a failed bake. */
+	private var glyphAtlas: Identifier? = null
+
+	/** Bake-once latch. */
+	private var glyphBakeAttempted = false
+
+	/**
+	 * Bakes every known glyph into a single 16x256 [DynamicTexture] on first use, recording each
+	 * glyph's sub-rectangle in [glyphSlots]. Lit cells are baked white so a later blit can tint
+	 * them with any colour; unlit cells stay transparent. Returns the atlas id, or null if the
+	 * bake failed (callers fall back to per-pixel fills).
+	 */
+	private fun ensureBakedGlyphAtlas(): Identifier? {
+		glyphAtlas?.let { return it }
+		if (glyphBakeAttempted) return null
+		glyphBakeAttempted = true
+		val client = Minecraft.getInstance() ?: return null
+		val image = NativeImage(GLYPH_ATLAS_W, GLYPH_ATLAS_H, false)
+		for (py in 0 until GLYPH_ATLAS_H) {
+			for (px in 0 until GLYPH_ATLAS_W) {
+				image.setPixelABGR(px, py, 0)
+			}
+		}
+		val glyphs = listOf(
+			GLYPH_ALL, GLYPH_HUD, GLYPH_RENDER, GLYPH_CHAT, GLYPH_WORLD, GLYPH_UTILITY,
+			GLYPH_AUTOMATION, GLYPH_SERVER, GLYPH_PERSON, GLYPH_POWER, GLYPH_PIN, GLYPH_BLOCK,
+			GLYPH_SEARCH, GLYPH_BOLT, GLYPH_RESET, GLYPH_BACK, GLYPH_STORE, GLYPH_MENU,
+			GLYPH_CHEVRON, GLYPH_SHIELD
+		)
+		var cursorY = 0
+		for (g in glyphs) {
+			if (g in glyphSlots) continue
+			val w = g.maxOfOrNull { it.length } ?: 0
+			val h = g.size
+			if (w <= 0 || h <= 0) continue
+			if (cursorY + h > GLYPH_ATLAS_H) continue
+			for (row in g.indices) {
+				val line = g[row]
+				for (col in line.indices) {
+					if (col < w && line.getOrNull(col) == '#') {
+						image.setPixelABGR(col, cursorY + row, 0xFFFFFFFF.toInt())
+					}
+				}
+			}
+			glyphSlots[g] = GlyphSlot(0, cursorY, w, h)
+			cursorY += h
+		}
+		val texture = DynamicTexture({ GLYPH_ATLAS_ID.toString() }, image)
+		client.textureManager.register(GLYPH_ATLAS_ID, texture)
+		glyphAtlas = GLYPH_ATLAS_ID
+		return GLYPH_ATLAS_ID
+	}
 
 	// Sidebar and segment icons, one per menu category.
 	val GLYPH_ALL = arrayOf(
