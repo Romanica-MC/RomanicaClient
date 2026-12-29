@@ -61,8 +61,8 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
 
     @Inject(method = ["createPauseMenu"], at = [At("TAIL")])
     private fun `axolotlclient$addButtons`(ci: CallbackInfo, @Local(name = ["gridLayout"]) widget: GridLayout) {
+        var buttonY = height - 30
         if (API.getInstance().isAuthenticated()) {
-            var buttonY = height - 30
             if (APIOptions.getInstance().addShortcutButtons.get()) {
                 addRenderableWidget(
                     Button.builder(
