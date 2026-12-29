@@ -85,6 +85,20 @@ class LocaleCompletenessTest {
 		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
 	}
 
+	/**
+	 * The pause screen's themed entry-point buttons (issue #143). They show on every server,
+	 * so every supported locale must translate them.
+	 */
+	@Test
+	fun pauseButtonsAreTranslatedInEverySupportedLocale() {
+		val problems = SUPPORTED_LOCALES.mapNotNull { locale ->
+			val keys = mergedKeys(locale)
+			val missing = PAUSE_BUTTON_KEYS.filter { it !in keys }
+			if (missing.isEmpty()) null else "$locale.json is missing the pause button keys: $missing"
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
 	/** A locale's keys across both lang directories, the way the game merges them. */
 	private fun mergedKeys(locale: String): Set<String> {
 		val keys = mutableSetOf<String>()
@@ -125,6 +139,12 @@ class LocaleCompletenessTest {
 			"imperium.menu.blocked",
 			"imperium.menu.pin",
 			"imperium.menu.setting_match",
+		)
+
+		/** The pause screen's shell entry points (issue #143). */
+		val PAUSE_BUTTON_KEYS = listOf(
+			"imperium.pause.client",
+			"imperium.pause.hud_editor",
 		)
 
 		fun dir(property: String): File {
