@@ -33,6 +33,7 @@ import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.UrlOpener;
 import io.github.axolotlclient.imperium.account.AccountScreen;
 import io.github.axolotlclient.imperium.account.FakeAccountOverviewApi;
+import io.github.axolotlclient.AxolotlClientCommon;
 import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
@@ -57,8 +58,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 import kotlin.Unit;
@@ -908,7 +908,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * The v3 title shell: constructing a vanilla TitleScreen must swap in the Imperium layout
+	 * The v4 title shell: constructing a vanilla TitleScreen must swap in the Imperium layout
 	 * (TitleScreenMixin), and the live player-count parser handles real and broken payloads.
 	 */
 	private void titleShellScreenshot(ClientGameTestContext context) {
@@ -924,18 +924,23 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
 				"the status parser should fail gracefully on a non-JSON body");
 			titleButtonsAndAccountPill(context);
+			// The vanilla-menu circle stays as the route to Singleplayer/Multiplayer: clicking
+			// it must land on the real vanilla TitleScreen (not swapped back to the Imperium
+			// shell, thanks to the one-shot showVanillaMenu flag).
+			clickGui(context, context.computeOnClient(mc -> requireTitle(mc).vanillaCircleCenter()));
+			context.waitTicks(5);
+			check(context.computeOnClient(mc -> mc.gui.screen() instanceof TitleScreen
+					&& !(mc.gui.screen() instanceof ImperiumTitleScreen)),
+				"the vanilla-menu circle must open the vanilla TitleScreen, got "
+					+ context.computeOnClient(mc -> mc.gui.screen()));
+			resetToTitle(context);
+
 			// GUI scale 3 (the gametest window is only ~160 GUI px tall there, so this also
-			// pins the small-height fit): same order, stack above the footer, and the
-			// Singleplayer button still opens the world list.
+			// pins the small-height fit): same order, stack above the footer.
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
 				checkTitleGeometry(context, "GUI scale 3");
 				context.takeScreenshot("imperium-title-column-scale3");
-				clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
-				context.waitTicks(5);
-				check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
-					"Singleplayer at GUI scale 3 must open SelectWorldScreen, got "
-						+ context.computeOnClient(mc -> mc.gui.screen()));
 				context.setScreen(ImperiumTitleScreen::new);
 				context.waitForScreen(ImperiumTitleScreen.class);
 				context.waitTicks(5);
@@ -945,6 +950,28 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
 				context.takeScreenshot("imperium-title-scale3");
+			});
+
+			// The footer strings (acceptance: version left, Mojang disclaimer centred) only fit
+			// whole in a wide window, so assert them untruncated at GUI scale 1 (854 GUI px).
+			withGuiScale(context, 1, () -> {
+				context.waitTicks(5);
+				String version = context.computeOnClient(mc -> requireTitle(mc).footerVersionText());
+				check(version.equals("Romanica Client " + AxolotlClientCommon.VERSION),
+					"the footer must show the client version, got '" + version + "'");
+				String disclaimer = context.computeOnClient(mc -> requireTitle(mc).footerDisclaimerText());
+				String expected = Component.translatable("imperium.title.disclaimer").getString();
+				check(expected.equals(disclaimer),
+					"the footer must carry the full Mojang disclaimer, got '" + disclaimer + "'");
+				int centerX = context.computeOnClient(mc -> requireTitle(mc).footerDisclaimerCenterX());
+				int guiWidth = context.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+				// the disclaimer centres on the window when it fits (mockup footer is
+				// space-between, so side labels can nudge it); 2% of the width is tight
+				// enough to prove real centring, loose enough for the clamps that keep
+				// it clear of the version and the site label
+				check(Math.abs(centerX - guiWidth / 2) <= guiWidth / 50,
+					"the disclaimer must sit centred in the footer (centre " + centerX + " of " + guiWidth + ")");
+				context.takeScreenshot("imperium-title-footer-scale1");
 			});
 
 			// The client-settings circle opens the general options page INSIDE the menu
@@ -965,27 +992,25 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Issue #59: the centre column carries Play Romanica, Singleplayer, Multiplayer, then
-	 * Options/Quit (mockup 04 order); Singleplayer/Multiplayer open the vanilla lists with the
-	 * title as parent; the account pill reads the account type, and clicking it still opens
-	 * account switching. Before this change none of these buttons/hooks existed.
+	 * Issue #226: the v4 centre column carries Play, then an Options/Quit row (mockup
+	 * 01-main-menu order); Options opens the vanilla options screen, the tagline reads the
+	 * new lang key, the account pill reads the account type, and clicking it still opens
+	 * account switching. Singleplayer/Multiplayer are no longer on the screen.
 	 */
 	private void titleButtonsAndAccountPill(ClientGameTestContext context) {
 		checkTitleGeometry(context, "GUI scale 2");
 		context.waitTicks(5);
 		context.takeScreenshot("imperium-title-column");
 
-		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
-		context.waitTicks(5);
-		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
-			"clicking Singleplayer must open SelectWorldScreen, got "
-				+ context.computeOnClient(mc -> mc.gui.screen()));
-		resetToTitle(context);
+		String tagline = context.computeOnClient(mc -> requireTitle(mc).taglineText());
+		String expectedTagline = Component.translatable("imperium.title.tagline").getString();
+		check(expectedTagline.equals(tagline),
+			"the tagline must read the imperium.title.tagline key, got '" + tagline + "'");
 
-		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()));
+		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).optionsCenter()));
 		context.waitTicks(5);
-		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof JoinMultiplayerScreen,
-			"clicking Multiplayer must open JoinMultiplayerScreen, got "
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof OptionsScreen,
+			"clicking Options must open OptionsScreen, got "
 				+ context.computeOnClient(mc -> mc.gui.screen()));
 		resetToTitle(context);
 
@@ -1006,17 +1031,20 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	/** Column order + footer clearance + account-type subtitle, at the current GUI scale. */
 	private static void checkTitleGeometry(ClientGameTestContext context, String where) {
 		int playY = context.computeOnClient(mc -> requireTitle(mc).playCenter()[1]);
-		int singleY = context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()[1]);
-		int multiY = context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()[1]);
 		int optionsY = context.computeOnClient(mc -> requireTitle(mc).optionsCenter()[1]);
-		check(playY < singleY && singleY < multiY && multiY < optionsY,
-			where + ": centre column must read Play, Singleplayer, Multiplayer, Options (got playY="
-				+ playY + ", singleY=" + singleY + ", multiY=" + multiY + ", optionsY=" + optionsY + ")");
+		int quitY = context.computeOnClient(mc -> requireTitle(mc).quitCenter()[1]);
+		check(playY < optionsY,
+			where + ": centre column must read Play, then the Options/Quit row (got playY="
+				+ playY + ", optionsY=" + optionsY + ")");
+		check(optionsY == quitY,
+			where + ": Options and Quit must share one row (optionsY=" + optionsY + ", quitY=" + quitY + ")");
 		int bottom = context.computeOnClient(mc -> requireTitle(mc).titleStackBottom());
 		int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
-		// ImperiumTitleScreen FOOTER_H = 14: the stack must end above the footer/'What's new' line.
-		check(bottom <= guiHeight - 14,
-			where + ": title stack bottom " + bottom + " must clear the footer (height " + guiHeight + ")");
+		int footerH = context.computeOnClient(mc -> requireTitle(mc).footerHeight());
+		// the stack must end above the footer / What's new line, never over it
+		check(bottom <= guiHeight - footerH,
+			where + ": title stack bottom " + bottom + " must clear the footer (height " + guiHeight
+				+ ", footer " + footerH + ")");
 
 		String expectedType = context.computeOnClient(mc -> {
 			var current = Auth.getInstance().getCurrent();
