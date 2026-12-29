@@ -23,6 +23,7 @@
       "io.github.axolotlclient.MediaStatusGameTest",
       "io.github.axolotlclient.ChatGameTest",
       "io.github.axolotlclient.ChatExtrasGameTest",
+      "io.github.axolotlclient.ImperiumProfilesGameTest",
       "io.github.axolotlclient.ImperiumMenuGameTest",
       "io.github.axolotlclient.CarvedThemeGameTest",
       "io.github.axolotlclient.HudEditorGameTest",
@@ -61,7 +62,7 @@
       "io.github.axolotlclient.PauseButtonsGameTest",
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
       "io.github.axolotlclient.ServerPackSkipGameTest",
-      "io.github.axolotlclient.SharedTextHudFrameworkGameTest"
+      "io.github.axolotlclient.SharedTextHudFrameworkGameTest",
       "io.github.axolotlclient.WaypointsScreenGameTest"
     ]
   },

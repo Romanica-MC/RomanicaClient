@@ -1432,6 +1432,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		return intArrayOf(action.x + action.w / 2, action.y + action.h / 2)
 	}
 
+	/** Performs a profile-row action by index/id (test hook). */
+	@VisibleForTesting
+	fun performProfileActionForTest(profileIndex: Int, actionId: String) {
+		val profiles = collectProfiles()
+		performProfileAction(actionId, profiles[profileIndex])
+	}
+
 	@VisibleForTesting
 	fun profilesFooterActionCenterForTest(actionId: String): IntArray {
 		val profiles = collectProfiles()
