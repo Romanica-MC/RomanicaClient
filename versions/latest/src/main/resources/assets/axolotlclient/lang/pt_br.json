@@ -1,7 +1,7 @@
 {
 	"title_screen_friends_button_mode": "Modo do botão de amigos no menu principal",
 	"title_screen_friends_button_mode.icon": "Ícone (preferir Vanilla)",
-	"title_screen_friends_button_mode.button": "Botão (preferir AxolotlClient)",
+	"title_screen_friends_button_mode.button": "Botão (preferir Romanica Client)",
 	"entitycounthud": "HUD de contagem de entidades",
 	"entitycounthud.entities": "Entidades",
 	"blockcoordinateshud": "HUD de coordenadas de bloco",
@@ -423,7 +423,7 @@
 	"imperium.social.groups": "Grupos",
 	"imperium.social.friends.coming_soon": "Amigos em breve.",
 	"imperium.social.groups.coming_soon": "Grupos em breve.",
-	"imperium.social.hint": "Recursos sociais em breve, disponíveis quando a API social do Imperium existir.",
+	"imperium.social.hint": "Recursos sociais em breve, disponíveis quando a API social da Romanica existir.",
 	"imperium.pause.themes": "Temas",
 	"imperium.theme.title": "Temas",
 	"imperium.theme.new": "Novo tema",

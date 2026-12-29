@@ -1,13 +1,13 @@
 args.set(1, (MinecraftClient.getInstance().height- (((window.getHeight() -(y/window.getScaleFactor())-1) + (window.getHeight() - hud.getPos().y))-58*2)*window.getScaleFactor()));!
 100% Open Sourced!
-github.com/AxolotlClient!
+github.com/Romanica-MC!
 Coming Soon!
-The axolotls are not what they seem!
+Romanica is not what it seems!
 9Q3brQVQZN!
 See you ingame!
 private final SoundInstance bgm = PositionedSoundInstance.method_7051(new Identifier("minecraft", "records.chirp"));!
 Not on minecraft.net!
-AxolotlClient-branding/tree/1.19.x!
+Romanica-branding/tree/1.19.x!
 Türkçe'de kullanılabilir!
 ඞ!
 Also ...!
@@ -28,7 +28,7 @@ Intended for Minecraft!
 Privacy friendly!
 Ye!
 Creative!
-if(AxolotlClient.someNiceBackground.get())!
+if(RomanicaClient.someNiceBackground.get())!
 Sleep friendly!
 Licensed under LGPL-3!
 On modrinth.com

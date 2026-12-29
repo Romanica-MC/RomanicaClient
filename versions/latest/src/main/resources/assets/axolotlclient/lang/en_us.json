@@ -1,7 +1,7 @@
 {
 	"title_screen_friends_button_mode": "Title Screen Friends Button Mode",
 	"title_screen_friends_button_mode.icon": "Icon (Prefer Vanilla)",
-	"title_screen_friends_button_mode.button": "Button (Prefer AxolotlClient)",
+	"title_screen_friends_button_mode.button": "Button (Prefer Romanica Client)",
 	"entitycounthud": "Entity Count HUD",
 	"entitycounthud.entities": "Entities",
 	"blockcoordinateshud": "Block Coordinates HUD",
@@ -369,5 +369,5 @@
 	"imperium.social.groups": "Groups",
 	"imperium.social.friends.coming_soon": "Friends are coming soon.",
 	"imperium.social.groups.coming_soon": "Groups are coming soon.",
-	"imperium.social.hint": "Social features are coming soon, available when the Imperium social API exists."
+	"imperium.social.hint": "Social features are coming soon, available when the Romanica social API exists."
 }
