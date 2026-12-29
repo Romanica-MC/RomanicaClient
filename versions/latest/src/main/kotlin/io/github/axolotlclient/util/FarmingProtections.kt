@@ -23,9 +23,11 @@
 package io.github.axolotlclient.util
 
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.util.notifications.Notifications
 import java.util.concurrent.atomic.AtomicBoolean
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 
@@ -72,10 +74,30 @@ object FarmingProtections {
     @JvmStatic
     fun shouldVetoBreak(pos: BlockPos): Boolean {
         val level = Minecraft.getInstance().level ?: return false
-        return isProtectedStack(
+        val protectedStack = isProtectedStack(
             level.getBlockState(pos),
             level.getBlockState(pos.below()),
             level.getBlockState(pos.above())
+        )
+        if (protectedStack) {
+            showKeptToast(pos)
+        }
+        return protectedStack
+    }
+
+    // The destroy paths call shouldVetoBreak on every tick while the misclick is held,
+    // so the "Kept the bottom block" toast fires once per attack (debounced per position).
+    private var lastKeptToastPos: BlockPos? = null
+    private var lastKeptToastTime = 0L
+
+    private fun showKeptToast(pos: BlockPos) {
+        val now = System.currentTimeMillis()
+        if (pos == lastKeptToastPos && now - lastKeptToastTime < 1000L) return
+        lastKeptToastPos = pos
+        lastKeptToastTime = now
+        Notifications.getInstance().addStatus(
+            Component.translatable("farming.kept_bottom"),
+            Component.translatable("farming.kept_bottom")
         )
     }
 

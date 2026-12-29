@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.ButtonVisualState;
 import io.github.axolotlclient.imperium.menu.SettingsBand;
 import io.github.axolotlclient.imperium.menu.StoreLinks;
 import io.github.axolotlclient.config.profiles.Profiles;
@@ -84,6 +85,9 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		contrastCheck("TEXT_ACCENT", ImperiumTheme.TEXT_ACCENT, 4.5);
 		contrastCheck("BLOCKED_TAG", ImperiumTheme.BLOCKED_TAG, 4.5);
 		contrastCheck("TEXT_DISABLED", ImperiumTheme.TEXT_DISABLED, 3.0);
+
+		// Issue #172: interactive states resolve to distinct colours on the real palette.
+		buttonAndCardStatesDistinct();
 
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
@@ -359,6 +363,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			check(fpsPanel[0] > 0, "the FPS settings panel should list options, got " + fpsPanel[0]);
 			check(fpsPanel[1] == fpsPanel[0], "every settings row should be a live widget, got " + fpsPanel[1] + "/" + fpsPanel[0]);
+			check(context.computeOnClient(mc -> menu(mc).settingsRowHeight()) >= 20,
+				"v3 settings rows must be >= 20 GUI px, got " + context.computeOnClient(mc -> menu(mc).settingsRowHeight()));
 			context.takeScreenshot("imperium-menu-fps-settings");
 
 			// HUD modules get a sticky live preview at the top of their settings page: the
@@ -1208,6 +1214,39 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			menu(mc).resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
 		});
 		context.waitTicks(2);
+	}
+
+	/** Issue #172: hover/pressed/disabled/focused and card states are pairwise distinct on the real palette. */
+	private static void buttonAndCardStatesDistinct() {
+		ButtonVisualState.Palette palette = new ButtonVisualState.Palette(
+			ImperiumTheme.LAYER,
+			ImperiumTheme.PRIMARY_HOVER,
+			ImperiumTheme.PANEL_RAISED,
+			ImperiumTheme.COMPONENT,
+			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.ACCENT_HOT,
+			ImperiumTheme.TEXT,
+			ImperiumTheme.TEXT_SECONDARY,
+			ImperiumTheme.TEXT_DISABLED
+		);
+		ButtonVisualState focused = ButtonVisualState.Companion.of(palette, true, false, false, false, 0f);
+		ButtonVisualState hovered = ButtonVisualState.Companion.of(palette, false, true, false, false, 1f);
+		ButtonVisualState pressed = ButtonVisualState.Companion.of(palette, false, false, true, false, 0f);
+		ButtonVisualState disabled = ButtonVisualState.Companion.of(palette, false, false, false, true, 0f);
+		ButtonVisualState[] states = new ButtonVisualState[]{focused, hovered, pressed, disabled};
+		String[] names = new String[]{"focused", "hovered", "pressed", "disabled"};
+		for (int i = 0; i < states.length; i++) {
+			for (int j = i + 1; j < states.length; j++) {
+				check(!states[i].equals(states[j]), names[i] + " and " + names[j] + " render the same ButtonVisualState");
+			}
+		}
+		// Card states: distinct body + border tokens.
+		check(ImperiumTheme.CARD_BG != ImperiumTheme.CARD_ON_BG, "card default/on body tokens must differ");
+		check(ImperiumTheme.CARD_BG != ImperiumTheme.CARD_BLOCKED_BG, "card default/blocked body tokens must differ");
+		check(ImperiumTheme.CARD_ON_BG != ImperiumTheme.CARD_BLOCKED_BG, "card on/blocked body tokens must differ");
+		check(ImperiumTheme.CARD_BORDER != ImperiumTheme.CARD_ON_BORDER, "card default/on border tokens must differ");
+		check(ImperiumTheme.CARD_BORDER != ImperiumTheme.CARD_BLOCKED_BORDER, "card default/blocked border tokens must differ");
+		check(ImperiumTheme.CARD_ON_BORDER != ImperiumTheme.CARD_BLOCKED_BORDER, "card on/blocked border tokens must differ");
 	}
 
 	/** WCAG contrast of [fg] (alpha-blended) over the token's two main panels, floored by [floor]. */

@@ -1052,6 +1052,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	@VisibleForTesting
 	fun settingsRowCount(): Int = settingsRows.count { row: SettingsRow -> row.option != null }
 
+	/** Height of one v3 settings row in GUI pixels (issue #172). */
+	@VisibleForTesting
+	fun settingsRowHeight(): Int = SETTINGS_ROW_H
+
 	/** Number of option widgets that are live children of this screen. */
 	@VisibleForTesting
 	fun settingsWidgetCount(): Int = settingsRows.count { row: SettingsRow ->
@@ -3156,7 +3160,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// Inline settings panel metrics (all inside the content area, right of the sidebar).
 		private const val SETTINGS_TITLE_H = 20
-		private const val SETTINGS_ROW_H = 22
+		private const val SETTINGS_ROW_H = V3SettingsLayout.ROW_H
 		private const val PREVIEW_H = 40
 		private const val PREVIEW_GAP = 6
 		private const val SETTINGS_HEADER_H = 16

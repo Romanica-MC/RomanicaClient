@@ -22,11 +22,9 @@
 
 package io.github.axolotlclient.modules.waypoints
 
-import io.github.axolotlclient.api.SimpleTextInputScreen
 import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
-import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.ObjectSelectionList
@@ -39,7 +37,7 @@ import kotlin.math.floor
 /**
  * Waypoint management screen (Alpine "waypoints" module, parity spec M2): lists every
  * waypoint with its coordinates and dimension, lets the player delete, enable/disable
- * (double-click or button) and add a new waypoint at the current position.
+ * (double-click or button) and add/edit a waypoint via the form (issue #141).
  */
 class WaypointsScreen(private val parent: Screen?) :
     Screen(Component.translatable("waypoints.screen.title")) {
@@ -47,6 +45,7 @@ class WaypointsScreen(private val parent: Screen?) :
     private var list: WaypointListWidget? = null
     private lateinit var deleteButton: ImperiumButton
     private lateinit var toggleButton: ImperiumButton
+    private lateinit var editButton: ImperiumButton
 
     override fun init() {
         val list = addRenderableWidget(
@@ -56,20 +55,20 @@ class WaypointsScreen(private val parent: Screen?) :
         list.populate()
 
         addRenderableWidget(
-            ImperiumButton(width / 2 - 155, height - 52, 150, 20, Component.translatable("waypoints.add")) {
-                minecraft.gui.setScreen(
-                    SimpleTextInputScreen(
-                        this,
-                        Component.translatable("waypoints.add.title"),
-                        Component.translatable("waypoints.add.name"),
-                        WaypointsHud::addWaypointAtCurrentPosition
-                    )
-                )
+            ImperiumButton(width / 2 - 155, height - 52, 100, 20, Component.translatable("waypoints.add")) {
+                minecraft.gui.setScreen(WaypointEditScreen(this, null))
+            }
+        )
+
+        editButton = addRenderableWidget(
+            ImperiumButton(width / 2 - 50, height - 52, 100, 20, Component.translatable("waypoints.edit")) {
+                val entry = list.selected ?: return@ImperiumButton
+                minecraft.gui.setScreen(WaypointEditScreen(this, entry.waypoint))
             }
         )
 
         toggleButton = addRenderableWidget(
-            ImperiumButton(width / 2 + 5, height - 52, 150, 20, Component.translatable("waypoints.toggle")) {
+            ImperiumButton(width / 2 + 55, height - 52, 100, 20, Component.translatable("waypoints.toggle")) {
                 val entry = list.selected
                 if (entry != null) {
                     val wp = entry.waypoint
@@ -111,6 +110,7 @@ class WaypointsScreen(private val parent: Screen?) :
         val selected = list!!.selected != null
         deleteButton.active = selected
         toggleButton.active = selected
+        editButton.active = selected
     }
 
     override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
