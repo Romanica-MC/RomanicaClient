@@ -172,6 +172,8 @@
 	"media": "Aktuelle Wiedergabe",
 	"nowplayinghud": "Läuft gerade",
 	"imperium.menu.settings_back": "Zurück",
+	"imperium.mods.title": "Mods",
+	"imperium.mods.back": "Back",
 	"show_progress_bar": "Fortschrittsbalken anzeigen",
 	"server_hud_safety": "Server-HUD-Schutz",
 	"server_hud_safety.tooltip": "Blendet das Vanille-Scoreboard nur aus, während dieses HUD es tatsächlich darstellt, damit Server-Seitenleisten nie doppelt erscheinen oder verschwinden.",

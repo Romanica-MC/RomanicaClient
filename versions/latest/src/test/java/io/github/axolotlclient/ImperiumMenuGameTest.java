@@ -804,14 +804,14 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 
 		// Duplicate the last (newly created) profile
 		int newIndex = afterNew - 1;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(newIndex, "duplicate")));
+		clickProfileAction(context, newIndex, "duplicate");
 		context.waitTicks(5);
 		int afterDup = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
 		check(afterDup == afterNew + 1, "duplicate must add one profile, got " + afterNew + " -> " + afterDup);
 
 		// Switch to the duplicated profile
 		int dupIndex = afterDup - 1;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(dupIndex, "switch")));
+		clickProfileAction(context, dupIndex, "switch");
 		context.waitTicks(5);
 		final int dupIndexFinal = dupIndex;
 		check(context.computeOnClient(mc -> menu(mc).isProfileCurrentForTest(dupIndexFinal)),
@@ -827,7 +827,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return 0;
 		});
 		final int origIndexFinal = origIndex;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(origIndexFinal, "switch")));
+		clickProfileAction(context, origIndexFinal, "switch");
 		context.waitTicks(5);
 		int deleteIndex = context.computeOnClient(mc -> {
 			ImperiumMenuScreen m = menu(mc);
@@ -838,12 +838,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		});
 		check(deleteIndex >= 0, "there must be a non-current profile to delete");
 		final int deleteIndexFinal = deleteIndex;
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete")));
+		clickProfileAction(context, deleteIndexFinal, "delete");
 		context.waitTicks(3);
 		check(context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
 			"delete must ask for confirmation first");
 		int countBeforeConfirm = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
-		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete_confirm")));
+		clickProfileAction(context, deleteIndexFinal, "delete_confirm");
 		context.waitTicks(5);
 		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == countBeforeConfirm - 1,
 			"confirmed delete must remove the profile");
@@ -861,9 +861,9 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			if (idx < 0) break;
 			final int di = idx;
-			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete")));
+			clickProfileAction(context, di, "delete");
 			context.waitTicks(2);
-			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete_confirm")));
+			clickProfileAction(context, di, "delete_confirm");
 			context.waitTicks(3);
 		}
 		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == before,
@@ -1387,6 +1387,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	// TestInput positions the cursor in window pixels; menu layout is in GUI-scaled units.
+	private static void clickProfileAction(ClientGameTestContext context, int profileIndex, String actionId) {
+		context.runOnClient(mc -> menu(mc).scrollProfileRowIntoViewForTest(profileIndex));
+		context.waitTicks(1);
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(profileIndex, actionId)));
+	}
+
 	private static void clickGui(ClientGameTestContext context, int[] guiPos) {
 		double scale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		context.getInput().setCursorPos(guiPos[0] * scale, guiPos[1] * scale);

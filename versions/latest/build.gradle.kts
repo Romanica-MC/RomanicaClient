@@ -35,6 +35,9 @@ loom {
 			configName = "Client Game Test"
 			vmArg("-Dfabric.client.gametest")
 			vmArg("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+			// Keep a failing gametest in the log instead of an AWT "Minecraft has crashed!"
+			// dialog: headless mode makes the JVM exit non-zero without blocking on a window.
+			vmArg("-Djava.awt.headless=true")
 			// Cap the test client's heap: gametest worlds are small, and on shared build
 			// machines an uncapped client has caused native OOM kills mid-suite.
 			vmArg("-Xmx1600m")
