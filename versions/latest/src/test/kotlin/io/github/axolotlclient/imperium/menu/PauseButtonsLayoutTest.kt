@@ -24,6 +24,8 @@ package io.github.axolotlclient.imperium.menu
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -110,6 +112,36 @@ class PauseButtonsLayoutTest {
 				}
 			}
 		}
+	}
+
+	@Test
+	fun themesButtonSitsCentredOnItsOwnRowUnderThePair() {
+		for ((w, h) in screenSizes) {
+			val themes = PauseButtonsLayout.themesButton(w, h, gridBottom = 100) ?: continue
+			val pair = PauseButtonsLayout.buttons(w, h, gridBottom = 100)
+			assertEquals(
+				w / 2 - PauseButtonsLayout.BUTTON_W / 2, themes.x,
+				"frame ${w}x$h: the Themes button must be centred"
+			)
+			assertEquals(
+				pair[0].y + PauseButtonsLayout.BUTTON_H + PauseButtonsLayout.THEMES_ROW_GAP, themes.y,
+				"frame ${w}x$h: the Themes button must sit on its own row under the pair"
+			)
+			assertTrue(
+				PauseButtonsLayout.insideScreen(themes, w, h),
+				"frame ${w}x$h: the Themes button must stay inside the screen"
+			)
+		}
+	}
+
+	@Test
+	fun themesRowCollapsesWhenItDoesNotFit() {
+		// The degenerate GUI-scale-3 gametest window (854x480 / 3): the pair clamps to the
+		// screen bottom, so a Themes row below it cannot fit and must collapse (#176, #57).
+		assertNull(PauseButtonsLayout.themesButton(284, 160, gridBottom = 143))
+		assertNull(PauseButtonsLayout.themesButton(284, 160, gridBottom = 160))
+		// On a normal frame the row fits and renders.
+		assertNotNull(PauseButtonsLayout.themesButton(427, 240, gridBottom = 143))
 	}
 
 	@Test

@@ -1,5 +1,5 @@
 /*
- * Copyright © 2024 moehreag <moehreag@gmail.com> & Contributors
+ * Copyright © 2026 moehreag <moehreag@gmail.com> & Contributors
  *
  * This file is part of AxolotlClient.
  *
@@ -35,6 +35,7 @@ import io.github.axolotlclient.api.FriendsScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.menu.ImperiumButton
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
+import io.github.axolotlclient.imperium.menu.ImperiumThemesScreen
 import io.github.axolotlclient.imperium.menu.PauseButtonsLayout
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
 import io.github.axolotlclient.modules.hypixel.HypixelMods
@@ -106,6 +107,7 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
             val screen = when (rect.target) {
                 PauseButtonsLayout.Target.IMPERIUM_MENU -> ImperiumMenuScreen(this)
                 PauseButtonsLayout.Target.HUD_EDITOR -> ImperiumHudEditScreen(this)
+                PauseButtonsLayout.Target.THEMES -> ImperiumThemesScreen(this)
             }
             addRenderableWidget(
                 ImperiumButton(
@@ -115,6 +117,18 @@ abstract class GameMenuScreenMixin protected constructor(title: Component) : Scr
                         else "imperium.pause.hud_editor"
                     )
                 ) { _ -> minecraft.gui.setScreen(screen) }
+            )
+        }
+        // Themes entry point (issue #176): a third themed button centred on its own row under
+        // the pair. It only renders when the row fits the frame (PauseButtonsLayout collapses
+        // it on the degenerate 284x160 GUI-scale-3 window, the same way the v3 search pill
+        // does, #57); the pair above always renders.
+        PauseButtonsLayout.themesButton(width, height, widget.y + widget.height)?.let { rect ->
+            addRenderableWidget(
+                ImperiumButton(
+                    rect.x, rect.y, PauseButtonsLayout.BUTTON_W, PauseButtonsLayout.BUTTON_H,
+                    Component.translatable("imperium.pause.themes")
+                ) { _ -> minecraft.gui.setScreen(ImperiumThemesScreen(this)) }
             )
         }
     }
