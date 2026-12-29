@@ -2,6 +2,12 @@
 
 Things that have already cost time on 26.3. Read before touching input, networking or rendering.
 
+## Performance
+
+- Baseline profiling plan, metrics, results template and code-side hot-spot audit:
+  [performance-baseline.md](performance-baseline.md). Measurements are owner-run on real
+  hardware; agents do not launch the client (AGENTS.md).
+
 ## Testing
 
 - `./gradlew :latest:runClientGameTest` runs the client gametests in `versions/latest/src/test`

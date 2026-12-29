@@ -42,9 +42,11 @@ import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.account.AccountScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.social.SocialScreen
 import io.github.axolotlclient.imperium.legion.LegionScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
+import io.github.axolotlclient.imperium.theme.ImperiumIcons
 import io.github.axolotlclient.modules.auth.Auth
 import io.github.axolotlclient.modules.hud.HudEditScreen
 import io.github.axolotlclient.modules.hud.HudManagerCommon
@@ -594,7 +596,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	/** X of an action glyph's left edge, left to right: power, pin, settings. */
 	private fun actionX(x: Int, which: Int): Int =
-		x + cardW() - CardTagLayout.RIGHT_PAD - (2 - which) * CardTagLayout.GLYPH_SLOT - 10
+		x + cardW() - CardTagLayout.RIGHT_PAD - (2 - which) * CardTagLayout.ICON_SLOT - 10
 
 	/** Glyphs stay on the top section's bottom edge when the tag has its own line below. */
 	private fun actionY(y: Int): Int = y + (if (tagRow()) V3_CARD_H else cardH()) - 12
@@ -704,6 +706,22 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
 	} else {
 		val index = V3_FOOTER_PILLS - 3
+		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+		intArrayOf(
+			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
+			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
+		)
+	}
+
+	/** Centre of the footer Social pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun socialPillCenter(): IntArray = if (footerCompact) {
+		val index = 4
+		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
+		val y = height - V3_PAD - V3_PILL_COMPACT
+		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
+	} else {
+		val index = 4
 		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
 		intArrayOf(
 			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
@@ -1051,6 +1069,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** Number of option rows (one per option, sub-category headers excluded). */
 	@VisibleForTesting
 	fun settingsRowCount(): Int = settingsRows.count { row: SettingsRow -> row.option != null }
+
+	/** Height of one v3 settings row in GUI pixels (issue #172). */
+	@VisibleForTesting
+	fun settingsRowHeight(): Int = SETTINGS_ROW_H
 
 	/** Number of option widgets that are live children of this screen. */
 	@VisibleForTesting
@@ -2103,10 +2125,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			if (y + navItemH < navTop - 2 || y > navClipBottom() + 2) continue
 			val selected = i == selectedIndex
 			val hovered = mouseX < V3_SIDEBAR_W && mouseY >= y && mouseY < y + navItemH
-			val glyph = glyphFor(c)
+			val icon = iconFor(c)
 			val iconX = V3_PAD + 10
-			val iconY = y + (navItemH - Theme.glyphHeight(glyph)) / 2
-			Theme.drawGlyph(graphics, glyph, iconX, iconY, if (selected) Theme.TEXT else Theme.TEXT_SECONDARY)
+			val iconY = y + (navItemH - ImperiumIcons.iconSize()) / 2
+			ImperiumIcons.draw(graphics, icon, iconX, iconY, if (selected) Theme.TEXT else Theme.TEXT_SECONDARY)
 			val label = Component.translatable(c.translationKey()).string
 			val labelX = iconX + 13
 			val labelY = y + (navItemH - font.lineHeight + 1) / 2
@@ -2128,25 +2150,26 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// footer pills: edit hud / profiles / all settings / legion / account / store
 		val actions = arrayOf(
-			Component.translatable("imperium.menu.edit_hud").string to Theme.GLYPH_HUD,
-			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
-			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
-			Component.translatable("imperium.menu.legion").string to Theme.GLYPH_SHIELD,
-			Component.translatable("imperium.menu.account").string to Theme.GLYPH_PERSON,
-			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
+			Component.translatable("imperium.menu.edit_hud").string to ImperiumIcons.Icon.HUD,
+			Component.translatable("imperium.menu.profiles").string to ImperiumIcons.Icon.PERSON,
+			Component.translatable("imperium.menu.all_settings").string to ImperiumIcons.Icon.AUTOMATION,
+			Component.translatable("imperium.menu.legion").string to ImperiumIcons.Icon.SHIELD,
+			Component.translatable("imperium.menu.social").string to ImperiumIcons.Icon.PERSON,
+			Component.translatable("imperium.menu.account").string to ImperiumIcons.Icon.PERSON,
+			Component.translatable("imperium.menu.store").string to ImperiumIcons.Icon.STORE
 		)
 		if (footerCompact) {
 			val y = height - V3_PAD - V3_PILL_COMPACT
 			var x = V3_PAD
 			for (i in actions.indices) {
-				val (_, glyph) = actions[i]
+				val (_, icon) = actions[i]
 				val hovered = mxInPill(mouseX, mouseY, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT)
 				val t = controlFade("pill:$i", hovered)
 				val scale = controlScale(t, pressFade("pill:$i"))
 				poseScale(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, scale) {
 					Theme.roundRect(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_PILL_COMPACT / 2f)
 					Theme.roundOutline(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), V3_PILL_COMPACT / 2f)
-					Theme.drawGlyph(graphics, glyph, x + (V3_PILL_COMPACT - glyph[0].length) / 2, y + (V3_PILL_COMPACT - glyph.size) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
+					ImperiumIcons.draw(graphics, icon, x + (V3_PILL_COMPACT - ImperiumIcons.iconSize()) / 2, y + (V3_PILL_COMPACT - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
 				}
 				x += V3_PILL_COMPACT + V3_SEG_GAP
 			}
@@ -2154,14 +2177,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val w = V3_SIDEBAR_W - V3_PAD * 2
 			var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
 			for (i in actions.indices) {
-				val (label, glyph) = actions[i]
+				val (label, icon) = actions[i]
 				val hovered = mxInPill(mouseX, mouseY, V3_PAD, y, w, V3_PILL_H)
 				val t = controlFade("pill:$i", hovered)
 				val scale = controlScale(t, pressFade("pill:$i"))
 				poseScale(graphics, V3_PAD, y, w, V3_PILL_H, scale) {
 					Theme.roundRect(graphics, V3_PAD, y, w, V3_PILL_H, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_PILL_H / 2f)
 					Theme.roundOutline(graphics, V3_PAD, y, w, V3_PILL_H, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), V3_PILL_H / 2f)
-					Theme.drawGlyph(graphics, glyph, V3_PAD + 8, y + (V3_PILL_H - glyph.size) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
+					ImperiumIcons.draw(graphics, icon, V3_PAD + 8, y + (V3_PILL_H - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
 					val text = ImperiumFonts.truncate(font, label, V3_SIDEBAR_W - V3_PAD - (V3_PAD + 22) - 4)
 					graphics.text(
 						font, ImperiumFonts.semibold(text), V3_PAD + 22, y + (V3_PILL_H - font.lineHeight + 1) / 2,
@@ -2211,7 +2234,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		settingsEntry == null && !profilesPageOpen && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
 
 	private fun enabledBadgeWidth(): Int =
-		ImperiumFonts.width(font, enabledBadgeText(), ImperiumFonts.BARLOW_SEMIBOLD) + 22
+		ImperiumFonts.width(font, enabledBadgeText(), ImperiumFonts.BARLOW_SEMIBOLD) + 28
 
 	private fun enabledBadgeText(): String {
 		val count = enabledCount()
@@ -2230,18 +2253,18 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (settingsEntry != null || profilesPageOpen) return
 		// search affordance over the pill + the enabled-count badge
 		if (searchVisible()) {
-			Theme.drawGlyph(graphics, Theme.GLYPH_SEARCH, searchX() + 7, searchY() + 4, Theme.TEXT_TERTIARY)
+			ImperiumIcons.draw(graphics, ImperiumIcons.Icon.SEARCH, searchX() + 7, searchY() + 4, Theme.TEXT_TERTIARY)
 		}
 		val badge = enabledBadgeBounds() ?: return
 		val text = enabledBadgeText()
 		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.SECONDARY, V3_BADGE_H / 2f)
 		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.ACCENT_SOFT, V3_BADGE_H / 2f)
-		Theme.drawGlyph(
-			graphics, Theme.GLYPH_BOLT, badge[0] + 6,
-			badge[1] + (V3_BADGE_H - Theme.GLYPH_BOLT.size) / 2, Theme.TEXT_ACCENT
+		ImperiumIcons.draw(
+			graphics, ImperiumIcons.Icon.BOLT, badge[0] + 6,
+			badge[1] + (V3_BADGE_H - ImperiumIcons.iconSize()) / 2, Theme.TEXT_ACCENT
 		)
 		graphics.text(
-			font, ImperiumFonts.semibold(text), badge[0] + 14,
+			font, ImperiumFonts.semibold(text), badge[0] + 22,
 			badge[1] + (V3_BADGE_H - font.lineHeight + 1) / 2, Theme.TEXT_ACCENT, false
 		)
 	}
@@ -2327,16 +2350,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				on -> Theme.TEXT_ACCENT
 				else -> Theme.TEXT_DISABLED
 			}
-			Theme.drawGlyph(graphics, Theme.GLYPH_POWER, actionX(x, 0), actionY(y), powerColor)
-			Theme.drawGlyph(graphics, Theme.GLYPH_PIN, actionX(x, 1), actionY(y), if (pinned) Theme.TEXT_ACCENT else Theme.TEXT_DISABLED)
-			val gearHovered = hovered && mouseX >= actionX(x, 2) && mouseX < actionX(x, 2) + 10
-			Theme.drawGlyph(
-				graphics, Theme.GLYPH_GEAR, actionX(x, 2), actionY(y),
+			ImperiumIcons.draw(graphics, ImperiumIcons.Icon.POWER, actionX(x, 0), actionY(y), powerColor)
+			ImperiumIcons.draw(graphics, ImperiumIcons.Icon.PIN, actionX(x, 1), actionY(y), if (pinned) Theme.TEXT_ACCENT else Theme.TEXT_DISABLED)
+			val gearHovered = hovered && mouseX >= actionX(x, 2) && mouseX < actionX(x, 2) + ImperiumIcons.iconSize()
+			ImperiumIcons.draw(
+				graphics, ImperiumIcons.Icon.AUTOMATION, actionX(x, 2), actionY(y),
 				if (gearHovered) Theme.TEXT_ACCENT else Theme.TEXT_DISABLED
 			)
 			if (blocked) {
-				// state is never colour-alone: a block mark beside the power glyph
-				Theme.drawGlyph(graphics, Theme.GLYPH_BLOCK, actionX(x, 0) - 12, actionY(y), Theme.ERROR)
+				// state is never colour-alone: a block mark beside the power icon
+				ImperiumIcons.draw(graphics, ImperiumIcons.Icon.BLOCK, actionX(x, 0) - 12, actionY(y), Theme.ERROR)
 			}
 			pose.popMatrix()
 
@@ -2414,9 +2437,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
 			// reset icon at the row end
-			val resetHovered = mouseX >= resetX && mouseX < resetX + 9 && mouseY >= y && mouseY < y + SETTINGS_ROW_H
-			Theme.drawGlyph(
-				graphics, Theme.GLYPH_RESET, resetX, y + (SETTINGS_ROW_H - 9) / 2,
+			val resetHovered = mouseX >= resetX && mouseX < resetX + V3_RESET_W && mouseY >= y && mouseY < y + SETTINGS_ROW_H
+			ImperiumIcons.draw(
+				graphics, ImperiumIcons.Icon.RESET, resetX, y + (SETTINGS_ROW_H - ImperiumIcons.iconSize()) / 2,
 				if (resetHovered) Theme.TEXT_ACCENT else Theme.TEXT_DISABLED
 			)
 			y += rowAdvance(row)
@@ -2612,7 +2635,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		return label.contains(query.lowercase(Locale.ROOT).trim())
 	}
 
-	// hover/press fades: 200 ms ease-out colour toward the hovered state, 100 ms for the scale
+	// hover/press fades: 150 ms ease-out colour toward the hovered state, 100 ms for the scale
 	// (the spec's control motion: 1.033 hover, 0.966 press, the nav pill sliding in 125 ms).
 
 	private fun hoverFade(id: String): Float = hoverT[id] ?: 0f
@@ -2691,7 +2714,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		for ((key, target) in targets) {
 			val t = hoverT[key] ?: 0f
-			val next = if (t < target) min(target, t + dt / 0.2f) else max(target, t - dt / 0.2f)
+			val next = if (t < target) min(target, t + dt / 0.15f) else max(target, t - dt / 0.15f)
 			if (next <= 0f) hoverT.remove(key) else hoverT[key] = next
 		}
 		// press fades run on their own faster curve toward "the control that is held"
@@ -2726,15 +2749,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
 	}
 
-	private fun glyphFor(c: MenuCategory): Array<String> = when (c) {
-		MenuCategory.ALL -> Theme.GLYPH_ALL
-		MenuCategory.HUD -> Theme.GLYPH_HUD
-		MenuCategory.RENDER -> Theme.GLYPH_RENDER
-		MenuCategory.CHAT -> Theme.GLYPH_CHAT
-		MenuCategory.WORLD -> Theme.GLYPH_WORLD
-		MenuCategory.UTILITY -> Theme.GLYPH_UTILITY
-		MenuCategory.AUTOMATION -> Theme.GLYPH_AUTOMATION
-		MenuCategory.SERVER -> Theme.GLYPH_SERVER
+	private fun iconFor(c: MenuCategory): ImperiumIcons.Icon = when (c) {
+		MenuCategory.ALL -> ImperiumIcons.Icon.ALL
+		MenuCategory.HUD -> ImperiumIcons.Icon.HUD
+		MenuCategory.RENDER -> ImperiumIcons.Icon.RENDER
+		MenuCategory.CHAT -> ImperiumIcons.Icon.CHAT
+		MenuCategory.WORLD -> ImperiumIcons.Icon.WORLD
+		MenuCategory.UTILITY -> ImperiumIcons.Icon.UTILITY
+		MenuCategory.AUTOMATION -> ImperiumIcons.Icon.AUTOMATION
+		MenuCategory.SERVER -> ImperiumIcons.Icon.SERVER
 	}
 
 	// input
@@ -2869,10 +2892,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							return true
 						}
 						4 -> {
-							minecraft!!.gui.setScreen(AccountScreen(this))
+							minecraft!!.gui.setScreen(SocialScreen(this))
 							return true
 						}
 						5 -> {
+							minecraft!!.gui.setScreen(AccountScreen(this))
+							return true
+						}
+						6 -> {
 							StoreLinks.open(this, Auth.getInstance().getCurrent())
 							return true
 						}
@@ -2888,8 +2915,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							1 -> openProfilesPage()
 							2 -> openGeneralSettings()
 							3 -> minecraft!!.gui.setScreen(LegionScreen(this))
-							4 -> minecraft!!.gui.setScreen(AccountScreen(this))
-							5 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
+							4 -> minecraft!!.gui.setScreen(SocialScreen(this))
+							5 -> minecraft!!.gui.setScreen(AccountScreen(this))
+							6 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 						}
 						return true
 					}
@@ -2975,7 +3003,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			if (row.option != null && my >= y && my < y + SETTINGS_ROW_H) {
 				val rect = rowRect(row)
 				val resetX = rect[0] + rect[1] - V3_RESET_W - 7
-				if (mx >= resetX && mx < resetX + 9) {
+				if (mx >= resetX && mx < resetX + V3_RESET_W) {
 					return if (row.paired && mx >= rect[0] + rect[1]) {
 						nextOptionRow(row) ?: row
 					} else {
@@ -3156,7 +3184,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// Inline settings panel metrics (all inside the content area, right of the sidebar).
 		private const val SETTINGS_TITLE_H = 20
-		private const val SETTINGS_ROW_H = 22
+		private const val SETTINGS_ROW_H = V3SettingsLayout.ROW_H
 		private const val PREVIEW_H = 40
 		private const val PREVIEW_GAP = 6
 		private const val SETTINGS_HEADER_H = 16
@@ -3177,7 +3205,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
-		private const val V3_FOOTER_PILLS = 6
+		private const val V3_FOOTER_PILLS = 7
 		private const val V3_CONTENT_PAD = 22       // 44 px content padding
 		private const val V3_CONTENT_PAD_TOP = 4
 		private const val V3_HEADER_Y = 15          // content header at 314/30 -> +22/+15
@@ -3200,7 +3228,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_SETTINGS_HEADER_H = 10 // 28x2 accent dash + 14 px label
 		private const val V3_PAIR_GAP = 6
 		private const val V3_CHECK_W = 36
-		private const val V3_RESET_W = 9
+		private const val V3_RESET_W = 12
 		private const val V3_LIST_BOTTOM_PAD = 7
 		private const val V3_PILL_MS = 125f         // nav indicator slide
 

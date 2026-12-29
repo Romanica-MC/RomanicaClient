@@ -5,7 +5,6 @@ import java.util.*
 plugins {
 	id("java")
 	id("org.jetbrains.kotlin.jvm")
-	id("org.jetbrains.kotlin.plugin.lombok")
 	id("com.gradleup.shadow")
 }
 

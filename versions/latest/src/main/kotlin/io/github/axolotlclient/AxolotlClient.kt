@@ -146,6 +146,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         LightLevelOverlay.init()
         // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
         io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
+        // Theme token system: load themes from config/imperiumclient/themes/ and apply the active one.
+        io.github.axolotlclient.imperium.theme.ThemeManager.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")

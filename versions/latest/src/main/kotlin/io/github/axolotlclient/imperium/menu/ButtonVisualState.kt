@@ -61,6 +61,7 @@ data class ButtonVisualState(
 		 * [hoverT] is the 0..1 hover fade; it is clamped, and ignored whenever focus or press
 		 * already decided the style. The default is the fully hovered style when [hovered].
 		 */
+		@JvmStatic
 		fun of(
 			palette: Palette,
 			focused: Boolean = false,
