@@ -609,6 +609,9 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	companion object {
 		private const val INSET = 10
+
+		// Reuse one client across title-screen opens to avoid selector-thread growth.
+		private val HTTP_CLIENT: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(4)).build()
 		private const val ACCOUNT_H = 22
 		private const val HEAD = 18
 		private const val CHEVRON_W = 12
@@ -670,10 +673,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 						.timeout(java.time.Duration.ofSeconds(4))
 						.GET()
 						.build()
-					val response = HttpClient.newBuilder()
-						.connectTimeout(java.time.Duration.ofSeconds(4))
-						.build()
-						.send(request, HttpResponse.BodyHandlers.ofString())
+					val response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString())
 					playerCount = parsePlayerCount(response.body())
 				} catch (e: Exception) {
 					// offline / slow / malformed: the play button simply carries no count
