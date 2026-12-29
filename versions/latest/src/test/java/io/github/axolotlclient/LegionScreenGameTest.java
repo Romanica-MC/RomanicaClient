@@ -33,33 +33,80 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * Issue #151: the Imperium shell opens a Legion page from a footer entry. The page reads only
  * {@link LegionStateRegistry}, shows an honest empty state when no legion is known, and reflects
  * pushes while open.
+ *
+ * <p>Issue #152: the empty-state and populated-state checks also run explicitly at GUI scales 2
+ * and 3, with screenshots at both scales and geometry assertions that the cards and Back button
+ * stay inside the narrow scale-3 window.</p>
  */
 public class LegionScreenGameTest implements FabricClientGameTest {
+
+	private static final int[] SCREENSHOT_SCALES = {2, 3};
 
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		if (ImperiumGametestSubsets.ci()) return;
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		context.runOnClient(mc -> AxolotlClient.config().menuTheme.set(MenuTheme.IMPERIUM));
+		int previousGuiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 
 		try {
 			LegionStateRegistry.clear();
 			openFromMenuFooter(context);
-			emptyStateWhenNoLegion(context);
-			rendersLegionStateAndMembers(context);
 			reflectsPushWhileOpen(context);
-			returnsToEmptyAfterClear(context);
+
+			// The same open Legion page is resized through both screenshot scales.
+			for (int scale : SCREENSHOT_SCALES) {
+				withGuiScale(context, scale, () -> scalePass(context, scale));
+			}
+
 			backButtonReturnsToMenu(context);
 		} finally {
+			restoreGuiScale(context, previousGuiScale);
 			context.setScreen(() -> null);
 			context.waitTicks(2);
 			LegionStateRegistry.clear();
 		}
+	}
+
+	/**
+	 * One full empty -> populated -> empty cycle on the current Legion page at the current GUI
+	 * scale. Captures the empty and populated screenshots for this scale and asserts the rendered
+	 * values and empty-state message through the public accessors.
+	 */
+	private void scalePass(ClientGameTestContext context, int scale) {
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof LegionScreen),
+			"the Legion page must stay open through the GUI scale " + scale + " pass, got " + screenName(context));
+
+		LegionStateRegistry.clear();
+		context.runOnClient(mc -> requireLegionScreen(mc).refreshLayoutForTest());
+		context.waitTicks(2);
+		context.takeScreenshot("legion-page-empty-scale" + scale);
+		assertEmptyState(context, scale);
+		assertGeometryFits(context, scale);
+
+		context.runOnClient(mc -> {
+			LegionStateRegistry.set("Spartans", 3, 12, 4200L, 5);
+			LegionStateRegistry.setMembers(List.of("Leonidas", "Brasidas", "Dienekes"));
+			requireLegionScreen(mc).refreshLayoutForTest();
+		});
+		context.waitTicks(2);
+		context.takeScreenshot("legion-page-populated-scale" + scale);
+		assertPopulatedState(context, scale);
+		assertGeometryFits(context, scale);
+
+		// Clearing while open must return the page to its empty state at this scale.
+		context.runOnClient(mc -> {
+			LegionStateRegistry.clear();
+			requireLegionScreen(mc).refreshLayoutForTest();
+		});
+		context.waitTicks(2);
+		assertEmptyState(context, scale);
 	}
 
 	private void openFromMenuFooter(ClientGameTestContext context) {
@@ -78,44 +125,68 @@ public class LegionScreenGameTest implements FabricClientGameTest {
 			"clicking the Legion footer entry must open LegionScreen, got " + screenName(context));
 	}
 
-	private void emptyStateWhenNoLegion(ClientGameTestContext context) {
-		LegionStateRegistry.clear();
-		context.runOnClient(mc -> requireLegionScreen(mc).refreshLayoutForTest());
-		context.waitTicks(2);
-		context.takeScreenshot("legion-page-empty");
-
-		List<String> texts = context.computeOnClient(mc -> {
+	private void assertEmptyState(ClientGameTestContext context, int scale) {
+		String expected = Component.translatable("imperium.legion.empty").getString();
+		String expectedHint = Component.translatable("imperium.legion.empty_hint").getString();
+		context.runOnClient(mc -> {
 			LegionScreen screen = requireLegionScreen(mc);
 			screen.refreshLayoutForTest();
-			return flattenTexts(screen);
+			check(screen.liveState() == null,
+				"an empty registry must report no live state at GUI scale " + scale);
+			check(screen.liveMembers().isEmpty(),
+				"an empty registry must report no live members at GUI scale " + scale);
+			List<String> texts = flattenTexts(screen);
+			String joined = String.join(" ", texts);
+			check(joined.contains(expected),
+				"empty legion page at GUI scale " + scale + " must show \"" + expected + "\", got: " + texts);
+			check(joined.contains(expectedHint),
+				"empty legion page at GUI scale " + scale + " must show the empty-state hint, got: " + texts);
+			check(!containsAny(texts, "Spartans"),
+				"empty state at GUI scale " + scale + " must not show a legion name");
 		});
-		check(containsAny(texts, "not in a legion") || containsAny(texts, "No legion"),
-			"empty legion page must show an honest empty state, got: " + texts);
-		check(!containsAny(texts, "Spartans"), "empty state must not show a legion name");
 	}
 
-	private void rendersLegionStateAndMembers(ClientGameTestContext context) {
-		context.runOnClient(mc -> {
-			LegionStateRegistry.set("Spartans", 3, 12, 4200L, 5);
-			LegionStateRegistry.setMembers(List.of("Leonidas", "Brasidas", "Dienekes"));
-			requireLegionScreen(mc).refreshLayoutForTest();
-		});
-		context.waitTicks(2);
-		context.takeScreenshot("legion-page-populated");
+	private void assertPopulatedState(ClientGameTestContext context, int scale) {
+		String membersValue = Component.translatable("imperium.legion.members.value", 3, 12).getString();
+		String membersTitle = Component.translatable("imperium.legion.members.list", 3).getString();
+		String nameLabel = Component.translatable("imperium.legion.name").getString();
+		String levelLabel = Component.translatable("imperium.legion.level").getString();
+		String membersLabel = Component.translatable("imperium.legion.members").getString();
+		String powerLabel = Component.translatable("imperium.legion.power").getString();
 
-		List<String> texts = context.computeOnClient(mc -> {
+		context.runOnClient(mc -> {
 			LegionScreen screen = requireLegionScreen(mc);
 			screen.refreshLayoutForTest();
-			return flattenTexts(screen);
+
+			LegionStateRegistry.LegionState state = screen.liveState();
+			check(state != null, "a populated registry must expose the live state at GUI scale " + scale);
+			check("Spartans".equals(state.name()),
+				"live state name must be Spartans at GUI scale " + scale + ", got " + state.name());
+			check(state.level() == 5,
+				"live state level must be 5 at GUI scale " + scale + ", got " + state.level());
+			check(state.onlineMembers() == 3 && state.totalMembers() == 12,
+				"live state members must be 3/12 at GUI scale " + scale + ", got "
+					+ state.onlineMembers() + "/" + state.totalMembers());
+			check(state.power() == 4200L,
+				"live state power must be 4200 at GUI scale " + scale + ", got " + state.power());
+			check(screen.liveMembers().equals(List.of("Leonidas", "Brasidas", "Dienekes")),
+				"live members must match the pushed list at GUI scale " + scale + ", got " + screen.liveMembers());
+
+			List<String> texts = flattenTexts(screen);
+			check(containsRow(screen, nameLabel, "Spartans"),
+				"legion page at GUI scale " + scale + " must render the legion name, got: " + texts);
+			check(containsRow(screen, levelLabel, "5"),
+				"legion page at GUI scale " + scale + " must render the level, got: " + texts);
+			check(containsRow(screen, membersLabel, membersValue),
+				"legion page at GUI scale " + scale + " must render online/total members \"" + membersValue
+					+ "\", got: " + texts);
+			check(containsRow(screen, powerLabel, "4.2k"),
+				"legion page at GUI scale " + scale + " must render power 4.2k, got: " + texts);
+			check(containsAny(texts, membersTitle),
+				"legion page at GUI scale " + scale + " must render \"" + membersTitle + "\", got: " + texts);
+			check(containsAny(texts, "Leonidas") && containsAny(texts, "Brasidas") && containsAny(texts, "Dienekes"),
+				"legion page at GUI scale " + scale + " must render known members, got: " + texts);
 		});
-		check(containsAny(texts, "Spartans"), "legion page must render the legion name, got: " + texts);
-		check(containsAny(texts, "5"), "legion page must render the level, got: " + texts);
-		check(containsAny(texts, "3") && containsAny(texts, "12"),
-			"legion page must render online/total members, got: " + texts);
-		check(containsAny(texts, "4.2k") || containsAny(texts, "4200"),
-			"legion page must render power, got: " + texts);
-		check(containsAny(texts, "Leonidas") && containsAny(texts, "Brasidas") && containsAny(texts, "Dienekes"),
-			"legion page must render known members, got: " + texts);
 	}
 
 	private void reflectsPushWhileOpen(ClientGameTestContext context) {
@@ -143,22 +214,6 @@ public class LegionScreenGameTest implements FabricClientGameTest {
 		check(!containsAny(texts, "Leonidas"), "old member list must be gone after push, got: " + texts);
 	}
 
-	private void returnsToEmptyAfterClear(ClientGameTestContext context) {
-		context.runOnClient(mc -> {
-			LegionStateRegistry.clear();
-			requireLegionScreen(mc).refreshLayoutForTest();
-		});
-		context.waitTicks(2);
-
-		List<String> texts = context.computeOnClient(mc -> {
-			LegionScreen screen = requireLegionScreen(mc);
-			screen.refreshLayoutForTest();
-			return flattenTexts(screen);
-		});
-		check(containsAny(texts, "not in a legion") || containsAny(texts, "No legion"),
-			"clearing the registry while open must return to the empty state, got: " + texts);
-	}
-
 	private void backButtonReturnsToMenu(ClientGameTestContext context) {
 		// Re-open from menu to have a clean parent chain.
 		context.setScreen(() -> new ImperiumMenuScreen(null));
@@ -181,6 +236,30 @@ public class LegionScreenGameTest implements FabricClientGameTest {
 			"back button must return to the Imperium menu, got " + screenName(context));
 	}
 
+	/** Cards and Back button must stay inside the GUI window at every scale (tightest at scale 3). */
+	private void assertGeometryFits(ClientGameTestContext context, int scale) {
+		int[] gui = context.computeOnClient(mc ->
+			new int[]{mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()});
+		if (scale == 3) {
+			check(gui[0] < 300,
+				"GUI scale 3 harness should be the narrow ~284px GUI frame, got " + gui[0] + "x" + gui[1]);
+		}
+		context.runOnClient(mc -> {
+			LegionScreen screen = requireLegionScreen(mc);
+			List<LegionScreen.Card> cards = screen.builtCards();
+			check(!cards.isEmpty(), "legion page at GUI scale " + scale + " must build at least one card");
+			for (LegionScreen.Card card : cards) {
+				check(card.x >= 0 && card.x + card.w <= gui[0],
+					"legion card must fit horizontally at GUI scale " + scale + ": x=" + card.x
+						+ " w=" + card.w + " guiW=" + gui[0]);
+			}
+			int[] back = screen.backButtonBounds();
+			check(back[0] >= 0 && back[0] + back[2] <= gui[0] && back[1] >= 0 && back[1] + back[3] <= gui[1],
+				"back button must fit inside the window at GUI scale " + scale + ": "
+					+ java.util.Arrays.toString(back) + " gui=" + gui[0] + "x" + gui[1]);
+		});
+	}
+
 	// ── helpers ──────────────────────────────────────────────────────────────────────────────
 
 	private static List<String> flattenTexts(LegionScreen screen) {
@@ -195,6 +274,17 @@ public class LegionScreenGameTest implements FabricClientGameTest {
 			}
 		}
 		return out;
+	}
+
+	private static boolean containsRow(LegionScreen screen, String label, String value) {
+		for (LegionScreen.Card card : screen.builtCards()) {
+			for (LegionScreen.Row row : card.rows) {
+				if (label.equals(row.text) && value.equals(row.suffix)) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private static boolean containsAny(List<String> texts, String needle) {
@@ -233,6 +323,37 @@ public class LegionScreenGameTest implements FabricClientGameTest {
 		double scale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		context.getInput().setCursorPos(guiPos[0] * scale, guiPos[1] * scale);
 		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+	}
+
+	private static void withGuiScale(ClientGameTestContext context, int scale, Runnable body) {
+		int previous = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
+		context.runOnClient(mc -> {
+			mc.getWindow().setGuiScale(scale);
+			if (mc.gui.screen() != null) {
+				mc.gui.screen().resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+		});
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.getWindow().getGuiScale()) == scale,
+			"withGuiScale must set GUI scale " + scale + ", got "
+				+ context.computeOnClient(mc -> mc.getWindow().getGuiScale()));
+		try {
+			body.run();
+		} finally {
+			restoreGuiScale(context, previous);
+			context.waitTicks(3);
+		}
+	}
+
+	private static void restoreGuiScale(ClientGameTestContext context, int scale) {
+		context.runOnClient(mc -> {
+			if (mc.getWindow().getGuiScale() != scale) {
+				mc.getWindow().setGuiScale(scale);
+				if (mc.gui.screen() != null) {
+					mc.gui.screen().resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+				}
+			}
+		});
 	}
 
 	private static void check(boolean condition, String message) {
