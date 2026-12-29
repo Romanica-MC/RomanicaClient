@@ -58,6 +58,7 @@
       "io.github.axolotlclient.MenuIconsGameTest",
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
       "io.github.axolotlclient.ServerPackSkipGameTest",
+      "io.github.axolotlclient.SharedTextHudFrameworkGameTest"
       "io.github.axolotlclient.WaypointsScreenGameTest"
     ]
   },

@@ -34,7 +34,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class CPSHud : SimpleTextHudEntry(true) {
+class CPSHud : SimpleTextHudEntry() {
     private val fromKeybindings = BooleanOption("cpskeybind", false)
     private val rmb = BooleanOption("rightcps", false)
 

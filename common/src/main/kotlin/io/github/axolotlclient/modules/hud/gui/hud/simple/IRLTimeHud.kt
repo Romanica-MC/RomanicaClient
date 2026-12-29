@@ -38,7 +38,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class IRLTimeHud : SimpleTextHudEntry(true) {
+class IRLTimeHud : SimpleTextHudEntry() {
     // https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html
     private var formatter: DateTimeFormatter? = null
     private var error = false

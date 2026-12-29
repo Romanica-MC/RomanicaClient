@@ -22,18 +22,25 @@
 
 package io.github.axolotlclient.modules.hud.gui.entry
 
-import java.util.Locale
-
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
-import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.EnumOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
-import io.github.axolotlclient.AxolotlClientConfig.impl.options.StringOption
+import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.render.AxoRenderContext
-import io.github.axolotlclient.bridge.util.AxoI18n
 import io.github.axolotlclient.modules.hud.gui.layout.Justification
+import io.github.axolotlclient.modules.hud.util.CachedRow
 import io.github.axolotlclient.modules.hud.util.DrawPosition
+import io.github.axolotlclient.modules.hud.util.HudRowFormat
+import io.github.axolotlclient.modules.hud.util.HudRowPart
+import io.github.axolotlclient.modules.hud.util.HudTextCache
+import io.github.axolotlclient.modules.hud.util.InfoHudRow
+import io.github.axolotlclient.modules.hud.util.InfoHudRowSource
+import io.github.axolotlclient.modules.hud.util.LabelPosition
+import io.github.axolotlclient.modules.hud.util.LabelWrapStyle
+import io.github.axolotlclient.modules.hud.util.build
+import io.github.axolotlclient.util.ClientColors
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -42,49 +49,75 @@ import io.github.axolotlclient.modules.hud.util.DrawPosition
  * <p>License: GPL-3.0</p>
  */
 abstract class SimpleTextHudEntry protected constructor(
-    width: Int, height: Int, backgroundAllowed: Boolean, private val hasOrder: Boolean
-) : TextHudEntry(width, height, backgroundAllowed) {
+    width: Int, height: Int, backgroundAllowed: Boolean
+) : TextHudEntry(width, height, backgroundAllowed), InfoHudRowSource {
 
     @JvmField
     protected val justification: EnumOption<Justification> =
         EnumOption("justification", Justification::class.java, Justification.CENTER)
     @JvmField
-    protected val showBrackets: BooleanOption = BooleanOption("show_brackets", false)
-    private val order: EnumOption<ValueDescriptionRelation> =
-        EnumOption("simple_text_hud.order", ValueDescriptionRelation::class.java, ValueDescriptionRelation.VALUE_DESCRIPTION)
+    protected val labelPosition: EnumOption<LabelPosition> =
+        EnumOption("simple_text_hud.label_position", LabelPosition::class.java, LabelPosition.BEFORE)
     @JvmField
-    protected val separator: StringOption = StringOption("simple_text_hud.separator", " ")
+    protected val labelWrap: EnumOption<LabelWrapStyle> =
+        EnumOption("simple_text_hud.label_wrap", LabelWrapStyle::class.java, LabelWrapStyle.COLON)
+    @JvmField
+    protected val labelColor: ColorOption = ColorOption("simple_text_hud.label_color", ClientColors.GRAY)
     private val minWidth: IntegerOption = IntegerOption("minwidth", width, 1, 300)
     private val minHeight: IntegerOption = IntegerOption("hud.height", height, 1, 150)
 
-    constructor() : this(53)
+    private val textCache = HudTextCache()
 
-    protected constructor(hasOrder: Boolean) : this(53, 13, true, hasOrder)
+    constructor() : this(53, 13, true)
 
-    protected constructor(width: Int) : this(width, 13, true, false)
+    protected constructor(width: Int) : this(width, 13, true)
+
+    init {
+        // A language change must not leave a cached row built in the old language.
+        Events.END_RESOURCE_RELOAD.register(Runnable { textCache.reset() })
+    }
 
     override fun renderComponent(render: AxoRenderContext, delta: Float) {
-        val pos = contentPos
-        val value = applyOptions(getValue(), getLabel())
-
-        val valueWidth = render.`br$getFont`().`br$getWidth`(value)
-        updateBounds(valueWidth)
-        render.`br$drawString`(
-            value,
-            pos.x() + justification.get().getXOffset(valueWidth, getContentWidth() - 4) + 2,
-            pos.y() + (Math.round(getContentHeight() / 2f)) - 4, getTextColor().toInt(), shadow.get()
-        )
+        val row = currentRow(render, null, null)
+        drawRow(row, render)
+        updateBounds(row.width)
     }
 
     override fun renderPlaceholderComponent(ctx: AxoRenderContext, delta: Float) {
-        val pos = contentPos
-        val value = applyOptions(getPlaceholderValue(), getPlaceholderLabel())
-        val valueWidth = ctx.`br$getFont`().`br$getWidth`(value)
-        updateBounds(valueWidth)
-        ctx.`br$drawString`(
-            value, pos.x() + justification.get().getXOffset(valueWidth, getContentWidth() - 4) + 2,
-            pos.y() + (Math.round(getContentHeight() / 2f)) - 4, getTextColor().toInt(), shadow.get()
-        )
+        val row = currentRow(ctx, getPlaceholderValue(), getPlaceholderLabel())
+        drawRow(row, ctx)
+        updateBounds(row.width)
+    }
+
+    /**
+     * The row for the given value/label (falling back to [getValue]/[getLabel] when
+     * they are null), cached by (label, value): the row is rebuilt only when either
+     * changes.
+     */
+    private fun currentRow(render: AxoRenderContext, value: String?, label: String?): CachedRow {
+        val v = value ?: getValue()
+        val l = label ?: getLabel()
+        val key = RowKey(l, v)
+        return textCache.get(key) {
+            val row = HudRowFormat(labelPosition.get(), labelWrap.get()).build(l, v)
+            val width = render.`br$getFont`().`br$getWidth`(row.text)
+            CachedRow(row, width)
+        }
+    }
+
+    /** Draws the row's parts in order: label parts with [labelColor], value parts with the text color. */
+    private fun drawRow(row: CachedRow, render: AxoRenderContext) {
+        val pos: DrawPosition = contentPos
+        val y = pos.y() + (Math.round(getContentHeight() / 2f)) - 4
+        var cursor = pos.x() + justification.get().getXOffset(row.width, getContentWidth() - 4) + 2
+        for (part in row.row.parts) {
+            val color = when (part) {
+                is HudRowPart.Label -> labelColor.get()
+                is HudRowPart.Value -> getTextColor()
+            }
+            val end = render.`br$drawString`(part.text, cursor, y, color.toInt(), shadow.get())
+            cursor = end
+        }
     }
 
     private fun updateBounds(valueWidth: Int) {
@@ -117,11 +150,6 @@ abstract class SimpleTextHudEntry protected constructor(
         }
     }
 
-    protected open fun applyOptions(value: String, desc: String): String {
-        val s = if (hasOrder) order.get().func.apply(value, desc, separator.get()) else value
-        return if (showBrackets.get()) AxoI18n.translate("bracket_format", s) else s
-    }
-
     abstract fun getPlaceholderValue(): String
 
     open fun getPlaceholderLabel(): String = getLabel()
@@ -135,25 +163,29 @@ abstract class SimpleTextHudEntry protected constructor(
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(justification)
+        options.add(labelPosition)
+        options.add(labelWrap)
+        options.add(labelColor)
         options.add(minWidth)
         options.add(minHeight)
-        options.add(showBrackets)
-        if (hasOrder) {
-            options.add(order)
-            options.add(separator)
-        }
         return options
     }
 
-    private enum class ValueDescriptionRelation(val func: Relation) {
-        VALUE_DESCRIPTION(Relation { s, s2, sep -> s + sep + s2 }),
-        DESCRIPTION_VALUE(Relation { s, s2, sep -> s2 + sep + s }),
-        VALUE_ONLY(Relation { s, s2, sep -> s });
-
-        override fun toString(): String = "simple_text_hud.order." + super.toString().lowercase(Locale.ROOT)
-
-        fun interface Relation {
-            fun apply(value: String, description: String, separator: String): String
-        }
+    /**
+     * Exposes the entry's current row to the Info HUD (issue #196). The row hides
+     * in the Info HUD when it has no value (filtered by [InfoHudRowAdapter]).
+     */
+    override fun infoRows(): List<InfoHudRow> {
+        val label = getLabel()
+        return listOf(
+            InfoHudRow(
+                label = label.takeIf { it.isNotBlank() },
+                value = getValue(),
+                labelColor = labelColor.get().toInt(),
+                valueColor = getTextColor().toInt(),
+            )
+        )
     }
+
+    private data class RowKey(val label: String?, val value: String)
 }

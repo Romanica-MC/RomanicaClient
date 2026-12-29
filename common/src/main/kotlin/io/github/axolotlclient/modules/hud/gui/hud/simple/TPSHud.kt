@@ -40,7 +40,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class TPSHud : SimpleTextHudEntry(true) {
+class TPSHud : SimpleTextHudEntry() {
     private var lastTick = -1L
     private var lastUpdate = -1L
     private var tps = -1.0
