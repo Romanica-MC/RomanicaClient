@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.account.AccountScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.social.SocialScreen
 import io.github.axolotlclient.imperium.legion.LegionScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
@@ -704,6 +705,22 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
 	} else {
 		val index = V3_FOOTER_PILLS - 3
+		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+		intArrayOf(
+			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
+			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
+		)
+	}
+
+	/** Centre of the footer Social pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun socialPillCenter(): IntArray = if (footerCompact) {
+		val index = 4
+		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
+		val y = height - V3_PAD - V3_PILL_COMPACT
+		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
+	} else {
+		val index = 4
 		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
 		intArrayOf(
 			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
@@ -2125,6 +2142,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
 			Component.translatable("imperium.menu.legion").string to Theme.GLYPH_SHIELD,
+			Component.translatable("imperium.menu.social").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.account").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
 		)
@@ -2862,10 +2880,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							return true
 						}
 						4 -> {
-							minecraft!!.gui.setScreen(AccountScreen(this))
+							minecraft!!.gui.setScreen(SocialScreen(this))
 							return true
 						}
 						5 -> {
+							minecraft!!.gui.setScreen(AccountScreen(this))
+							return true
+						}
+						6 -> {
 							StoreLinks.open(this, Auth.getInstance().getCurrent())
 							return true
 						}
@@ -2881,8 +2903,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							1 -> openProfilesPage()
 							2 -> openGeneralSettings()
 							3 -> minecraft!!.gui.setScreen(LegionScreen(this))
-							4 -> minecraft!!.gui.setScreen(AccountScreen(this))
-							5 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
+							4 -> minecraft!!.gui.setScreen(SocialScreen(this))
+							5 -> minecraft!!.gui.setScreen(AccountScreen(this))
+							6 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 						}
 						return true
 					}
@@ -3170,7 +3193,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
-		private const val V3_FOOTER_PILLS = 6
+		private const val V3_FOOTER_PILLS = 7
 		private const val V3_CONTENT_PAD = 22       // 44 px content padding
 		private const val V3_CONTENT_PAD_TOP = 4
 		private const val V3_HEADER_Y = 15          // content header at 314/30 -> +22/+15
