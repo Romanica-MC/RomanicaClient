@@ -41,7 +41,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * and resets on disconnect — reconnecting or loading another world begins a fresh
  * count, matching Alpine's per-session semantics.</p>
  */
-class PlaytimeHud : SimpleTextHudEntry(true) {
+class PlaytimeHud : SimpleTextHudEntry() {
     private val format: EnumOption<TimeFormat> = EnumOption("format", TimeFormat::class.java, TimeFormat.HH_MM_SS)
 
     private var sessionStart = -1L
