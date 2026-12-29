@@ -23,8 +23,13 @@
 package io.github.axolotlclient;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.FrameLimiterMode;
+import io.github.axolotlclient.bridge.events.Events;
+import io.github.axolotlclient.modules.hud.HudManager;
+import io.github.axolotlclient.modules.hud.gui.hud.PackDisplayHud;
 import io.github.axolotlclient.util.FrameLimiter;
 import io.github.axolotlclient.util.PerformanceHides;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -60,6 +65,7 @@ public class PerformanceGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		testLimiterStateMachine();
+		testPackDisplayMetadataCaching(context);
 
 		// The world half summons entities and renders frames with the hide toggles on;
 		// the headless "ci" subset keeps only the pure limiter math (see ImperiumGametestSubsets).
@@ -144,6 +150,168 @@ public class PerformanceGameTest implements FabricClientGameTest {
 		check(AxolotlClient.config().frameLimiter.get() == FrameLimiterMode.MINIMIZED,
 			"limiter must deserialize 'limiter.minimized' to MINIMIZED");
 		AxolotlClient.config().frameLimiter.set(FrameLimiterMode.OFF);
+	}
+
+	/**
+	 * Issue #247: PackDisplayHud caches pack icons by pack id and parsed pack.mcmeta
+	 * descriptions, and skips rebuilding when the selected-pack signature is unchanged.
+	 * The resource reload event is driven directly (the same path vanilla reloads take)
+	 * so the test does not need a full texture reload; option toggles pin the rebuild
+	 * path, cache reuse and restored row heights/bounds.
+	 */
+	private void testPackDisplayMetadataCaching(ClientGameTestContext context) {
+		boolean trimWas = context.computeOnClient(mc -> packDisplayHud().trimExtension.get());
+		boolean descriptionWas = context.computeOnClient(mc -> packDisplayHud().displayDescription.get());
+		try {
+			// Known baseline: descriptions off, extension trimming on.
+			context.runOnClient(mc -> {
+				PackDisplayHud hud = packDisplayHud();
+				hud.trimExtension.set(true);
+				hud.displayDescription.set(false);
+				hud.update();
+			});
+			int rebuilds = context.computeOnClient(mc -> packDisplayHud().rebuildCount());
+			int iconLoads = context.computeOnClient(mc -> packDisplayHud().iconLoadCount());
+			int descriptionParses = context.computeOnClient(mc -> packDisplayHud().descriptionParseCount());
+			List<PackDisplayHud.PackWidget> widgets = context.computeOnClient(mc -> new ArrayList<>(packDisplayHud().widgets));
+			check(!widgets.isEmpty(), "PackDisplayHud must build at least the vanilla pack widget in the gametest client");
+			int[] bounds = context.computeOnClient(mc -> new int[]{
+				packDisplayHud().getContentWidth(), packDisplayHud().getContentHeight()});
+			StringBuilder widgetDump = new StringBuilder();
+			for (PackDisplayHud.PackWidget widget : widgets) {
+				widgetDump.append('[').append(widget.getName()).append(" h=").append(widget.height())
+					.append(" d=").append(widget.description()).append(']');
+			}
+			check(bounds[1] == sumHeights(widgets) + 1,
+				"content height must be the sum of widget heights + 1, got " + bounds[1]
+					+ " expected " + (sumHeights(widgets) + 1) + " width=" + bounds[0]
+					+ " widgets=" + widgets.size() + " " + widgetDump);
+
+			// Unchanged selection and options: repeated reload events must not rebuild or
+			// touch any pack resource / icon / description cache.
+			context.runOnClient(mc -> {
+				Events.END_RESOURCE_RELOAD.invoker().run();
+				Events.END_RESOURCE_RELOAD.invoker().run();
+			});
+			context.waitTicks(1);
+			check(context.computeOnClient(mc -> packDisplayHud().rebuildCount()) == rebuilds,
+				"an unchanged selected-pack signature must skip rebuilding");
+			check(context.computeOnClient(mc -> packDisplayHud().iconLoadCount()) == iconLoads,
+				"a skipped reload must not reload any pack icon");
+			check(context.computeOnClient(mc -> packDisplayHud().descriptionParseCount()) == descriptionParses,
+				"a skipped reload must not parse any pack.mcmeta");
+			check(context.computeOnClient(mc -> sameWidgets(packDisplayHud().widgets, widgets)),
+				"a skipped reload must keep the exact same widget instances");
+			check(context.computeOnClient(mc -> packDisplayHud().getContentWidth()) == bounds[0]
+				&& context.computeOnClient(mc -> packDisplayHud().getContentHeight()) == bounds[1],
+				"a skipped reload must leave content bounds unchanged");
+
+			// Enabling descriptions changes the build key: widgets rebuild, icons stay cached,
+			// and each pack id's pack.mcmeta is parsed for the first time.
+			context.runOnClient(mc -> {
+				packDisplayHud().displayDescription.set(true);
+				packDisplayHud().update();
+			});
+			check(context.computeOnClient(mc -> packDisplayHud().rebuildCount()) == rebuilds + 1,
+				"toggling display_description must rebuild the widgets on the next update");
+			check(context.computeOnClient(mc -> packDisplayHud().iconLoadCount()) == iconLoads,
+				"rebuilding for display_description must reuse cached icons");
+			int parsesAfterEnable = context.computeOnClient(mc -> packDisplayHud().descriptionParseCount());
+			check(parsesAfterEnable > descriptionParses && parsesAfterEnable <= descriptionParses + widgets.size(),
+				"enabling descriptions must parse each pack id once: " + descriptionParses + " -> " + parsesAfterEnable
+					+ " for " + widgets.size() + " widgets");
+			List<PackDisplayHud.PackWidget> describedWidgets = context.computeOnClient(mc -> new ArrayList<>(packDisplayHud().widgets));
+			check(!sameWidgets(describedWidgets, widgets), "a changed build key must create new widget instances");
+			for (PackDisplayHud.PackWidget widget : describedWidgets) {
+				check((widget.description() != null) == (widget.height() == 26),
+					"description row height must be 26 only when a description exists for " + widget.getName());
+			}
+			int describedHeight = context.computeOnClient(mc -> packDisplayHud().getContentHeight());
+			check(describedHeight == sumHeights(describedWidgets) + 1,
+				"content height after enabling descriptions must follow row heights, got " + describedHeight);
+
+			// Disable then re-enable descriptions: cache hits (including cached absence) mean
+			// no pack.mcmeta is reopened, and icons are still reused.
+			context.runOnClient(mc -> {
+				packDisplayHud().displayDescription.set(false);
+				packDisplayHud().update();
+			});
+			check(context.computeOnClient(mc -> packDisplayHud().rebuildCount()) == rebuilds + 2,
+				"toggling display_description off must rebuild");
+			check(context.computeOnClient(mc -> packDisplayHud().descriptionParseCount()) == parsesAfterEnable,
+				"disabling descriptions must not parse pack.mcmeta");
+			for (PackDisplayHud.PackWidget widget : context.computeOnClient(mc -> new ArrayList<>(packDisplayHud().widgets))) {
+				check(widget.height() == 17, "description rows must collapse to 17 when descriptions are off");
+			}
+
+			context.runOnClient(mc -> {
+				packDisplayHud().displayDescription.set(true);
+				packDisplayHud().update();
+			});
+			check(context.computeOnClient(mc -> packDisplayHud().rebuildCount()) == rebuilds + 3,
+				"re-enabling display_description must rebuild");
+			check(context.computeOnClient(mc -> packDisplayHud().descriptionParseCount()) == parsesAfterEnable,
+				"cached descriptions (including absent ones) must be reused when re-enabled");
+			check(context.computeOnClient(mc -> packDisplayHud().iconLoadCount()) == iconLoads,
+				"icon cache must be reused across every rebuild");
+			check(context.computeOnClient(mc -> sameDescriptions(packDisplayHud().widgets, describedWidgets)),
+				"re-enabling descriptions must show the same cached descriptions");
+
+			// Toggling trim_extension also changes the build key and rebuilds with cached metadata.
+			context.runOnClient(mc -> {
+				packDisplayHud().trimExtension.set(false);
+				packDisplayHud().update();
+			});
+			check(context.computeOnClient(mc -> packDisplayHud().rebuildCount()) == rebuilds + 4,
+				"toggling trim_extension must rebuild the widgets on the next update");
+			check(context.computeOnClient(mc -> packDisplayHud().iconLoadCount()) == iconLoads,
+				"trim_extension rebuild must reuse cached icons");
+			check(context.computeOnClient(mc -> packDisplayHud().descriptionParseCount()) == parsesAfterEnable,
+				"trim_extension rebuild must reuse cached descriptions");
+			check(context.computeOnClient(mc -> packDisplayHud().getContentHeight()) == sumHeights(describedWidgets) + 1,
+				"trim_extension rebuild must keep the row-height bounds rule");
+		} finally {
+			context.runOnClient(mc -> {
+				PackDisplayHud hud = packDisplayHud();
+				hud.trimExtension.set(trimWas);
+				hud.displayDescription.set(descriptionWas);
+				hud.update();
+			});
+		}
+	}
+
+	private static PackDisplayHud packDisplayHud() {
+		PackDisplayHud hud = (PackDisplayHud) HudManager.getInstance().get(PackDisplayHud.ID);
+		if (hud == null) {
+			throw new AssertionError("PackDisplayHud not registered");
+		}
+		return hud;
+	}
+
+	private static int sumHeights(List<PackDisplayHud.PackWidget> widgets) {
+		int sum = 0;
+		for (PackDisplayHud.PackWidget widget : widgets) {
+			sum += widget.height();
+		}
+		return sum;
+	}
+
+	private static boolean sameWidgets(List<PackDisplayHud.PackWidget> current, List<PackDisplayHud.PackWidget> expected) {
+		if (current.size() != expected.size()) return false;
+		for (int i = 0; i < expected.size(); i++) {
+			if (current.get(i) != expected.get(i)) return false;
+		}
+		return true;
+	}
+
+	private static boolean sameDescriptions(List<PackDisplayHud.PackWidget> current, List<PackDisplayHud.PackWidget> expected) {
+		if (current.size() != expected.size()) return false;
+		for (int i = 0; i < expected.size(); i++) {
+			String a = current.get(i).description();
+			String b = expected.get(i).description();
+			if (a == null ? b != null : !a.equals(b)) return false;
+		}
+		return true;
 	}
 
 	/**
