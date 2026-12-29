@@ -31,6 +31,7 @@ import io.github.axolotlclient.AxolotlClientConfigCommon.MenuButtonMode;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumButton;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
+import io.github.axolotlclient.imperium.menu.ImperiumThemesScreen;
 import io.github.axolotlclient.imperium.menu.PauseButtonsLayout;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -95,6 +96,14 @@ public class PauseButtonsGameTest implements FabricClientGameTest {
 			context.waitTicks(10);
 			context.takeScreenshot("pause-v3-buttons-scale2");
 
+			// Themes entry (#176): a third themed button centred on its own row under the pair,
+			// opening the Themes screen. At GUI scale 3 the row collapses (#57): only the pair stays.
+			int[] themesRect = context.computeOnClient(PauseButtonsGameTest::themesButtonRect);
+			check(themesRect != null, "the Themes button must show at the default GUI scale");
+			clickButton(context, themesRect);
+			context.waitForScreen(ImperiumThemesScreen.class);
+			openPauseScreen(context);
+
 			// Clicking opens the right screen: first the Romanica Client menu.
 			clickButton(context, clientRect);
 			context.waitForScreen(ImperiumMenuScreen.class);
@@ -112,6 +121,8 @@ public class PauseButtonsGameTest implements FabricClientGameTest {
 				context.waitTicks(5);
 				check(context.computeOnClient(mc -> imperiumButtonRects(mc, true).size()) == 2,
 					"both Imperium pause buttons stay visible at GUI scale 3");
+				check(context.computeOnClient(PauseButtonsGameTest::themesButtonRect) == null,
+					"the Themes row must collapse at GUI scale 3 (no room under the clamped pair)");
 				context.takeScreenshot("pause-v3-buttons-scale3");
 			});
 		} finally {
@@ -221,6 +232,22 @@ public class PauseButtonsGameTest implements FabricClientGameTest {
 			return out.toString();
 		});
 		check(problems.isEmpty(), "the Imperium pause buttons must follow PauseButtonsLayout: " + problems);
+	}
+
+	/**
+	 * The Themes button's rect, or null when its row collapsed (see PauseButtonsLayout.themesButton:
+	 * the row only renders when it fits the frame, like the v3 search pill at GUI scale 3, #57).
+	 */
+	private static int[] themesButtonRect(Minecraft mc) {
+		Screen screen = mc.gui.screen();
+		if (!(screen instanceof PauseScreen)) throw new AssertionError("expected PauseScreen, got " + screen);
+		String label = Component.translatable("imperium.pause.themes").getString();
+		for (var listener : screen.children()) {
+			if (listener instanceof ImperiumButton button && button.getMessage().getString().equals(label)) {
+				return new int[] { button.getX(), button.getY(), button.getWidth(), button.getHeight() };
+			}
+		}
+		return null;
 	}
 
 	/** The legacy badge is the only plain 20x20 Button here (the grid's icon buttons are SpriteIconButtons). */

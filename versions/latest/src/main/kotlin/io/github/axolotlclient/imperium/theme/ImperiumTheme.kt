@@ -39,80 +39,206 @@ import net.minecraft.resources.Identifier
  * ship) live here.
  */
 object ImperiumTheme {
-	// brand (Romanica UI v4 ramp)
-	const val ACCENT = 0xFFE4C182.toInt()           // #e4c182
-	const val ACCENT_HOT = 0xFFF4E3B8.toInt()        // #f4e3b8
-	const val ACCENT_DEEP = 0xFFC9A45C.toInt()       // #c9a45c
-	const val ACCENT_GRAD_TOP = 0xFFEED9A4.toInt()   // button gradient top #eed9a4
-	const val ACCENT_GRAD_BOTTOM = 0xFFD9B473.toInt() // button gradient bottom #d9b473
+	// brand (Romanica UI v4 ramp). Token-sourced (ThemeTokens.DEFAULTS is the single
+	// source of truth) so a theme switch recolours the shell without a restart (#176).
+	@JvmField
+	var ACCENT: Int = 0
+	@JvmField
+	var ACCENT_HOT: Int = 0
+	@JvmField
+	var ACCENT_DEEP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_TOP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_BOTTOM: Int = 0
 
 	// surfaces (translucent navy, v4 ramp)
-	const val SURFACE = 0xDB0B1121.toInt()           // rgba(11, 17, 33, .86)
-	const val LAYER = 0x0BFFFFFF.toInt()            // rgba(255, 255, 255, .045)
-	const val PANEL_BASE = 0xEB10192F.toInt()        // rgba(16, 25, 47, .92)
-	const val PANEL = PANEL_BASE
-	const val PANEL_RAISED = 0xEB1E2A46.toInt()      // raised panel (panel + layer)
-	const val FIELD = 0xA6040812.toInt()            // rgba(4, 8, 18, .65)
-	const val CHIP = 0x14FFFFFF.toInt()             // hairline-tinted chip
+	@JvmField
+	var SURFACE: Int = 0
+	@JvmField
+	var LAYER: Int = 0
+	@JvmField
+	var PANEL_BASE: Int = 0
+	@JvmField
+	var PANEL: Int = 0
+	@JvmField
+	var PANEL_RAISED: Int = 0
+	@JvmField
+	var FIELD: Int = 0
+	@JvmField
+	var CHIP: Int = 0
 
 	// hairline borders (v4 ramp)
-	const val BORDER = 0x14FFFFFF.toInt()            // rgba(255, 255, 255, .08)
-	const val BORDER_STRONG = 0x24FFFFFF.toInt()     // rgba(255, 255, 255, .14)
-	const val HAIRLINE = BORDER
-	const val HAIRLINE_BORDER = BORDER
-	const val BORDER_HAIRLINE = BORDER
+	@JvmField
+	var BORDER: Int = 0
+	@JvmField
+	var BORDER_STRONG: Int = 0
+	@JvmField
+	var HAIRLINE: Int = 0
+	@JvmField
+	var HAIRLINE_BORDER: Int = 0
+	@JvmField
+	var BORDER_HAIRLINE: Int = 0
 
 	// component ramp
-	const val COMPONENT_BASE = 0xFF8E96A6.toInt()
-	const val COMPONENT = 0x338E96A6.toInt()        // rgba(142, 150, 166, .2)
-	const val COMPONENT_BG = 0x8C24365F.toInt()     // rgba(36, 54, 95, .55)
-	const val TRACK = 0x99414E6E.toInt()            // rgba(65, 78, 110, .6)
+	@JvmField
+	var COMPONENT_BASE: Int = 0
+	@JvmField
+	var COMPONENT: Int = 0
+	@JvmField
+	var COMPONENT_BG: Int = 0
+	@JvmField
+	var TRACK: Int = 0
 
-	// primary / accent fills (v4 accent)
-	const val PRIMARY = 0x40E4C182.toInt()          // accent at 25 %
-	const val PRIMARY_HOVER = 0x59E4C182.toInt()    // accent at 35 %
-	const val SECONDARY = 0x26E4C182.toInt()        // accent at 15 %
-	const val ACCENT_SOFT = 0x4DE4C182.toInt()      // accent at 30 %
-	const val ACCENT_HALF = 0x80E4C182.toInt()      // accent at 50 %
+	// primary / accent fills
+	@JvmField
+	var PRIMARY: Int = 0
+	@JvmField
+	var PRIMARY_HOVER: Int = 0
+	@JvmField
+	var SECONDARY: Int = 0
+	@JvmField
+	var ACCENT_SOFT: Int = 0
+	@JvmField
+	var ACCENT_HALF: Int = 0
 
-	// text (v4 ramp)
-	const val TEXT = 0xFFF2F5FB.toInt()              // #f2f5fb
-	const val TEXT_SECONDARY = 0xB8E2E8F4.toInt()   // rgba(226, 232, 244, .72)
-	const val TEXT_TERTIARY = 0x80E2E8F4.toInt()    // rgba(226, 232, 244, .5)
-	const val TEXT_DISABLED = 0x73E2E8F4.toInt()    // rgba(226, 232, 244, .45); distinct disabled floor
-	const val TEXT_ACCENT = 0xFFEFD9A4.toInt()       // #efd9a4
+	// text
+	@JvmField
+	var TEXT: Int = 0
+	@JvmField
+	var TEXT_SECONDARY: Int = 0
+	@JvmField
+	var TEXT_TERTIARY: Int = 0
+	@JvmField
+	var TEXT_DISABLED: Int = 0
+	@JvmField
+	var TEXT_ACCENT: Int = 0
 
 	// overlay controls (title screen, HUD editor)
-	const val OVERLAY_TEXT = 0xFFFFFFFF.toInt()
-	const val OVERLAY_TEXT_SECONDARY = 0xC7DFE5EE.toInt()
-	const val OVERLAY_CONTROL = 0x6B1E2B4E.toInt()
-	const val OVERLAY_CONTROL_HOVER = 0x40E4C182.toInt()
-	const val OVERLAY_BORDER = 0x29F4E3B8.toInt()
-	const val OVERLAY_BORDER_HOVER = 0x73E4C182.toInt()
-	const val OVERLAY_GLOW = 0x59E4C182.toInt()
-	const val OVERLAY_SHADOW = 0x80000000.toInt()
+	@JvmField
+	var OVERLAY_TEXT: Int = 0
+	@JvmField
+	var OVERLAY_TEXT_SECONDARY: Int = 0
+	@JvmField
+	var OVERLAY_CONTROL: Int = 0
+	@JvmField
+	var OVERLAY_CONTROL_HOVER: Int = 0
+	@JvmField
+	var OVERLAY_BORDER: Int = 0
+	@JvmField
+	var OVERLAY_BORDER_HOVER: Int = 0
+	@JvmField
+	var OVERLAY_GLOW: Int = 0
+	@JvmField
+	var OVERLAY_SHADOW: Int = 0
 
-	// status (v4 ramp)
-	const val SUCCESS = 0xFF62D98C.toInt()           // #62d98c
-	const val ERROR = 0xFFEF6A52.toInt()             // #ef6a52
+	// status
+	@JvmField
+	var SUCCESS: Int = 0
+	@JvmField
+	var ERROR: Int = 0
 
 	// module cards (docs/design/mockups/imperium-ui.css .card*)
-	const val CARD_BG = 0x52182647.toInt()          // rgba(24, 38, 71, .32)
-	const val CARD_HOVER_BG = 0xA624365F.toInt()    // rgba(36, 54, 95, .65)
-	const val CARD_ON_BG = 0x21E4C182.toInt()       // accent at 13 %
-	const val CARD_ON_BORDER = 0x8CE4C182.toInt()   // accent at 55 %
-	const val CARD_BLOCKED_BG = 0x1AEF6A52.toInt()  // error at 10 %
-	const val CARD_BLOCKED_BORDER = 0x73EF6A52.toInt() // error at 45 %
-	const val CARD_BORDER = 0x298E96A6.toInt()      // component at 16 %
-	const val ICON_WELL = 0x248E96A6.toInt()        // component at 14 %
-	const val ICON_WELL_ON = 0x38E4C182.toInt()     // accent at 22 %
-	const val ICON_WELL_BLOCKED = 0x29EF6A52.toInt() // error at 16 %
-	const val BLOCKED_TAG = 0xFFF0A088.toInt()
+	@JvmField
+	var CARD_BG: Int = 0
+	@JvmField
+	var CARD_HOVER_BG: Int = 0
+	@JvmField
+	var CARD_ON_BG: Int = 0
+	@JvmField
+	var CARD_ON_BORDER: Int = 0
+	@JvmField
+	var CARD_BLOCKED_BG: Int = 0
+	@JvmField
+	var CARD_BLOCKED_BORDER: Int = 0
+	@JvmField
+	var CARD_BORDER: Int = 0
+	@JvmField
+	var ICON_WELL: Int = 0
+	@JvmField
+	var ICON_WELL_ON: Int = 0
+	@JvmField
+	var ICON_WELL_BLOCKED: Int = 0
+	@JvmField
+	var BLOCKED_TAG: Int = 0
 
 	// setting rows (.row*)
-	const val ROW_BG = 0x61182647.toInt()           // rgba(24, 38, 71, .38)
-	const val ROW_HOVER_BG = 0x9924365F.toInt()     // rgba(36, 54, 95, .6)
-	const val ROW_FOUND_HALO = 0x26E4C182.toInt()   // secondary ring
+	@JvmField
+	var ROW_BG: Int = 0
+	@JvmField
+	var ROW_HOVER_BG: Int = 0
+	@JvmField
+	var ROW_FOUND_HALO: Int = 0
+
+	// alias kept for hidden/legacy test names
+	@JvmField
+	var ACCENT_DEEP_TOKEN: Int = 0
+
+	init {
+		applyTokens(ThemeTokens.DEFAULTS)
+	}
+
+	/** Apply a theme's token map onto this object's fields. */
+	@JvmStatic
+	fun applyTokens(tokens: Map<String, Int>) {
+		fun t(key: String, fallback: Int): Int = tokens.getOrElse(key) { fallback }
+		ACCENT = t("imp-accent", ACCENT)
+		ACCENT_HOT = t("imp-accent-hot", ACCENT_HOT)
+		SURFACE = t("color-surface", SURFACE)
+		LAYER = t("color-layer", LAYER)
+		PANEL_BASE = t("color-panel-base", PANEL_BASE)
+		PANEL_RAISED = t("color-panel-raised-base", PANEL_RAISED)
+		FIELD = t("color-field-base", FIELD)
+		CHIP = t("color-chip-base", CHIP)
+		COMPONENT_BASE = t("color-component-base", COMPONENT_BASE)
+		COMPONENT = t("color-component", COMPONENT)
+		COMPONENT_BG = t("color-component-bg", COMPONENT_BG)
+		TRACK = t("color-track", TRACK)
+		PRIMARY = t("color-primary", PRIMARY)
+		PRIMARY_HOVER = t("color-primary-hover", PRIMARY_HOVER)
+		SECONDARY = t("color-secondary", SECONDARY)
+		ACCENT_SOFT = t("color-accent-soft", ACCENT_SOFT)
+		ACCENT_HALF = t("color-accent-half", ACCENT_HALF)
+		TEXT = t("color-text", TEXT)
+		TEXT_SECONDARY = t("color-text-secondary", TEXT_SECONDARY)
+		TEXT_TERTIARY = t("color-text-tertiary", TEXT_TERTIARY)
+		TEXT_DISABLED = t("color-text-disabled", TEXT_DISABLED)
+		TEXT_ACCENT = t("color-text-accent", TEXT_ACCENT)
+		OVERLAY_TEXT = t("color-overlay-text", OVERLAY_TEXT)
+		OVERLAY_TEXT_SECONDARY = t("color-overlay-text-secondary", OVERLAY_TEXT_SECONDARY)
+		OVERLAY_CONTROL = t("color-overlay-control", OVERLAY_CONTROL)
+		OVERLAY_CONTROL_HOVER = t("color-overlay-control-hover", OVERLAY_CONTROL_HOVER)
+		OVERLAY_BORDER = t("color-overlay-border", OVERLAY_BORDER)
+		OVERLAY_BORDER_HOVER = t("color-overlay-border-hover", OVERLAY_BORDER_HOVER)
+		OVERLAY_GLOW = t("color-overlay-glow", OVERLAY_GLOW)
+		OVERLAY_SHADOW = t("color-overlay-shadow", OVERLAY_SHADOW)
+		SUCCESS = t("color-success", SUCCESS)
+		ERROR = t("color-error", ERROR)
+		CARD_BG = t("card-bg", CARD_BG)
+		CARD_HOVER_BG = t("card-hover-bg", CARD_HOVER_BG)
+		CARD_ON_BG = t("card-on-bg", CARD_ON_BG)
+		CARD_ON_BORDER = t("card-on-border", CARD_ON_BORDER)
+		CARD_BLOCKED_BG = t("card-blocked-bg", CARD_BLOCKED_BG)
+		CARD_BLOCKED_BORDER = t("card-blocked-border", CARD_BLOCKED_BORDER)
+		CARD_BORDER = t("card-border", CARD_BORDER)
+		ICON_WELL = t("icon-well", ICON_WELL)
+		ICON_WELL_ON = t("icon-well-on", ICON_WELL_ON)
+		ICON_WELL_BLOCKED = t("icon-well-blocked", ICON_WELL_BLOCKED)
+		BLOCKED_TAG = t("blocked-tag", BLOCKED_TAG)
+		ROW_BG = t("row-bg", ROW_BG)
+		ROW_HOVER_BG = t("row-hover-bg", ROW_HOVER_BG)
+		ROW_FOUND_HALO = t("row-found-halo", ROW_FOUND_HALO)
+		ACCENT_DEEP = t("imp-accent-deep", ACCENT_DEEP)
+		ACCENT_GRAD_TOP = t("imp-accent-grad-top", ACCENT_GRAD_TOP)
+		ACCENT_GRAD_BOTTOM = t("imp-accent-grad-bottom", ACCENT_GRAD_BOTTOM)
+		PANEL = PANEL_BASE
+		BORDER = t("color-border", BORDER)
+		BORDER_STRONG = t("color-border-strong", BORDER_STRONG)
+		HAIRLINE = BORDER
+		HAIRLINE_BORDER = BORDER
+		BORDER_HAIRLINE = BORDER
+		ACCENT_DEEP_TOKEN = ACCENT_DEEP
+	}
 
 	// radii (v4 ramp), in GUI pixels at the mockup's CSS pixel scale
 	const val R_CONTROL = 12
@@ -129,9 +255,6 @@ object ImperiumTheme {
 	const val R_CONTROL_F = 12f
 	const val R_CARD_F = 16f
 	const val R_PANEL_F = 22f
-
-	// aliases kept for hidden/legacy test names
-	const val ACCENT_DEEP_TOKEN = ACCENT_DEEP
 
 	/** The IMC emblem shipped as the mod icon, drawn scaled for the sidebar and title screen. */
 	val EMBLEM: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "icon.png")

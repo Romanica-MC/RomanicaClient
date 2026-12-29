@@ -145,6 +145,7 @@ class LocaleCompletenessTest {
 		val PAUSE_BUTTON_KEYS = listOf(
 			"imperium.pause.client",
 			"imperium.pause.hud_editor",
+			"imperium.pause.themes",
 		)
 
 		fun dir(property: String): File {

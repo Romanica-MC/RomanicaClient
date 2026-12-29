@@ -26,19 +26,23 @@ package io.github.axolotlclient.imperium.menu
  * Layout rule of the pause screen's shell entry points (docs/design/README.md, "Pause screen"
  * row, issue #143): the "Romanica Client" and "HUD Editor" buttons sit as a centred pair under
  * the vanilla button grid, clamped into the screen on short frames, and open
- * [Target.IMPERIUM_MENU] and [Target.HUD_EDITOR] respectively.
+ * [Target.IMPERIUM_MENU] and [Target.HUD_EDITOR] respectively. The "Themes" entry (issue #176)
+ * is a third button centred on its own row under the pair — it only renders when that row fits
+ * the frame, collapsing on the degenerate 284x160 GUI-scale-3 window the same way the v3 search
+ * pill does (#57).
  *
  * Pure arithmetic, no Minecraft types, so the rule is unit-testable without launching the game
  * ([PauseButtonsLayoutTest]); the gametest reads the live widget rects back and pins the screen
  * to this rule. The game_menu_screen_button_mode option keeps controlling only the legacy
- * 20x20 badge, never these two buttons.
+ * 20x20 badge, never these buttons.
  */
 object PauseButtonsLayout {
 
-	/** The screens the two entry points open, in layout order (the client button sits left). */
+	/** The screens the entry points open; the pair's layout order puts the client button left. */
 	enum class Target {
 		IMPERIUM_MENU,
 		HUD_EDITOR,
+		THEMES,
 	}
 
 	const val BUTTON_W = 120
@@ -49,6 +53,9 @@ object PauseButtonsLayout {
 
 	/** Space between the vanilla grid's bottom edge and the button row. */
 	const val BELOW_GRID_GAP = 8
+
+	/** Space between the pair's row and the Themes row below it. */
+	const val THEMES_ROW_GAP = 4
 
 	/** One entry point's position; the size is always [BUTTON_W] x [BUTTON_H]. */
 	data class ButtonRect(val target: Target, val x: Int, val y: Int)
@@ -68,6 +75,17 @@ object PauseButtonsLayout {
 			ButtonRect(Target.IMPERIUM_MENU, clientX(screenW), y),
 			ButtonRect(Target.HUD_EDITOR, editorX(screenW), y),
 		)
+	}
+
+	/**
+	 * The Themes entry (issue #176): centred on its own row under the pair, or null when that
+	 * row would not fit the frame — the pair always renders, the Themes row collapses first
+	 * (the search pill collapses the same way at GUI scale 3, #57).
+	 */
+	fun themesButton(screenW: Int, screenH: Int, gridBottom: Int): ButtonRect? {
+		val y = rowY(gridBottom, screenH) + BUTTON_H + THEMES_ROW_GAP
+		if (y + BUTTON_H > screenH) return null
+		return ButtonRect(Target.THEMES, screenW / 2 - BUTTON_W / 2, y)
 	}
 
 	/** True when the rect lies fully inside the screen. */
