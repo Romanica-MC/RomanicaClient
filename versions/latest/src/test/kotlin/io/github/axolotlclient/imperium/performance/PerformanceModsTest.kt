@@ -142,7 +142,7 @@ class PerformanceModsTest {
 		limiter.setForceOff(true, PerformanceMods.handledReasonKey(PerformanceMod.DYNAMIC_FPS))
 		PerformanceMods.applyOwnership(limiter, "limiter")
 		assertFalse(limiter.isForceOff, "our own handled-by lock clears once the option is owned")
-		assertNull(limiter.reason)
+		assertEquals("", limiter.reason, "cleared with the empty reason, same as the server-gating locks")
 	}
 
 	@Test
