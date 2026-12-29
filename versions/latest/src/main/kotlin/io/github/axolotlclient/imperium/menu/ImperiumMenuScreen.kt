@@ -301,7 +301,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private fun openPendingHudEntrySettings() {
 		val hud = pendingHudEntry ?: return
 		pendingHudEntry = null
-		val index = visible.indexOfFirst { it.id() == "hud/" + hud.getId().toString() }
+		val wanted = "hud/" + hud.getId().toString()
+		var index = visible.indexOfFirst { it.id() == wanted }
+		if (index < 0) {
+			// `visible` is filtered by the remembered category, which is static and survives
+			// across menu sessions (`lastCategory`). If the player last browsed another
+			// category the element is not in `visible` and the request would be silently
+			// dropped — so reset to ALL first, exactly like openGeneralSettings does.
+			selectCategory(MenuCategory.ALL)
+			index = visible.indexOfFirst { it.id() == wanted }
+		}
 		if (index >= 0) {
 			openSettings(index)
 		}
