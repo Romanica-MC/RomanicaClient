@@ -28,11 +28,12 @@ import com.google.gson.JsonObject
  * A single named world location (Alpine "waypoints" module, parity spec M2).
  */
 @JvmRecord
-data class Waypoint(
+data class Waypoint @JvmOverloads constructor(
     val name: String, val x: Double, val y: Double, val z: Double, val dimension: String, val color: Int,
-    val enabled: Boolean, val death: Boolean
+    val enabled: Boolean, val death: Boolean,
+    val id: String = java.util.UUID.randomUUID().toString()
 ) {
-    fun withEnabled(newEnabled: Boolean): Waypoint = Waypoint(name, x, y, z, dimension, color, newEnabled, death)
+    fun withEnabled(newEnabled: Boolean): Waypoint = Waypoint(name, x, y, z, dimension, color, newEnabled, death, id)
 
     fun toJson(): JsonObject {
         val obj = JsonObject()
@@ -44,6 +45,7 @@ data class Waypoint(
         obj.addProperty("color", color)
         obj.addProperty("enabled", enabled)
         obj.addProperty("death", death)
+        obj.addProperty("id", id)
         return obj
     }
 
@@ -60,7 +62,8 @@ data class Waypoint(
             if (obj.has("dimension")) obj.get("dimension").asString else "minecraft:overworld",
             if (obj.has("color")) obj.get("color").asInt else 0xFFFFFFFF.toInt(),
             !obj.has("enabled") || obj.get("enabled").asBoolean,
-            obj.has("death") && obj.get("death").asBoolean
+            obj.has("death") && obj.get("death").asBoolean,
+            if (obj.has("id")) obj.get("id").asString else java.util.UUID.randomUUID().toString()
         )
     }
 }
