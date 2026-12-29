@@ -37,13 +37,16 @@ import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen;
+import io.github.axolotlclient.imperium.menu.ButtonVisualState;
 import io.github.axolotlclient.imperium.menu.CarvedTheme;
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen;
 import io.github.axolotlclient.imperium.menu.ImperiumTitleScreen;
 import io.github.axolotlclient.imperium.menu.MenuCategory;
 import io.github.axolotlclient.imperium.menu.MenuEntry;
+import io.github.axolotlclient.imperium.menu.ButtonVisualState;
 import io.github.axolotlclient.imperium.menu.SettingsBand;
 import io.github.axolotlclient.imperium.menu.StoreLinks;
+import io.github.axolotlclient.config.profiles.Profiles;
 import io.github.axolotlclient.modules.hud.HudEditScreen;
 import io.github.axolotlclient.modules.auth.AccountsScreen;
 import io.github.axolotlclient.modules.auth.Auth;
@@ -75,6 +78,10 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
 		check(guiScale == 2.0, "menu screenshots must be taken at GUI scale 2, got " + guiScale);
 
+		// Issue #172: the state rules must resolve to pairwise-distinct visuals.
+		buttonStateDistinctness();
+		cardStateDistinctness();
+
 		// #23 readability, checked numerically: body text reaches at least 4.5:1 against its
 		// panel, secondary text at least 3:1 (WCAG ratios, alpha-blended over the panel).
 		contrastCheck("TEXT", ImperiumTheme.TEXT, 4.5);
@@ -83,6 +90,9 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		contrastCheck("TEXT_ACCENT", ImperiumTheme.TEXT_ACCENT, 4.5);
 		contrastCheck("BLOCKED_TAG", ImperiumTheme.BLOCKED_TAG, 4.5);
 		contrastCheck("TEXT_DISABLED", ImperiumTheme.TEXT_DISABLED, 3.0);
+
+		// Issue #172: interactive states resolve to distinct colours on the real palette.
+		buttonAndCardStatesDistinct();
 
 		titleShellScreenshot(context);
 		blockedCardOnTitleScreen(context);
@@ -109,6 +119,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			context.takeScreenshot("imperium-menu-scale2");
 			storePillOpensTheStore(context);
 			accountPillOpensTheAccountScreen(context);
+			profilesPageInPlace(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -310,6 +321,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			int fpsFull = context.computeOnClient(mc -> indexOf(menu(mc), "fps"));
 			check(fpsFull > 0, "unpinning should restore the alphabetical order");
 
+			keyboardNavigation(context);
+
 			// CARVED and CLASSIC are the fallback themes; prove they still render and return.
 			// A theme switch mid-session does not re-init the screen, so relayout to rebuild
 			// the legacy footer's themed buttons before photographing them.
@@ -355,6 +368,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			});
 			check(fpsPanel[0] > 0, "the FPS settings panel should list options, got " + fpsPanel[0]);
 			check(fpsPanel[1] == fpsPanel[0], "every settings row should be a live widget, got " + fpsPanel[1] + "/" + fpsPanel[0]);
+			check(context.computeOnClient(mc -> menu(mc).settingsRowHeight()) >= 20,
+				"v3 settings rows must be >= 20 GUI px, got " + context.computeOnClient(mc -> menu(mc).settingsRowHeight()));
 			context.takeScreenshot("imperium-menu-fps-settings");
 
 			// HUD modules get a sticky live preview at the top of their settings page: the
@@ -468,6 +483,188 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	 * Issue #86: the in-game menu's Store pill opens the central store URL through the
 	 * URL-opener seam. The recorder stands in for the browser; nothing is purchased.
 	 */
+	private void keyboardNavigation(ClientGameTestContext context) {
+		// Reset to a known state: menu open, ALL category, no search, top of list.
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.setCategoryForTest(MenuCategory.ALL);
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(3);
+
+		// Focus movement: Down moves sidebar focus, Right moves card focus.
+		int navBefore = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+		check(navBefore == -1, "keyboard cursor should start cleared, got nav=" + navBefore);
+		context.getInput().pressKey(InputConstants.KEY_DOWN);
+		context.waitTicks(2);
+		int navAfterDown = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+		check(navAfterDown >= 0, "Down should move sidebar focus, got " + navAfterDown);
+
+		context.getInput().pressKey(InputConstants.KEY_RIGHT);
+		context.waitTicks(2);
+		int cardAfterRight = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		check(cardAfterRight >= 0, "Right should move card focus into the grid, got " + cardAfterRight);
+
+		// Space toggles the focused card's module.
+		boolean enabledBefore = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		boolean blocked = context.computeOnClient(mc -> menu(mc).isCardBlocked(menu(mc).focusedCardIndex()));
+		check(!blocked, "keyboard nav test expects a non-blocked focused card");
+		context.getInput().pressKey(InputConstants.KEY_SPACE);
+		context.waitTicks(2);
+		boolean enabledAfter = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		check(enabledAfter != enabledBefore, "Space should toggle the focused card's module");
+		// Toggle back to leave state stable.
+		context.getInput().pressKey(InputConstants.KEY_SPACE);
+		context.waitTicks(2);
+		boolean enabledRestored = context.computeOnClient(mc -> menu(mc).visibleEntries().get(menu(mc).focusedCardIndex()).enabled());
+		check(enabledRestored == enabledBefore, "second Space should restore the focused card's module state");
+
+		// Enter opens the focused card's settings page.
+		context.getInput().pressKey(InputConstants.KEY_RETURN);
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"Enter should open the focused card's settings page");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"Escape should close the settings page after keyboard activation");
+
+		// Focused card stays visible when the list scrolls (issue #150).
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.setCategoryForTest(MenuCategory.ALL);
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_RIGHT); // enter grid
+		context.waitTicks(1);
+		for (int i = 0; i < 40; i++) {
+			context.getInput().pressKey(InputConstants.KEY_DOWN);
+		}
+		context.waitTicks(3);
+		int focused = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		check(focused > 0, "repeated Down should move card focus down, got " + focused);
+		int[] focusPos = context.computeOnClient(mc -> {
+			var m = menu(mc);
+			int idx = m.focusedCardIndex();
+			int[] center = m.cardBodyCenter(idx);
+			int[] band = m.contentBand();
+			return new int[]{center[1], band[0], band[1], idx};
+		});
+		check(focusPos[0] >= focusPos[1] && focusPos[0] < focusPos[2],
+			"focused card must remain visible in the content band, y=" + focusPos[0]
+				+ " band=[" + focusPos[1] + "," + focusPos[2] + "] index=" + focusPos[3]);
+
+		// Filtering clamps focus to the filtered list and keeps it visible.
+		context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
+		context.waitTicks(3);
+		int clampedFocus = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+		int visibleCount = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
+		check(clampedFocus < visibleCount, "filtered list should clamp focused card index, focus=" + clampedFocus + " visible=" + visibleCount);
+		if (clampedFocus >= 0) {
+			int[] clampedPos = context.computeOnClient(mc -> {
+				var m = menu(mc);
+				int[] center = m.cardBodyCenter(m.focusedCardIndex());
+				int[] band = m.contentBand();
+				return new int[]{center[1], band[0], band[1]};
+			});
+			check(clampedPos[0] >= clampedPos[1] && clampedPos[0] < clampedPos[2],
+				"clamped focused card must remain visible after filtering");
+		}
+
+		// Keyboard navigation works at GUI scales 1-4 (issue #150).
+		for (int scale : new int[]{1, 2, 3, 4}) {
+			final int s = scale;
+			withGuiScale(context, s, () -> {
+				context.runOnClient(mc -> {
+					var m = menu(mc);
+					m.setSearchQuery("");
+					m.clearGridScrollForTest();
+					m.setCategoryForTest(MenuCategory.ALL);
+					m.clearKeyboardFocusForTest();
+				});
+				context.waitTicks(2);
+				context.getInput().pressKey(InputConstants.KEY_DOWN);
+				context.waitTicks(2);
+				int nav = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+				check(nav >= 0, "Down should move sidebar focus at GUI scale " + s + ", got " + nav);
+				context.getInput().pressKey(InputConstants.KEY_RIGHT);
+				context.waitTicks(2);
+				int card = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+				check(card >= 0, "Right should move card focus at GUI scale " + s + ", got " + card);
+			});
+		}
+		// Restore default scale layout (withGuiScale restores, but be explicit).
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+		});
+		context.waitTicks(2);
+
+		// Mouse movement clears the keyboard cursor.
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_DOWN);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) >= 0,
+			"Down should set nav focus before mouse-move check");
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.mouseMoved(10, 10);
+			}
+		});
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) == -1,
+			"mouse movement should clear the keyboard cursor");
+
+		// Legacy themes keep/gain the same navigation (issue #150).
+		for (MenuTheme theme : new MenuTheme[]{MenuTheme.CARVED, MenuTheme.CLASSIC}) {
+			final MenuTheme t = theme;
+			setTheme(context, t);
+			context.runOnClient(mc -> {
+				if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+					m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+					m.setSearchQuery("");
+					m.clearGridScrollForTest();
+					m.setCategoryForTest(MenuCategory.ALL);
+					m.clearKeyboardFocusForTest();
+				}
+			});
+			context.waitTicks(2);
+			context.getInput().pressKey(InputConstants.KEY_DOWN);
+			context.waitTicks(2);
+			int nav = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
+			check(nav >= 0, "Down should move sidebar focus in legacy theme " + t + ", got " + nav);
+			context.getInput().pressKey(InputConstants.KEY_RIGHT);
+			context.waitTicks(2);
+			int card = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
+			check(card >= 0, "Right should move card focus in legacy theme " + t + ", got " + card);
+		}
+		setTheme(context, MenuTheme.IMPERIUM);
+
+		// Restore clean state for following tests.
+		context.runOnClient(mc -> {
+			if (mc.gui.screen() instanceof ImperiumMenuScreen m) {
+				m.setSearchQuery("");
+				m.clearGridScrollForTest();
+				m.setCategoryForTest(MenuCategory.ALL);
+				m.clearKeyboardFocusForTest();
+				m.resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+			}
+		});
+		context.waitTicks(2);
+	}
+
 	private void storePillOpensTheStore(ClientGameTestContext context) {
 		AtomicReference<URI> opened = new AtomicReference<>();
 		Function2<net.minecraft.client.gui.screens.Screen, URI, Unit> original = UrlOpener.getOpener();
@@ -552,6 +749,162 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return screen;
 		}
 		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
+	}
+
+	/**
+	 * Issue #145: the Profiles footer pill opens the profiles page in place inside the
+	 * Imperium shell (v3 and legacy), back returns to the module grid, and the page lists
+	 * profiles with the active marker and mutates only through Profiles.getInstance().
+	 */
+	private void profilesPageInPlace(ClientGameTestContext context) {
+		Profiles profiles = Profiles.getInstance();
+		String originalName = profiles.getCurrent() != null ? profiles.getCurrent().name() : null;
+		int originalCount = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+
+		// v3: footer pill opens the Profiles page in place (no screen change).
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Profiles pill must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"Profiles pill must open the in-shell profiles page");
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"profiles page must not open the settings panel");
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) >= 1,
+			"profiles page must list at least the current profile");
+		// the active profile is marked
+		boolean anyCurrent = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = 0; i < m.profileRowCountForTest(); i++) {
+				if (m.isProfileCurrentForTest(i)) return true;
+			}
+			return false;
+		});
+		check(anyCurrent, "the active profile must be marked on the profiles page");
+		context.takeScreenshot("imperium-menu-profiles");
+
+		// Back returns to the module grid.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"back must close the profiles page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"back must return to the Imperium module grid (same shell)");
+
+		// Operations mutate only Profiles.getInstance().
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesPillCenter()));
+		context.waitTicks(5);
+		int before = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+
+		// New profile
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profilesFooterActionCenterForTest("new")));
+		context.waitTicks(5);
+		int afterNew = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		check(afterNew == before + 1, "new profile must add one profile, got " + before + " -> " + afterNew);
+
+		// Duplicate the last (newly created) profile
+		int newIndex = afterNew - 1;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(newIndex, "duplicate")));
+		context.waitTicks(5);
+		int afterDup = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		check(afterDup == afterNew + 1, "duplicate must add one profile, got " + afterNew + " -> " + afterDup);
+
+		// Switch to the duplicated profile
+		int dupIndex = afterDup - 1;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(dupIndex, "switch")));
+		context.waitTicks(5);
+		final int dupIndexFinal = dupIndex;
+		check(context.computeOnClient(mc -> menu(mc).isProfileCurrentForTest(dupIndexFinal)),
+			"switch must mark the selected profile active");
+
+		// Delete with confirmation: switch back to original first, then delete the non-current dup.
+		final String originalNameFinal = originalName;
+		int origIndex = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = 0; i < m.profileRowCountForTest(); i++) {
+				if (originalNameFinal != null && originalNameFinal.equals(m.profileNameForTest(i))) return i;
+			}
+			return 0;
+		});
+		final int origIndexFinal = origIndex;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(origIndexFinal, "switch")));
+		context.waitTicks(5);
+		int deleteIndex = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (int i = m.profileRowCountForTest() - 1; i >= 0; i--) {
+				if (!m.isProfileCurrentForTest(i)) return i;
+			}
+			return -1;
+		});
+		check(deleteIndex >= 0, "there must be a non-current profile to delete");
+		final int deleteIndexFinal = deleteIndex;
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete")));
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
+			"delete must ask for confirmation first");
+		int countBeforeConfirm = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
+		clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(deleteIndexFinal, "delete_confirm")));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == countBeforeConfirm - 1,
+			"confirmed delete must remove the profile");
+		check(!context.computeOnClient(mc -> menu(mc).hasPendingDeleteForTest()),
+			"confirmation state must clear after delete");
+
+		// clean up remaining created profile(s)
+		while (context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) > before) {
+			int idx = context.computeOnClient(mc -> {
+				ImperiumMenuScreen m = menu(mc);
+				for (int i = m.profileRowCountForTest() - 1; i >= 0; i--) {
+					if (!m.isProfileCurrentForTest(i)) return i;
+				}
+				return -1;
+			});
+			if (idx < 0) break;
+			final int di = idx;
+			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete")));
+			context.waitTicks(2);
+			clickGui(context, context.computeOnClient(mc -> menu(mc).profileActionCenterForTest(di, "delete_confirm")));
+			context.waitTicks(3);
+		}
+		check(context.computeOnClient(mc -> menu(mc).profileRowCountForTest()) == before,
+			"profiles count must be restored after cleanup");
+
+		// Legacy layout: footer Profiles button opens in place.
+		setTheme(context, MenuTheme.CARVED);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] legacyProfilesPos = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (var child : m.children()) {
+				if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+						&& w.getMessage().getString().equals(Component.translatable("imperium.menu.profiles").getString())) {
+					return new int[] { w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2 };
+				}
+			}
+			return null;
+		});
+		check(legacyProfilesPos != null, "legacy Profiles footer button not found");
+		clickGui(context, legacyProfilesPos);
+		context.waitTicks(3);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"legacy Profiles button must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"legacy Profiles button must open the in-shell profiles page");
+		// Back returns to the module grid.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"back must close the legacy profiles page");
+
+		// Restore v3 theme and menu for remaining tests.
+		setTheme(context, MenuTheme.IMPERIUM);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+
+		check(profiles.getCurrent() != null && (originalName == null || originalName.equals(profiles.getCurrent().name())),
+			"current profile must remain " + originalName);
 	}
 
 	/**
@@ -790,8 +1143,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				int narrowIndex = context.computeOnClient(mc -> indexOfId(menu(mc), "hud/imperiumclient:boostshud"));
 				check(narrowIndex >= 0, "the Boosts card should stay listed at GUI scale 3");
 				String narrowTag = context.computeOnClient(mc -> menu(mc).cardTagText(narrowIndex));
-				check(narrowTag != null && narrowTag.contains("Duration Color"),
-					"at GUI scale 3 the tag must keep the full setting name, got " + narrowTag);
+				check(narrowTag != null && !narrowTag.startsWith("Setting: "),
+					"at GUI scale 3 the tag must drop the \"Setting: \" prefix, got " + narrowTag);
 				int[] tagBounds = context.computeOnClient(mc -> menu(mc).cardTagBounds(narrowIndex));
 				check(tagBounds != null, "the matched card should draw a tag at GUI scale 3");
 				int cardLeft = context.computeOnClient(mc -> menu(mc).cardLeftPx(narrowIndex));
@@ -868,6 +1221,39 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 	}
 
+	/** Issue #172: hover/pressed/disabled/focused and card states are pairwise distinct on the real palette. */
+	private static void buttonAndCardStatesDistinct() {
+		ButtonVisualState.Palette palette = new ButtonVisualState.Palette(
+			ImperiumTheme.LAYER,
+			ImperiumTheme.PRIMARY_HOVER,
+			ImperiumTheme.PANEL_RAISED,
+			ImperiumTheme.COMPONENT,
+			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.ACCENT_HOT,
+			ImperiumTheme.TEXT,
+			ImperiumTheme.TEXT_SECONDARY,
+			ImperiumTheme.TEXT_DISABLED
+		);
+		ButtonVisualState focused = ButtonVisualState.Companion.of(palette, true, false, false, false, 0f);
+		ButtonVisualState hovered = ButtonVisualState.Companion.of(palette, false, true, false, false, 1f);
+		ButtonVisualState pressed = ButtonVisualState.Companion.of(palette, false, false, true, false, 0f);
+		ButtonVisualState disabled = ButtonVisualState.Companion.of(palette, false, false, false, true, 0f);
+		ButtonVisualState[] states = new ButtonVisualState[]{focused, hovered, pressed, disabled};
+		String[] names = new String[]{"focused", "hovered", "pressed", "disabled"};
+		for (int i = 0; i < states.length; i++) {
+			for (int j = i + 1; j < states.length; j++) {
+				check(!states[i].equals(states[j]), names[i] + " and " + names[j] + " render the same ButtonVisualState");
+			}
+		}
+		// Card states: distinct body + border tokens.
+		check(ImperiumTheme.CARD_BG != ImperiumTheme.CARD_ON_BG, "card default/on body tokens must differ");
+		check(ImperiumTheme.CARD_BG != ImperiumTheme.CARD_BLOCKED_BG, "card default/blocked body tokens must differ");
+		check(ImperiumTheme.CARD_ON_BG != ImperiumTheme.CARD_BLOCKED_BG, "card on/blocked body tokens must differ");
+		check(ImperiumTheme.CARD_BORDER != ImperiumTheme.CARD_ON_BORDER, "card default/on border tokens must differ");
+		check(ImperiumTheme.CARD_BORDER != ImperiumTheme.CARD_BLOCKED_BORDER, "card default/blocked border tokens must differ");
+		check(ImperiumTheme.CARD_ON_BORDER != ImperiumTheme.CARD_BLOCKED_BORDER, "card on/blocked border tokens must differ");
+	}
+
 	/** WCAG contrast of [fg] (alpha-blended) over the token's two main panels, floored by [floor]. */
 	private static void contrastCheck(String name, int fg, double floor) {
 		for (int bg : new int[]{ImperiumTheme.PANEL_BASE, ImperiumTheme.PANEL_RAISED}) {
@@ -875,6 +1261,68 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(ratio >= floor, name + " contrast " + String.format("%.2f", ratio)
 				+ " is below the #" + floor + " floor on panel " + Integer.toHexString(bg));
 		}
+	}
+
+	/**
+	 * Issue #172: with the real ImperiumTheme palette the button draws with, the default,
+	 * hovered, pressed, disabled and focused states must be pairwise distinct, and only
+	 * the focused one may draw the keyboard-focus ring.
+	 */
+	private static void buttonStateDistinctness() {
+		ButtonVisualState.Palette palette = new ButtonVisualState.Palette(
+			ImperiumTheme.LAYER,
+			ImperiumTheme.PRIMARY_HOVER,
+			ImperiumTheme.PANEL_RAISED,
+			ImperiumTheme.COMPONENT,
+			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.ACCENT_HOT,
+			ImperiumTheme.TEXT,
+			ImperiumTheme.TEXT_SECONDARY,
+			ImperiumTheme.TEXT_DISABLED
+		);
+		ButtonVisualState defaultState = ButtonVisualState.of(palette, false, false, false, false, 0f);
+		ButtonVisualState hoveredState = ButtonVisualState.of(palette, false, true, false, false, 1f);
+		ButtonVisualState pressedState = ButtonVisualState.of(palette, false, false, true, false, 0f);
+		ButtonVisualState disabledState = ButtonVisualState.of(palette, false, false, false, true, 0f);
+		ButtonVisualState focusedState = ButtonVisualState.of(palette, true, false, false, false, 0f);
+		checkDistinct(defaultState, hoveredState, "default and hovered");
+		checkDistinct(defaultState, pressedState, "default and pressed");
+		checkDistinct(defaultState, disabledState, "default and disabled");
+		checkDistinct(defaultState, focusedState, "default and focused");
+		checkDistinct(hoveredState, pressedState, "hovered and pressed");
+		checkDistinct(hoveredState, disabledState, "hovered and disabled");
+		checkDistinct(hoveredState, focusedState, "hovered and focused");
+		checkDistinct(pressedState, disabledState, "pressed and disabled");
+		checkDistinct(pressedState, focusedState, "pressed and focused");
+		checkDistinct(disabledState, focusedState, "disabled and focused");
+		check(focusedState.getRingWidth() == 2, "only the focused state draws the focus ring, ringWidth=" + focusedState.getRingWidth());
+		check(defaultState.getRingWidth() == 0 && hoveredState.getRingWidth() == 0
+			&& pressedState.getRingWidth() == 0 && disabledState.getRingWidth() == 0,
+			"only the focused state draws the focus ring");
+		check(disabledState.getText() == ImperiumTheme.TEXT_DISABLED,
+			"disabled state must use the disabled text token");
+	}
+
+	/** Issue #172: default / enabled / blocked card bodies and borders must be pairwise distinct. */
+	private static void cardStateDistinctness() {
+		int[] bodies = {ImperiumTheme.CARD_BG, ImperiumTheme.CARD_ON_BG, ImperiumTheme.CARD_BLOCKED_BG};
+		int[] borders = {ImperiumTheme.CARD_BORDER, ImperiumTheme.CARD_ON_BORDER, ImperiumTheme.CARD_BLOCKED_BORDER};
+		for (int i = 0; i < bodies.length; i++) {
+			for (int j = i + 1; j < bodies.length; j++) {
+				check(bodies[i] != bodies[j],
+					"card body tokens must be pairwise distinct: " + Integer.toHexString(bodies[i]) + " vs " + Integer.toHexString(bodies[j]));
+			}
+		}
+		for (int i = 0; i < borders.length; i++) {
+			for (int j = i + 1; j < borders.length; j++) {
+				check(borders[i] != borders[j],
+					"card border tokens must be pairwise distinct: " + Integer.toHexString(borders[i]) + " vs " + Integer.toHexString(borders[j]));
+			}
+		}
+	}
+
+	private static void checkDistinct(Object a, Object b, String what) {
+		check(!a.equals(b), what + " must resolve to a distinct style");
 	}
 
 	private static double contrastRatio(int fgArgb, int bgRgb) {

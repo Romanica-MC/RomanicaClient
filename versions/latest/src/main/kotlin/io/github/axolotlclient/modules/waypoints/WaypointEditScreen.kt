@@ -22,130 +22,240 @@
 
 package io.github.axolotlclient.modules.waypoints
 
+import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
+import kotlin.math.floor
 
 /**
- * Small edit form for a waypoint (name, coordinates, color, visibility). Opened from the
- * per-row edit action on the waypoints list.
+ * Add/edit form for a waypoint (issue #141). Create mode when [existing] is null, edit
+ * mode otherwise. Editing preserves the original waypoint identity for [WaypointManager.replace].
  */
 class WaypointEditScreen(
-	private val grandParent: Screen?,
-	private val original: Waypoint,
-) : Screen(Component.translatable("waypoints.edit.title")) {
+    private val parent: Screen?,
+    private val existing: Waypoint?,
+) : Screen(
+    Component.translatable(if (existing == null) "waypoints.add.title" else "waypoints.edit.title")
+) {
 
-	private lateinit var nameBox: EditBox
-	private lateinit var xBox: EditBox
-	private lateinit var yBox: EditBox
-	private lateinit var zBox: EditBox
-	private var color: Int = original.color
-	private var enabled: Boolean = original.enabled
+    private lateinit var nameBox: EditBox
+    private lateinit var xBox: EditBox
+    private lateinit var yBox: EditBox
+    private lateinit var zBox: EditBox
+    private lateinit var dimensionBox: EditBox
+    private lateinit var enabledButton: Button
+    private lateinit var doneButton: Button
 
-	override fun init() {
-		val center = width / 2
-		val fieldW = 200
-		val left = center - fieldW / 2
+    private var selectedColor: Int = existing?.color ?: WaypointManager.getInstance().nextColor()
+    private var enabled: Boolean = existing?.enabled ?: true
 
-		nameBox = addRenderableWidget(EditBox(font, left, 55, fieldW, 20, Component.translatable("waypoints.add.name")))
-		nameBox.value = original.name
-		nameBox.setMaxLength(64)
+    private val palette = WaypointManager.palette()
+    private val swatchRects = ArrayList<SwatchRect>()
 
-		val coordW = 62
-		val gap = 7
-		xBox = addRenderableWidget(EditBox(font, left, 95, coordW, 20, Component.translatable("waypoints.edit.x")))
-		yBox = addRenderableWidget(EditBox(font, left + coordW + gap, 95, coordW, 20, Component.translatable("waypoints.edit.y")))
-		zBox = addRenderableWidget(EditBox(font, left + (coordW + gap) * 2, 95, coordW, 20, Component.translatable("waypoints.edit.z")))
-		xBox.setMaxLength(32)
-		yBox.setMaxLength(32)
-		zBox.setMaxLength(32)
-		xBox.value = formatCoord(original.x)
-		yBox.value = formatCoord(original.y)
-		zBox.value = formatCoord(original.z)
+    override fun init() {
+        swatchRects.clear()
 
-		addRenderableWidget(
-			Button.builder(Component.translatable("waypoints.edit.use_current")) {
-				val player = minecraft.player ?: return@builder
-				xBox.value = formatCoord(player.x)
-				yBox.value = formatCoord(player.y)
-				zBox.value = formatCoord(player.z)
-			}.bounds(left, 125, fieldW, 20).build()
-		)
+        val formWidth = 240
+        val left = width / 2 - formWidth / 2
+        var y = 32
 
-		addRenderableWidget(
-			Button.builder(colorLabel()) { button ->
-				color = nextPaletteColor(color)
-				button.message = colorLabel()
-			}.bounds(left, 155, 97, 20).build()
-		)
+        // Name
+        nameBox = addRenderableWidget(EditBox(font, left, y + 10, formWidth, 20, Component.translatable("waypoints.add.name")))
+        nameBox.setMaxLength(64)
+        nameBox.value = existing?.name ?: ""
+        y += 34
 
-		addRenderableWidget(
-			Button.builder(visibilityLabel()) { button ->
-				enabled = !enabled
-				button.message = visibilityLabel()
-			}.bounds(left + 103, 155, 97, 20).build()
-		)
+        // Coordinates row: X Y Z
+        val gap = 4
+        val fieldW = (formWidth - gap * 2) / 3
+        xBox = addRenderableWidget(EditBox(font, left, y + 10, fieldW, 20, Component.translatable("waypoints.form.x")))
+        yBox = addRenderableWidget(EditBox(font, left + fieldW + gap, y + 10, fieldW, 20, Component.translatable("waypoints.form.y")))
+        zBox = addRenderableWidget(EditBox(font, left + (fieldW + gap) * 2, y + 10, fieldW, 20, Component.translatable("waypoints.form.z")))
+        configureCoordBox(xBox)
+        configureCoordBox(yBox)
+        configureCoordBox(zBox)
+        val defaultPos = defaultPosition()
+        xBox.value = formatCoord(existing?.x ?: defaultPos[0])
+        yBox.value = formatCoord(existing?.y ?: defaultPos[1])
+        zBox.value = formatCoord(existing?.z ?: defaultPos[2])
+        y += 34
 
-		addRenderableWidget(
-			Button.builder(CommonComponents.GUI_CANCEL) { minecraft.gui.setScreen(WaypointsScreen(grandParent)) }
-				.bounds(center - 155, height - 28, 150, 20).build()
-		)
-		addRenderableWidget(
-			Button.builder(CommonComponents.GUI_DONE) { save() }
-				.bounds(center + 5, height - 28, 150, 20).build()
-		)
-	}
+        // Use current position
+        addRenderableWidget(
+            Button.builder(Component.translatable("waypoints.form.use_current")) {
+                val player = Minecraft.getInstance().player ?: return@builder
+                xBox.value = formatCoord(player.x)
+                yBox.value = formatCoord(player.y)
+                zBox.value = formatCoord(player.z)
+            }.bounds(left, y, formWidth, 20).build()
+        )
+        y += 24
 
-	private fun save() {
-		val name = nameBox.value.trim().ifEmpty { original.name }
-		val x = parseCoord(xBox.value, original.x)
-		val y = parseCoord(yBox.value, original.y)
-		val z = parseCoord(zBox.value, original.z)
-		WaypointManager.getInstance().replace(original, Waypoint(name, x, y, z, original.dimension, color, enabled, original.death))
-		minecraft.gui.setScreen(WaypointsScreen(grandParent))
-	}
+        // Dimension
+        dimensionBox = addRenderableWidget(EditBox(font, left, y + 10, formWidth, 20, Component.translatable("waypoints.form.dimension")))
+        dimensionBox.setMaxLength(128)
+        dimensionBox.value = existing?.dimension ?: defaultDimension()
+        y += 34
 
-	private fun colorLabel(): Component =
-		Component.translatable("waypoints.edit.color")
+        // Color swatches (rendered manually; clickable area recorded)
+        val swatchY = y + 10
+        val swatchSize = 12
+        val swatchGap = 4
+        var sx = left
+        for (color in palette) {
+            swatchRects.add(SwatchRect(sx, swatchY, swatchSize, swatchSize, color))
+            sx += swatchSize + swatchGap
+        }
+        y += 10 + swatchSize + 6
 
-	private fun visibilityLabel(): Component =
-		Component.translatable(if (enabled) "waypoints.enabled" else "waypoints.disabled")
+        // Enabled toggle
+        enabledButton = addRenderableWidget(
+            Button.builder(enabledLabel()) { toggleEnabled() }
+                .bounds(left, y, formWidth, 20).build()
+        )
+        y += 24
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
-		val center = width / 2
-		val left = center - 100
-		graphics.centeredText(font, title, center, 20, -1)
-		graphics.text(font, Component.translatable("waypoints.add.name"), left, 44, 0xFFAAAAAA.toInt())
-		graphics.text(font, Component.translatable("waypoints.edit.coordinates"), left, 84, 0xFFAAAAAA.toInt())
+        // Footer
+        val footerY = height - 28
+        addRenderableWidget(
+            Button.builder(CommonComponents.GUI_CANCEL) { minecraft.gui.setScreen(parent) }
+                .bounds(width / 2 - 155, footerY, 150, 20).build()
+        )
+        doneButton = addRenderableWidget(
+            Button.builder(CommonComponents.GUI_DONE) { submit() }
+                .bounds(width / 2 + 5, footerY, 150, 20).build()
+        )
 
-		// color swatch next to the color button
-		val swatchX = left + 84
-		val swatchY = 160
-		graphics.fill(swatchX - 1, swatchY - 1, swatchX + 11, swatchY + 11, 0xFF000000.toInt())
-		graphics.fill(swatchX, swatchY, swatchX + 10, swatchY + 10, 0xFF000000.toInt() or color)
-	}
+        val responder = { _: String -> updateDoneState() }
+        nameBox.setResponder(responder)
+        xBox.setResponder(responder)
+        yBox.setResponder(responder)
+        zBox.setResponder(responder)
+        dimensionBox.setResponder(responder)
+        updateDoneState()
+    }
 
-	companion object {
-		private val PALETTE = intArrayOf(
-			0xFF55FF55.toInt(), 0xFF55FFFF.toInt(), 0xFFFFFF55.toInt(), 0xFFFFAA00.toInt(),
-			0xFFAA55FF.toInt(), 0xFF55AAFF.toInt(), 0xFFFF55AA.toInt(), 0xFFAAFF55.toInt(),
-			0xFFFFFFFF.toInt(), 0xFFFF5555.toInt()
-		)
+    private fun configureCoordBox(box: EditBox) {
+        box.setMaxLength(32)
+    }
 
-		private fun nextPaletteColor(current: Int): Int {
-			val idx = PALETTE.indexOfFirst { it == current || (it and 0xFFFFFF) == (current and 0xFFFFFF) }
-			return PALETTE[(if (idx < 0) 0 else idx + 1) % PALETTE.size]
-		}
+    private fun defaultPosition(): DoubleArray {
+        val player = Minecraft.getInstance().player
+        return if (player != null) doubleArrayOf(player.x, player.y, player.z) else doubleArrayOf(0.0, 64.0, 0.0)
+    }
 
-		private fun formatCoord(value: Double): String {
-			val l = value.toLong()
-			return if (value == l.toDouble()) l.toString() else value.toString()
-		}
+    private fun defaultDimension(): String {
+        val player = Minecraft.getInstance().player
+        return if (player != null) WaypointsHud.currentDimension(player) else "minecraft:overworld"
+    }
 
-		private fun parseCoord(text: String, fallback: Double): Double = text.trim().toDoubleOrNull() ?: fallback
-	}
+    private fun formatCoord(value: Double): String {
+        if (value == floor(value) && !value.isInfinite() && !value.isNaN()) {
+            return value.toLong().toString()
+        }
+        return value.toString()
+    }
+
+    private fun enabledLabel(): Component =
+        Component.translatable("waypoints.form.enabled").append(": ")
+            .append(Component.translatable(if (enabled) "waypoints.enabled" else "waypoints.disabled"))
+
+    private fun toggleEnabled() {
+        enabled = !enabled
+        enabledButton.message = enabledLabel()
+    }
+
+    private fun parseCoord(box: EditBox): Double? = box.value.trim().toDoubleOrNull()
+
+    private fun isValid(): Boolean {
+        if (nameBox.value.isBlank()) return false
+        if (parseCoord(xBox) == null) return false
+        if (parseCoord(yBox) == null) return false
+        if (parseCoord(zBox) == null) return false
+        if (dimensionBox.value.isBlank()) return false
+        return true
+    }
+
+    private fun updateDoneState() {
+        if (this::doneButton.isInitialized) {
+            doneButton.active = isValid()
+        }
+    }
+
+    private fun submit() {
+        if (!isValid()) return
+        val name = nameBox.value.trim()
+        val x = parseCoord(xBox) ?: return
+        val y = parseCoord(yBox) ?: return
+        val z = parseCoord(zBox) ?: return
+        val dimension = dimensionBox.value.trim().ifEmpty { "minecraft:overworld" }
+        val updated = Waypoint(name, x, y, z, dimension, selectedColor, enabled, existing?.death ?: false)
+
+        val manager = WaypointManager.getInstance()
+        if (existing != null) {
+            manager.replace(existing, updated)
+        } else {
+            manager.add(updated)
+        }
+        minecraft.gui.setScreen(parent)
+    }
+
+    override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
+        val mx = event.x().toInt()
+        val my = event.y().toInt()
+        for (swatch in swatchRects) {
+            if (swatch.contains(mx, my)) {
+                selectedColor = swatch.color
+                return true
+            }
+        }
+        return super.mouseClicked(event, doubleClick)
+    }
+
+    override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
+        super.extractRenderState(graphics, mouseX, mouseY, delta)
+
+        val formWidth = 240
+        val left = width / 2 - formWidth / 2
+        graphics.centeredText(font, title, width / 2, 20, -1)
+
+        // Field labels
+        val nameY = nameBox.y - 10
+        graphics.text(font, Component.translatable("waypoints.add.name"), left, nameY, 0xFFA0A0A0.toInt())
+
+        val coordY = xBox.y - 10
+        val gap = 4
+        val fieldW = (formWidth - gap * 2) / 3
+        graphics.text(font, Component.translatable("waypoints.form.x"), left, coordY, 0xFFA0A0A0.toInt())
+        graphics.text(font, Component.translatable("waypoints.form.y"), left + fieldW + gap, coordY, 0xFFA0A0A0.toInt())
+        graphics.text(font, Component.translatable("waypoints.form.z"), left + (fieldW + gap) * 2, coordY, 0xFFA0A0A0.toInt())
+
+        val dimY = dimensionBox.y - 10
+        graphics.text(font, Component.translatable("waypoints.form.dimension"), left, dimY, 0xFFA0A0A0.toInt())
+
+        // Color label + swatches
+        if (swatchRects.isNotEmpty()) {
+            val labelY = swatchRects[0].y - 10
+            graphics.text(font, Component.translatable("waypoints.form.color"), left, labelY, 0xFFA0A0A0.toInt())
+            for (swatch in swatchRects) {
+                val border = if (swatch.color == selectedColor) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+                graphics.fill(swatch.x - 1, swatch.y - 1, swatch.x + swatch.size + 1, swatch.y + swatch.size + 1, border)
+                graphics.fill(swatch.x, swatch.y, swatch.x + swatch.size, swatch.y + swatch.size, 0xFF000000.toInt() or swatch.color)
+                if (swatch.color == selectedColor) {
+                    // inner highlight to make selection obvious
+                    graphics.fill(swatch.x + 2, swatch.y + 2, swatch.x + swatch.size - 2, swatch.y + swatch.size - 2, 0xFF000000.toInt() or swatch.color)
+                }
+            }
+        }
+    }
+
+    private data class SwatchRect(val x: Int, val y: Int, val w: Int, val size: Int, val color: Int) {
+        fun contains(mx: Int, my: Int): Boolean = mx >= x && mx < x + w && my >= y && my < y + size
+    }
 }

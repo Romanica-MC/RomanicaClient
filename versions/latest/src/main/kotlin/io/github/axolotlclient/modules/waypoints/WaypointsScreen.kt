@@ -22,11 +22,12 @@
 
 package io.github.axolotlclient.modules.waypoints
 
-import io.github.axolotlclient.api.SimpleTextInputScreen
+import io.github.axolotlclient.imperium.menu.ImperiumButton
+import io.github.axolotlclient.imperium.theme.ImperiumFonts
+import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.ObjectSelectionList
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.MouseButtonEvent
@@ -36,48 +37,101 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 
 /**
- * Waypoint management screen (Alpine "waypoints" module, parity spec M2): lists every
- * waypoint with its coordinates and dimension, lets the player delete, enable/disable
- * (double-click or button) and add a new waypoint at the current position.
+ * Waypoint management screen (Alpine "waypoints" module, parity spec M2): filter chips scope
+ * the list to this world or all worlds (#224), and each row carries the #140 redesign — a
+ * colour swatch, the name, coordinates, dimension and distance from the player, plus per-row
+ * show/hide, edit and delete actions. The bottom bar keeps the selection-driven actions and
+ * the add/edit form (issue #141): add opens the form in create mode, edit in place.
  */
-class WaypointsScreen(internal val parentScreen: Screen?) :
+class WaypointsScreen @JvmOverloads constructor(private val parent: Screen?, private val initialFilter: Filter = Filter.THIS_WORLD) :
 	Screen(Component.translatable("waypoints.screen.title")) {
 
+	enum class Filter { THIS_WORLD, ALL }
+
+	var filter: Filter = initialFilter
+		private set
+
 	private var list: WaypointListWidget? = null
+	private lateinit var deleteButton: ImperiumButton
+	private lateinit var toggleButton: ImperiumButton
+	private lateinit var editButton: ImperiumButton
+	private lateinit var thisWorldButton: ImperiumButton
+	private lateinit var allButton: ImperiumButton
+
+	private val hasWorld: Boolean
+		get() = minecraft.player != null && minecraft.player!!.level() != null
 
 	override fun init() {
-		val list = addRenderableWidget(
-			WaypointListWidget(this, minecraft, width, height, 40, height - 40, 34)
+		if (hasWorld) {
+			val list = addRenderableWidget(
+				WaypointListWidget(this, minecraft, width, height, 64, height - 64, ROW_HEIGHT)
+			)
+			this.list = list
+			list.populate(filter)
+		}
+
+		// Filter chips: "This world" (current dimension) vs "All".
+		thisWorldButton = addRenderableWidget(
+			ImperiumButton(width / 2 - 155, 40, 150, 20, Component.translatable("waypoints.filter.this_world")) {
+				filter = Filter.THIS_WORLD
+				refresh()
+			}
 		)
-		this.list = list
-		list.populate()
+		allButton = addRenderableWidget(
+			ImperiumButton(width / 2 + 5, 40, 150, 20, Component.translatable("waypoints.filter.all")) {
+				filter = Filter.ALL
+				refresh()
+			}
+		)
+		updateChipStates()
+
+		val addButton = addRenderableWidget(
+			ImperiumButton(width / 2 - 155, height - 52, 100, 20, Component.translatable("waypoints.add")) {
+				minecraft.gui.setScreen(WaypointEditScreen(this, null))
+			}
+		)
+		addButton.active = hasWorld
+
+		editButton = addRenderableWidget(
+			ImperiumButton(width / 2 - 50, height - 52, 100, 20, Component.translatable("waypoints.edit")) {
+				val entry = this@WaypointsScreen.list?.selected ?: return@ImperiumButton
+				minecraft.gui.setScreen(WaypointEditScreen(this, entry.waypoint))
+			}
+		)
+
+		toggleButton = addRenderableWidget(
+			ImperiumButton(width / 2 + 55, height - 52, 100, 20, Component.translatable("waypoints.toggle")) {
+				val entry = this@WaypointsScreen.list?.selected
+				if (entry != null) {
+					toggleVisibility(entry.waypoint)
+				}
+			}
+		)
+
+		deleteButton = addRenderableWidget(
+			ImperiumButton(width / 2 - 155, height - 28, 150, 20, Component.translatable("selectServer.delete")) {
+				val entry = this@WaypointsScreen.list?.selected
+				if (entry != null) {
+					deleteWaypoint(entry.waypoint)
+				}
+			}
+		)
 
 		addRenderableWidget(
-			Button.builder(Component.translatable("waypoints.add")) {
-				minecraft.gui.setScreen(
-					SimpleTextInputScreen(
-						this,
-						Component.translatable("waypoints.add.title"),
-						Component.translatable("waypoints.add.name")
-					) { name ->
-						WaypointsHud.addWaypointAtCurrentPosition(name)
-						refresh()
-					}
-				)
-			}.bounds(width / 2 - 155, height - 28, 150, 20).build()
+			ImperiumButton(width / 2 + 5, height - 28, 150, 20, CommonComponents.GUI_DONE) {
+				minecraft.gui.setScreen(parent)
+			}
 		)
 
-		addRenderableWidget(
-			Button.builder(CommonComponents.GUI_DONE) { minecraft.gui.setScreen(parentScreen) }
-				.bounds(width / 2 + 5, height - 28, 150, 20).build()
-		)
+		updateButtonStates()
 	}
 
+	/** Rebuilds the list in place, keeping the filter and re-selecting the same waypoint. */
 	fun refresh() {
 		val l = list ?: return
 		val selected = l.selected?.waypoint
 		l.clearEntriesPublic()
-		l.populate()
+		l.populate(filter)
 		// best-effort reselect by identity
 		if (selected != null) {
 			for (i in 0 until l.itemCountPublic()) {
@@ -88,10 +142,8 @@ class WaypointsScreen(internal val parentScreen: Screen?) :
 				}
 			}
 		}
-	}
-
-	fun openEdit(waypoint: Waypoint) {
-		minecraft.gui.setScreen(WaypointEditScreen(parentScreen, waypoint))
+		updateChipStates()
+		updateButtonStates()
 	}
 
 	fun waypointEntries(): List<WaypointEntry> {
@@ -106,14 +158,46 @@ class WaypointsScreen(internal val parentScreen: Screen?) :
 		refresh()
 	}
 
+	fun openEdit(waypoint: Waypoint) {
+		minecraft.gui.setScreen(WaypointEditScreen(this, waypoint))
+	}
+
 	fun deleteWaypoint(waypoint: Waypoint) {
 		WaypointManager.getInstance().remove(waypoint)
 		refresh()
 	}
 
+	private fun select(entry: WaypointEntry) {
+		list!!.setSelected(entry)
+		updateButtonStates()
+	}
+
+	private fun updateChipStates() {
+		thisWorldButton.active = hasWorld && filter != Filter.THIS_WORLD
+		allButton.active = filter != Filter.ALL
+	}
+
+	private fun updateButtonStates() {
+		val selected = list?.selected != null
+		deleteButton.active = selected
+		toggleButton.active = selected
+		editButton.active = selected
+	}
+
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
-		graphics.centeredText(font, title, width / 2, 20, -1)
+		val titleText = title.string
+		graphics.text(
+			font,
+			ImperiumFonts.semibold(titleText),
+			width / 2 - ImperiumFonts.width(font, titleText, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
+			20,
+			Theme.OVERLAY_TEXT,
+			false
+		)
+		if (!hasWorld) {
+			graphics.centeredText(font, Component.translatable("waypoints.no_world").string, width / 2, height / 2, 0xFFAAAAAA.toInt())
+		}
 	}
 
 	private class WaypointListWidget(
@@ -121,8 +205,17 @@ class WaypointsScreen(internal val parentScreen: Screen?) :
 		entryHeight: Int
 	) : ObjectSelectionList<WaypointEntry>(client, width, bottom - top, top, entryHeight) {
 
-		fun populate() {
-			WaypointManager.getInstance().waypoints.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
+		fun populate(filter: Filter) {
+			val manager = WaypointManager.getInstance()
+			val source = when (filter) {
+				Filter.THIS_WORLD -> {
+					val player = screen.minecraft.player
+					val dimension = if (player != null) WaypointsHud.currentDimension(player) else null
+					if (dimension == null) emptyList() else manager.getForDimension(dimension)
+				}
+				Filter.ALL -> manager.waypoints
+			}
+			source.forEach { waypoint -> addEntry(WaypointEntry(screen, waypoint)) }
 		}
 
 		fun clearEntriesPublic() {
@@ -222,7 +315,7 @@ class WaypointsScreen(internal val parentScreen: Screen?) :
 				return true
 			}
 
-			screen.list?.setSelected(this)
+			screen.select(this)
 			if (doubleClick) {
 				screen.toggleVisibility(waypoint)
 			}
@@ -273,5 +366,10 @@ class WaypointsScreen(internal val parentScreen: Screen?) :
 		companion object {
 			private const val ACTION_H = 14
 		}
+	}
+
+	companion object {
+		/** Row height of the redesigned rows: two text lines plus padding (#140). */
+		private const val ROW_HEIGHT = 34
 	}
 }
