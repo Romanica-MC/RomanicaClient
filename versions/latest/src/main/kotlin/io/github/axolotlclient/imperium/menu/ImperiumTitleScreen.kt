@@ -72,7 +72,7 @@ import net.minecraft.util.Mth
  */
 class ImperiumTitleScreen : TitleScreen(false) {
 
-	// hover fades per hot element (200 ms colour, faster scale), like the menu cards
+	// hover fades per hot element (150 ms colour, faster scale), like the menu cards
 	private val hoverT = HashMap<String, Float>()
 
 	// press fades (100 ms): the spec's 0.966 press scale on the hand-drawn buttons
@@ -571,7 +571,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		for ((id, hovered) in targets) {
 			val t = hoverT[id] ?: 0f
 			val target = if (hovered) 1f else 0f
-			val next = if (t < target) min(target, t + dt / 0.2f) else max(target, t - dt / 0.2f)
+			val next = if (t < target) min(target, t + dt / 0.15f) else max(target, t - dt / 0.15f)
 			if (next <= 0f) hoverT.remove(id) else hoverT[id] = next
 		}
 		// press fades: 100 ms toward whichever control is held
