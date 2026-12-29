@@ -120,6 +120,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			storePillOpensTheStore(context);
 			accountPillOpensTheAccountScreen(context);
 			profilesPageInPlace(context);
+			cosmeticsPageInPlace(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -207,11 +208,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				// #57: the chips must not exhaust the list and the first card must be in frame.
 				layoutProblems.addAll(context.computeOnClient(mc -> narrowLayoutProblems(menu(mc), "scale 3")));
 				// Category filtering still works at this width through the sidebar nav (the chip
-				// row is collapsed here), then back to ALL for the search that follows.
-				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.CHAT)));
+				// row is collapsed here), then back to ALL for the search that follows. RENDER is
+				// inside the clipped nav band at scale 3; the 9-pill footer wraps to two rows.
+				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.RENDER)));
 				context.waitTicks(3);
 				check(context.computeOnClient(mc -> menu(mc).visibleEntries().stream()
-					.allMatch(e -> e.category() == MenuCategory.CHAT)), "the sidebar nav should filter at GUI scale 3");
+					.allMatch(e -> e.category() == MenuCategory.RENDER)), "the sidebar nav should filter at GUI scale 3");
 				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.ALL)));
 				context.waitTicks(3);
 				context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
@@ -749,6 +751,182 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			return screen;
 		}
 		throw new AssertionError("expected AccountScreen, got " + mc.gui.screen());
+	}
+
+	/**
+	 * Issue #160: the Cosmetics footer pill opens the read-only Cosmetics page inside the
+	 * Imperium shell, rendering the four equipped slots and owned groups from the injected
+	 * AccountOverviewApi, with back/escape returning to the grid and honest error states.
+	 */
+	private void cosmeticsPageInPlace(ClientGameTestContext context) {
+		ClientApi.CosmeticsSnapshot snapshot = new ClientApi.CosmeticsSnapshot(
+			List.of("hat_crown", "hat_halo", "trail_flame", "kill_boom", "mystery"),
+			"trail_flame", "hat_crown", "kill_boom", null);
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(1234.5, 20.0, 0.0, 3.25);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+
+		// Footer geometry: every pill stays inside the sidebar at the default (compact) scale.
+		assertFooterPillsContained(context, "scale 2 compact");
+
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Cosmetics pill must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"Cosmetics pill must open the in-shell Cosmetics page");
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"the Cosmetics page must not open the settings panel");
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"the Cosmetics page must not open the profiles page");
+		check("ready".equals(context.computeOnClient(mc -> menu(mc).cosmeticsStateName())),
+			"successful cosmetics must map to the ready state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsStateName()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()) == 4,
+			"the Cosmetics page must render all four equipped slots, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()) == 4,
+			"the seeded cosmetics must render 4 owned groups, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsActiveMarkerCount()) == 3,
+			"each active owned cosmetic must carry its marker, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsActiveMarkerCount()));
+		int[] band = context.computeOnClient(mc -> menu(mc).cosmeticsBand());
+		check(band[1] > band[0],
+			"the Cosmetics page row band must have positive height, got " + java.util.Arrays.toString(band));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()) == 1,
+			"opening the Cosmetics page must load once, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()));
+		context.takeScreenshot("imperium-menu-cosmetics");
+
+		// Refresh calls the API again and returns to the ready state.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsRefreshCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()) == 2,
+			"the Refresh pill must trigger another load, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()));
+		check("ready".equals(context.computeOnClient(mc -> menu(mc).cosmeticsStateName())),
+			"Refresh must end in the ready state");
+
+		// Scale 3: the page and the wrapped footer survive the narrowest frame.
+		withGuiScale(context, 3, () -> {
+			context.waitTicks(5);
+			assertFooterPillsContained(context, "scale 3 compact");
+			context.takeScreenshot("imperium-menu-cosmetics-scale3");
+		});
+
+		// Back returns to the module grid on the same screen.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"Back must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Back must return to the Imperium module grid (same shell)");
+
+		// First Escape closes the page; the menu stays open.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()), "the Cosmetics page must reopen");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the first ESC must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"the first ESC must leave the shell open");
+
+		// Honest states: not signed in, unreachable, server error, malformed and empty.
+		checkCosmeticsState(context, ClientApi.FetchResult.AuthUnavailable.INSTANCE, "unavailable:OFFLINE",
+			"imperium-menu-cosmetics-offline");
+		checkCosmeticsState(context, ClientApi.FetchResult.NetworkError.INSTANCE, "unavailable:NETWORK", null);
+		checkCosmeticsState(context, new ClientApi.FetchResult.HttpError(503), "unavailable:SERVER", null);
+		checkCosmeticsState(context, ClientApi.FetchResult.Malformed.INSTANCE, "unavailable:MALFORMED", null);
+		checkCosmeticsState(context,
+			new ClientApi.FetchResult.Ok<>(new ClientApi.CosmeticsSnapshot(List.of(), null, null, null, null)),
+			"empty", "imperium-menu-cosmetics-empty");
+
+		// Full footer layout on a tall window: pills stay inside the sidebar.
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] gui = context.computeOnClient(mc -> new int[]{
+			mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()});
+		context.runOnClient(mc -> menu(mc).resize(gui[0], 540));
+		context.waitTicks(3);
+		assertFooterPillsContained(context, "full layout");
+		int[] firstPill = context.computeOnClient(mc -> menu(mc).footerPillBounds(0));
+		check(firstPill != null && firstPill[3] == 16,
+			"the full footer must use 16px labelled pills, got " + java.util.Arrays.toString(firstPill));
+		context.runOnClient(mc -> menu(mc).resize(gui[0], gui[1]));
+		context.waitTicks(3);
+
+		// Legacy themes: the Cosmetics button opens the same in-shell page, back returns to the grid.
+		setTheme(context, MenuTheme.CARVED);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] legacyCosmeticsPos = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (var child : m.children()) {
+				if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+						&& w.getMessage().getString().equals(Component.translatable("imperium.menu.cosmetics").getString())) {
+					return new int[] { w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2 };
+				}
+			}
+			return null;
+		});
+		check(legacyCosmeticsPos != null, "legacy Cosmetics footer button not found");
+		clickGui(context, legacyCosmeticsPos);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"legacy Cosmetics button must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"legacy Cosmetics button must open the in-shell Cosmetics page");
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"back must close the legacy Cosmetics page");
+
+		// Restore v3 theme and menu for the rest of the suite.
+		setTheme(context, MenuTheme.IMPERIUM);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+	}
+
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private void checkCosmeticsState(ClientGameTestContext context, ClientApi.FetchResult cosmetics,
+			String expectedState, String screenshot) {
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(0.0, 0.0, 0.0, 0.0);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			cosmetics, new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(3);
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(5);
+		String actual = context.computeOnClient(mc -> menu(mc).cosmeticsStateName());
+		check(expectedState.equals(actual), "cosmetics state must be " + expectedState + ", got " + actual);
+		if (screenshot != null) context.takeScreenshot(screenshot);
+	}
+
+	private static void assertFooterPillsContained(ClientGameTestContext context, String where) {
+		int count = context.computeOnClient(mc -> menu(mc).footerPillCount());
+		int sidebar = context.computeOnClient(mc -> menu(mc).sidebarWidthPx());
+		int guiH = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+		for (int i = 0; i < count; i++) {
+			final int index = i;
+			int[] r = context.computeOnClient(mc -> menu(mc).footerPillBounds(index));
+			check(r != null && r[2] > 0 && r[3] > 0, where + ": footer pill " + i + " must have bounds");
+			check(r[0] >= 0 && r[0] + r[2] <= sidebar,
+				where + ": footer pill " + i + " at " + java.util.Arrays.toString(r)
+					+ " escapes the sidebar width " + sidebar);
+			check(r[1] >= 0 && r[1] + r[3] <= guiH,
+				where + ": footer pill " + i + " at " + java.util.Arrays.toString(r)
+					+ " escapes the window height " + guiH);
+		}
 	}
 
 	/**

@@ -27,10 +27,11 @@ package io.github.axolotlclient.imperium.menu
  * the non-v3 branch of [ImperiumMenuScreen]): the centred panel's header, card list viewport
  * and footer action rows.
  *
- * The footer stacks two action rows (Edit HUD / Profiles / All settings, then Account /
- * Store). Widgets render before the card grid, so an action row that reaches into the list
- * viewport is painted over by the cards (issue #103). This rule is the single source for the
- * viewport height and the action-row positions, keeping every row below the viewport.
+ * The footer stacks action rows (Edit HUD / Profiles / All settings, then Store / Account /
+ * Legion, then Cosmetics). Widgets render before the card grid, so an action row that
+ * reaches into the list viewport is painted over by the cards (issue #103). This rule is the
+ * single source for the viewport height and the action-row positions, keeping every row
+ * below the viewport.
  *
  * Pure arithmetic, no Minecraft types, so the rule is unit-testable without launching the
  * game ([LegacyMenuLayoutTest]).
@@ -41,8 +42,11 @@ object LegacyMenuLayout {
 	const val GAP = 6
 	const val BUTTON_H = 20
 
-	/** Gap above a footer action row; also the gap between the two rows. */
+	/** Gap above a footer action row; also the gap between rows. */
 	const val ACTION_ROW_GAP = 4
+
+	/** Number of footer action rows: row 0 sits in the footer band, the rest stack above it. */
+	const val ACTION_ROWS = 3
 
 	/** One footer action row plus the gap above it. */
 	private const val ACTION_ROW_H = BUTTON_H + ACTION_ROW_GAP
@@ -52,9 +56,10 @@ object LegacyMenuLayout {
 
 	/**
 	 * Height of the card list viewport; it ends above every footer action row. The footer
-	 * itself holds row 0, so one [ACTION_ROW_H] is reserved for the row above it.
+	 * itself holds row 0, so one [ACTION_ROW_H] is reserved for each row above it.
 	 */
-	fun contentHeight(panelH: Int): Int = panelH - HEADER_H - FOOTER_H - GAP - ACTION_ROW_H
+	fun contentHeight(panelH: Int): Int =
+		panelH - HEADER_H - FOOTER_H - GAP - (ACTION_ROWS - 1) * ACTION_ROW_H
 
 	/** Panel-relative y of a footer action row: 0 is the footer row, 1 the row above it. */
 	fun actionY(panelH: Int, row: Int): Int =
