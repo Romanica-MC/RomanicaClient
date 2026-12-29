@@ -196,12 +196,14 @@ public class ServerPackSkipGameTest implements FabricClientGameTest {
 		// the re-created one. One client task, so no manager tick can interleave.
 		context.runOnClient(mc -> {
 			try {
-				Files.delete(packB);
+				// Windows keeps the loaded pack zip open, so emulate the deleted file
+				// through the bookkeeping seam instead of unlinking the path.
+				ServerPackSkip.forgetActiveFileForTesting();
 				((DownloadedPackSourceAccessor) mc.getDownloadedPackSource()).axolotlclient$getManager()
 					.pushPack(ID_MISSING, packB.toUri().toURL(), hash);
 				writePack(packB, "b");
 			} catch (IOException e) {
-				throw new RuntimeException("ServerPackSkipGameTest: could not remove the cached pack file", e);
+				throw new RuntimeException("ServerPackSkipGameTest: could not push the missing pack", e);
 			}
 		});
 
