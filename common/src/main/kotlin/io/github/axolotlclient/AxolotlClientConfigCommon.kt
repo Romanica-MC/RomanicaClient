@@ -40,6 +40,7 @@ import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
 import io.github.axolotlclient.util.options.ForceableBooleanOption
+import io.github.axolotlclient.util.options.ForceableEnumOption
 import io.github.axolotlclient.util.options.GenericOption
 import net.fabricmc.loader.api.FabricLoader
 
@@ -392,7 +393,7 @@ abstract class AxolotlClientConfigCommon {
     // FPS, plus cheap render-hide toggles. The limiter defers to vanilla's inactivity
     // throttling whenever vanilla is already the stricter of the two.
     @JvmField
-    val frameLimiter = EnumOption("limiter", FrameLimiterMode::class.java, FrameLimiterMode.OFF)
+    val frameLimiter = ForceableEnumOption("limiter", FrameLimiterMode::class.java, FrameLimiterMode.OFF)
     @JvmField
     val backgroundFps = IntegerOption("background_fps", 30, 1, 60)
     @JvmField
