@@ -36,6 +36,7 @@ import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
+import io.github.axolotlclient.imperium.theme.ImperiumIcons
 import io.github.axolotlclient.modules.auth.Auth
 import io.github.axolotlclient.util.ThreadExecuter
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -72,7 +73,7 @@ import net.minecraft.util.Mth
  */
 class ImperiumTitleScreen : TitleScreen(false) {
 
-	// hover fades per hot element (200 ms colour, faster scale), like the menu cards
+	// hover fades per hot element (150 ms colour, faster scale), like the menu cards
 	private val hoverT = HashMap<String, Float>()
 
 	// press fades (100 ms): the spec's 0.966 press scale on the hand-drawn buttons
@@ -309,7 +310,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		graphics.text(font, ImperiumFonts.semibold(accountName()), x + HEAD + 5, y + 2, Theme.OVERLAY_TEXT, false)
 		graphics.text(font, ImperiumFonts.label(accountSubtitle()), x + HEAD + 5, y + 11, Theme.OVERLAY_TEXT_SECONDARY, false)
-		Theme.drawGlyph(graphics, Theme.GLYPH_CHEVRON, x + w - CHEVRON_W - 6, y + (ACCOUNT_H - 4) / 2, Theme.OVERLAY_TEXT_SECONDARY)
+		ImperiumIcons.draw(graphics, ImperiumIcons.Icon.CHEVRON, x + w - CHEVRON_W - 6, y + (ACCOUNT_H - ImperiumIcons.iconSize()) / 2, Theme.OVERLAY_TEXT_SECONDARY)
 	}
 
 	private fun drawWordmark(graphics: GuiGraphicsExtractor, cx: Int, cy: Int) {
@@ -339,9 +340,9 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			pose.translate(-(x + CIRCLE_D / 2).toFloat(), -(y + CIRCLE_D / 2).toFloat())
 			Theme.roundRect(graphics, x, y, CIRCLE_D, CIRCLE_D, lerpColor(Theme.OVERLAY_CONTROL, Theme.OVERLAY_CONTROL_HOVER, t), CIRCLE_D / 2f)
 			Theme.roundOutline(graphics, x, y, CIRCLE_D, CIRCLE_D, lerpColor(Theme.OVERLAY_BORDER, Theme.OVERLAY_BORDER_HOVER, t), CIRCLE_D / 2f)
-			Theme.drawGlyph(
-				graphics, action.second, x + (CIRCLE_D - action.second[0].length) / 2,
-				y + (CIRCLE_D - action.second.size) / 2,
+			ImperiumIcons.draw(
+				graphics, action.second, x + (CIRCLE_D - ImperiumIcons.iconSize()) / 2,
+				y + (CIRCLE_D - ImperiumIcons.iconSize()) / 2,
 				if (t > 0.5f) Theme.TEXT else Theme.OVERLAY_TEXT_SECONDARY
 			)
 			pose.popMatrix()
@@ -571,7 +572,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		for ((id, hovered) in targets) {
 			val t = hoverT[id] ?: 0f
 			val target = if (hovered) 1f else 0f
-			val next = if (t < target) min(target, t + dt / 0.2f) else max(target, t - dt / 0.2f)
+			val next = if (t < target) min(target, t + dt / 0.15f) else max(target, t - dt / 0.15f)
 			if (next <= 0f) hoverT.remove(id) else hoverT[id] = next
 		}
 		// press fades: 100 ms toward whichever control is held
@@ -608,9 +609,12 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	companion object {
 		private const val INSET = 10
+
+		// Reuse one client across title-screen opens to avoid selector-thread growth.
+		private val HTTP_CLIENT: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(4)).build()
 		private const val ACCOUNT_H = 22
 		private const val HEAD = 18
-		private const val CHEVRON_W = 8
+		private const val CHEVRON_W = 12
 		private const val CIRCLE_D = 20
 		private const val CIRCLE_GAP = 5
 		private const val EMBLEM_H = 125
@@ -638,12 +642,12 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		var showVanillaMenu = false
 
 		private val CIRCLE_ACTIONS = listOf(
-			Triple("imperium.title.circle.modules", Theme.GLYPH_ALL, Action.MODULES),
-			Triple("imperium.title.circle.client", Theme.GLYPH_GEAR, Action.CLIENT),
-			Triple("imperium.title.circle.site", Theme.GLYPH_WORLD, Action.SITE),
-			Triple("imperium.title.circle.store", Theme.GLYPH_STORE, Action.STORE),
-			Triple("imperium.title.circle.discord", Theme.GLYPH_CHAT, Action.DISCORD),
-			Triple("imperium.title.circle.vanilla", Theme.GLYPH_MENU, Action.VANILLA)
+			Triple("imperium.title.circle.modules", ImperiumIcons.Icon.ALL, Action.MODULES),
+			Triple("imperium.title.circle.client", ImperiumIcons.Icon.AUTOMATION, Action.CLIENT),
+			Triple("imperium.title.circle.site", ImperiumIcons.Icon.WORLD, Action.SITE),
+			Triple("imperium.title.circle.store", ImperiumIcons.Icon.STORE, Action.STORE),
+			Triple("imperium.title.circle.discord", ImperiumIcons.Icon.CHAT, Action.DISCORD),
+			Triple("imperium.title.circle.vanilla", ImperiumIcons.Icon.MENU, Action.VANILLA)
 		)
 
 		// live player count, fetched once per process; null until (and unless) it arrives
@@ -669,10 +673,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 						.timeout(java.time.Duration.ofSeconds(4))
 						.GET()
 						.build()
-					val response = HttpClient.newBuilder()
-						.connectTimeout(java.time.Duration.ofSeconds(4))
-						.build()
-						.send(request, HttpResponse.BodyHandlers.ofString())
+					val response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString())
 					playerCount = parsePlayerCount(response.body())
 				} catch (e: Exception) {
 					// offline / slow / malformed: the play button simply carries no count

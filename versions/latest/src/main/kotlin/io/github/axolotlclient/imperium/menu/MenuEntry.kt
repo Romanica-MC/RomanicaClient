@@ -111,7 +111,10 @@ class MenuEntry(
 	}
 
 	/**
-	 * The display label of the first setting matching [query], for the card tag.
+	 * The display label of the setting that best matches [query], for the card tag:
+	 * an exact match wins over a label starting with the query, which wins over one
+	 * that only contains it (so "duration color" names "Duration Color" rather than
+	 * the longer "Override Duration Color" that comes first in the settings list).
 	 * Null when the query is blank, the module itself matches, or no setting matches.
 	 */
 	fun settingMatchLabel(query: String, settingLabels: List<String>): String? {
@@ -119,13 +122,24 @@ class MenuEntry(
 		val q = query.lowercase(Locale.ROOT).trim()
 		if (name.lowercase(Locale.ROOT).contains(q) || id.lowercase(Locale.ROOT).contains(q)) return null
 		val names = settingNames()
+		var best: String? = null
+		var bestScore = -1
 		for (i in names.indices) {
 			val label = settingLabels.getOrElse(i) { names[i] }
-			if (label.lowercase(Locale.ROOT).contains(q) || names[i].lowercase(Locale.ROOT).contains(q)) {
-				return label
+			val lower = label.lowercase(Locale.ROOT)
+			val key = names[i].lowercase(Locale.ROOT)
+			if (!lower.contains(q) && !key.contains(q)) continue
+			val score = when {
+				lower == q || key == q -> 3
+				lower.startsWith(q) || key.startsWith(q) -> 2
+				else -> 1
+			}
+			if (score > bestScore || (score == bestScore && best != null && label.length < best.length)) {
+				best = label
+				bestScore = score
 			}
 		}
-		return null
+		return best
 	}
 
 	override fun equals(other: Any?): Boolean =

@@ -33,7 +33,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class PlayerCountHud : SimpleTextHudEntry(true) {
+class PlayerCountHud : SimpleTextHudEntry() {
     override fun getId(): AxoIdentifier = ID
 
     override fun getValue(): String {

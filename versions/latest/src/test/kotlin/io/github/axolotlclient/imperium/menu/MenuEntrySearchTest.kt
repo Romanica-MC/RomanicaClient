@@ -69,6 +69,18 @@ class MenuEntrySearchTest {
 	}
 
 	@Test
+	fun closestSettingLabelWinsOverEarlierContainingMatch() {
+		val settings = OptionCategory.create("boostshud")
+		settings.add(BooleanOption("boosts.override_color", false))
+		settings.add(BooleanOption("boosts.duration_color", false))
+		val e = MenuEntry("boostshud", "Boosts HUD", MenuCategory.RENDER, settings, null, null)
+		assertEquals(
+			"Duration Color",
+			e.settingMatchLabel("duration color", listOf("Override Duration Color", "Duration Color"))
+		)
+	}
+
+	@Test
 	fun nameIdAndBlankBehaviourUnchanged() {
 		val e = entry()
 		assertTrue(e.matches(""))

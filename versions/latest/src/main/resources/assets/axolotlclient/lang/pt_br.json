@@ -172,6 +172,8 @@
 	"media": "Mídia em reprodução",
 	"nowplayinghud": "Tocando agora",
 	"imperium.menu.settings_back": "Voltar",
+	"imperium.mods.title": "Mods",
+	"imperium.mods.back": "Back",
 	"show_progress_bar": "Mostrar barra de progresso",
 	"server_hud_safety": "Proteção do HUD do servidor",
 	"server_hud_safety.tooltip": "Só esconde o placar padrão enquanto este HUD realmente o exibe, para que as barras laterais do servidor nunca se dupliquem nem sumam.",

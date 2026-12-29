@@ -157,6 +157,7 @@ object ServerPackSkip {
 			}
 			pushedSinceConnectionStart = true
 			if (promptStatus != ServerPackManager.PackPromptStatus.ALLOWED || hash == null) {
+				retireLoadedPack()
 				recordManagerEntry(id, hash, null)
 				return false
 			}
@@ -165,6 +166,7 @@ object ServerPackSkip {
 			// behind the currently loaded pack and compare it with what the server asks for.
 			val loaded = packs[activeManagerId]?.takeIf { record -> verifyFile(record, hash) }
 			if (loaded == null) {
+				retireLoadedPack()
 				recordManagerEntry(id, hash, null)
 				LOGGER.debug("Server pack {} cannot reuse the loaded pack; using the normal download/reload", id)
 				return false
@@ -189,6 +191,15 @@ object ServerPackSkip {
 			record.path = path
 		}
 		managerEntries.add(id)
+	}
+
+	/** Drops the bookkeeping of the pack loaded before a newly pushed server pack. */
+	private fun retireLoadedPack() {
+		appliedIds.clear()
+		managerEntries.clear()
+		fastPathIds.clear()
+		packs.clear()
+		activeManagerId = null
 	}
 
 	/** Re-hashes the real file and compares it with the hash the server is asking for. */
@@ -314,20 +325,18 @@ object ServerPackSkip {
 			delegate.reportFinalResult(id, result)
 			synchronized(lock) {
 				if (result == PackLoadFeedback.FinalResult.APPLIED) {
-					appliedIds.add(id)
 					if (id in fastPathIds) {
+						appliedIds.add(id)
 						return
 					}
+					// A reload re-reports packs it kept from earlier connections; only
+					// ids recorded for the current push still belong to this bookkeeping.
 					val record = packs[id]
+					if (record == null && id !in managerEntries) {
+						return
+					}
+					appliedIds.add(id)
 					if (record?.hash != null && record.path != null) {
-						if (activeManagerId != null && activeManagerId != id) {
-							// The active pack was replaced: synthetic answers for the old
-							// pack are stale now.
-							fastPathIds.toList().forEach { stale ->
-								fastPathIds.remove(stale)
-								packs.remove(stale)
-							}
-						}
 						activeManagerId = id
 					}
 				} else {
@@ -349,6 +358,17 @@ object ServerPackSkip {
 	fun isAppliedForTesting(id: UUID): Boolean {
 		synchronized(lock) {
 			return id in appliedIds
+		}
+	}
+
+	/**
+	 * Drops the recorded file of the active pack so the next push sees a missing file.
+	 * Windows keeps the loaded pack zip locked, so gametests cannot unlink it there.
+	 */
+	@JvmStatic
+	fun forgetActiveFileForTesting() {
+		synchronized(lock) {
+			activeManagerId?.let { id -> packs[id]?.path = null }
 		}
 	}
 

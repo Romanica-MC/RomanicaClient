@@ -96,7 +96,8 @@ change — populating the registry is the entire integration.
   look direction (configurable power, for cannon charge) is drawn with the gizmo line
   pipeline, and live primed TNT within range gets its remaining flight + a blast box at the
   predicted landing site (radius taken from `ExplosionBoxes` so the two visual systems
-  merge). Still open from Alpine's cannon_playback: frame-stepped playback of recorded
-  flights and falling-block recording.
+  merge). Pure flight recorder + playback stepper for primed TNT and falling-block
+  snapshots now exists (`TntFlightRecorder`); full frame-stepped in-world playback and
+  keybinds/HUD remain to be wired.
 - **Patchcrumbs:** once sieges are observable on the wire, siege markers can reuse
   `BreadcrumbManager` with a dedicated flag and color instead of a parallel list.
