@@ -40,12 +40,17 @@ import kotlin.math.max
 
 class Zoom : AbstractCommonModule() {
     val key: AxoKeybinding = AxoKeybinding.create(AxoKeys.KEY_C, "key.zoom")
-    private val zoomDivisor = FloatOption("zoomDivisor", 4f, 1f, 16f)
+    private val zoomDivisor = FloatOption("zoomDivisor", 4f, 1.5f, 50f)
     private val zoomSpeed = FloatOption("zoomSpeed", 7.5f, 1f, 10f)
     private val zoomScrolling = BooleanOption("zoomScrolling", false)
     private val decreaseSensitivity = BooleanOption("decreaseSensitivity", true)
     private val smoothCamera = BooleanOption("smoothCamera", false)
     private val toggle = BooleanOption("toggle", false)
+    // zoomSmoothDuration: seconds the FOV eases from the previous zoom factor to the
+    // new one (0 snaps immediately).
+    private val zoomSmoothDuration = FloatOption("zoomSmoothDuration", 0.25f, 0f, 5f)
+    // zoomHideHand: hide the held-item hand while zoomed.
+    private val zoomHideHand = BooleanOption("zoomHideHand", false)
     private var toggled = false
     var active = false
         private set
@@ -56,12 +61,17 @@ class Zoom : AbstractCommonModule() {
     private var lastAnimatedFactor = 1f
     private var animatedFactor = 1f
     private var lastReturnedFov = 0.0
+    // Duration-based easing state (smooth zoom eases the FOV over zoomSmoothDuration).
+    private var animBaseFactor = 1f
+    private var animStartNs = 0L
+    private var animDuration = 0f
     @JvmField
     val zoom: OptionCategory = OptionCategory.create("zoom")
 
     fun getFov(current: Float, tickDelta: Float): Float {
+        advanceZoomAnimation()
         val result =
-            current * (if (zoomSpeed.get() == 10f) targetFactor else MathUtil.lerp(tickDelta, lastAnimatedFactor, animatedFactor))
+            current * (if (zoomSpeed.get() == 10f) targetFactor else animatedFactor)
 
         if (lastReturnedFov != 0.0 && lastReturnedFov != result.toDouble()) {
             client.`br$notifyLevelRenderer`()
@@ -107,7 +117,34 @@ class Zoom : AbstractCommonModule() {
 
     private fun setDivisor(value: Float) {
         divisor = value
-        targetFactor = 1f / value
+        val newTarget = 1f / value
+        if (zoomSmoothDuration.get() > 0f) {
+            // ease from the current animated value towards the new target over
+            // zoomSmoothDuration
+            animBaseFactor = animatedFactor
+            animDuration = zoomSmoothDuration.get()
+            animStartNs = System.nanoTime()
+        }
+        targetFactor = newTarget
+    }
+
+    /**
+     * Advances the duration-based zoom ease: animatedFactor eases from animBaseFactor
+     * towards targetFactor over animDuration (smoothstep), so the FOV change takes
+     * zoomSmoothDuration seconds instead of one tick.
+     */
+    private fun advanceZoomAnimation() {
+        if (animDuration <= 0f || targetFactor == animatedFactor) return
+        val elapsed = (System.nanoTime() - animStartNs) / 1_000_000_000.0
+        if (elapsed >= animDuration) {
+            animatedFactor = targetFactor
+            lastAnimatedFactor = animatedFactor
+            return
+        }
+        val t = ((elapsed / animDuration).coerceIn(0.0, 1.0)).toFloat()
+        val eased = t * t * (3f - 2f * t)
+        animatedFactor = MathUtil.lerp(eased, animBaseFactor, targetFactor)
+        lastAnimatedFactor = animatedFactor
     }
 
     fun setOptions() {
@@ -134,7 +171,8 @@ class Zoom : AbstractCommonModule() {
 
     fun scroll(amount: Double): Boolean {
         if (active && zoomScrolling.get() && amount != 0.0) {
-            setDivisor(max(1.0, (divisor + (amount / abs(amount))).toDouble()).toFloat())
+            val next = (divisor + (amount / abs(amount))).toFloat()
+            setDivisor(max(1.5f, next))
             updateSensitivity()
             return true
         }
@@ -143,7 +181,7 @@ class Zoom : AbstractCommonModule() {
     }
 
     override fun init() {
-        zoom.add(zoomDivisor, zoomSpeed, zoomScrolling, decreaseSensitivity, smoothCamera, toggle)
+        zoom.add(zoomDivisor, zoomSpeed, zoomScrolling, decreaseSensitivity, smoothCamera, toggle, zoomSmoothDuration, zoomHideHand)
 
         AxolotlClientCommon.getInstance().getConfig().rendering.add(zoom)
 
@@ -156,8 +194,7 @@ class Zoom : AbstractCommonModule() {
     }
 
     override fun tick() {
-        lastAnimatedFactor = animatedFactor
-        animatedFactor += (targetFactor - animatedFactor) * (zoomSpeed.get() / 10f)
+        advanceZoomAnimation()
     }
 
     companion object {

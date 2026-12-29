@@ -36,7 +36,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * Alpine's `start_stop` and `reset` bindings. Leaving a world resets it,
  * so a stale timer never carries into the next session.
  */
-class StopwatchHud : SimpleTextHudEntry(true) {
+class StopwatchHud : SimpleTextHudEntry() {
     /** Wall-clock start of the current run; negative when the stopwatch is stopped.  */
     private var startMs = -1L
 

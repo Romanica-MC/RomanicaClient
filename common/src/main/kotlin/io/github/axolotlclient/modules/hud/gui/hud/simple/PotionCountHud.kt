@@ -31,7 +31,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * effects are currently applied to the player. Alpine carries no own settings for
  * this beyond the shared HUD style block.
  */
-class PotionCountHud : SimpleTextHudEntry(true) {
+class PotionCountHud : SimpleTextHudEntry() {
     override fun getValue(): String {
         val player = client.`br$getPlayer`() ?: return getPlaceholderValue()
 
