@@ -88,7 +88,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
         val selected = mc.getResourcePackRepository().getSelectedPacks()
         val valid = selected.stream()
             .filter { p ->
-                !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(Regex("pack\\.name\\.fabricMods?")))
+                !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(FABRIC_MOD_PACK_REGEX))
             }
             .toList()
         val listSize = valid.size
@@ -126,7 +126,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
         stream.close()
         var name = displayName.string
         if (trimExtension.get()) {
-            name = name.replaceFirst(Regex("(?i)\\.(zip|mcpack)$"), "")
+            name = name.replaceFirst(EXTENSION_STRIP_REGEX, "")
         }
         return PackWidget(name, readDescription(pack), id)
     }
@@ -224,5 +224,12 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     companion object {
         @JvmField
         val ID: Identifier = Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "packdisplayhud")
+
+        // Precompiled once for the whole class instead of per update()/pack.
+        @JvmField
+        val FABRIC_MOD_PACK_REGEX: Regex = Regex("pack\\.name\\.fabricMods?")
+
+        @JvmField
+        val EXTENSION_STRIP_REGEX: Regex = Regex("(?i)\\.(zip|mcpack)$")
     }
 }

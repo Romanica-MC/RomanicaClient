@@ -23,6 +23,7 @@
 package io.github.axolotlclient.util
 
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.AxolotlClientConfigCommon
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.gizmos.Gizmos
@@ -94,47 +95,94 @@ object ChunkBorders {
         val level = minecraft.level!!
         val blockX = Mth.floor(minecraft.player!!.x)
         val blockZ = Mth.floor(minecraft.player!!.z)
-        val minY = level.minY
-        val maxY = level.maxY + 1
+        // Border box of radius chunks (radius x radius x 16 block cells).
+        val radius = AxolotlClient.config().chunkBorderRadius.get()
+        val mode = AxolotlClient.config().chunkBorderMode.get()
+        val box = computeBox(
+            blockX, blockZ, radius,
+            AxolotlClient.config().chunkBorderYOffset.get(),
+            AxolotlClient.config().chunkBorderLockY.get(),
+            AxolotlClient.config().chunkBorderLockYValue.get(),
+            level.minY, level.maxY + 1
+        )
 
         emitCell(
-            chunkBase(blockX), chunkBase(blockZ), 16,
-            AxolotlClient.config().chunkBorderColor.get().toInt(), chunkLineWidth(), minY, maxY
+            box.baseX, box.baseZ, box.size,
+            AxolotlClient.config().chunkBorderColor.get().toInt(), chunkLineWidth(), box.minY, box.maxY, mode
         )
 
         if (AxolotlClient.config().regionBorders.get()) {
             emitCell(
                 regionBase(blockX), regionBase(blockZ), REGION_SIZE,
-                AxolotlClient.config().regionBorderColor.get().toInt(), chunkLineWidth() + REGION_EXTRA_WIDTH, minY, maxY
+                AxolotlClient.config().regionBorderColor.get().toInt(), chunkLineWidth() + REGION_EXTRA_WIDTH, box.minY, box.maxY, mode
             )
         }
     }
 
     /**
-     * Draws the vertical pillars and the top/bottom perimeter of a cell whose north-west
-     * corner is (`baseX`, `baseZ`) and whose edge length is `size`.
+     * The border box for a radius in chunks: a square of `radius * 16` blocks centred
+     * on the player, with the y range shifted by [yOffset] unless [lockY] pins it to
+     * [lockYValue].
      */
-    private fun emitCell(baseX: Int, baseZ: Int, size: Int, color: Int, width: Float, minY: Int, maxY: Int) {
+    data class ChunkBorderBox(
+        val baseX: Int,
+        val baseZ: Int,
+        val size: Int,
+        val minY: Int,
+        val maxY: Int
+    )
+
+    @JvmStatic
+    fun computeBox(blockX: Int, blockZ: Int, radius: Int, yOffset: Int, lockY: Boolean, lockYValue: Int, levelMinY: Int, levelMaxY: Int): ChunkBorderBox {
+        val size = radius * 16
+        val baseX = chunkBase(blockX) - (radius - 1) * 16
+        val baseZ = chunkBase(blockZ) - (radius - 1) * 16
+        val minY: Int
+        val maxY: Int
+        if (lockY) {
+            minY = lockYValue
+            maxY = lockYValue
+        } else {
+            minY = levelMinY + yOffset
+            maxY = levelMaxY + yOffset
+        }
+        return ChunkBorderBox(baseX, baseZ, size, minY, maxY)
+    }
+
+    /**
+     * Draws the vertical pillars and the top/bottom perimeter of a cell whose north-west
+     * corner is (`baseX`, `baseZ`) and whose edge length is `size`. The mode picks
+     * which of the two groups are drawn: HORIZONTAL (top/bottom perimeter), VERTICAL
+     * (the four corner pillars) or BOTH.
+     */
+    private fun emitCell(baseX: Int, baseZ: Int, size: Int, color: Int, width: Float, minY: Int, maxY: Int, mode: AxolotlClientConfigCommon.ChunkBorderMode) {
         val x1 = baseX
         val z1 = baseZ
         val x2 = baseX + size
         val z2 = baseZ + size
 
-        line(x1, minY, z1, x1, maxY, z1, color, width)
-        line(x2, minY, z1, x2, maxY, z1, color, width)
-        line(x2, minY, z2, x2, maxY, z2, color, width)
-        line(x1, minY, z2, x1, maxY, z2, color, width)
+        if (mode != AxolotlClientConfigCommon.ChunkBorderMode.HORIZONTAL) {
+            line(x1, minY, z1, x1, maxY, z1, color, width)
+            line(x2, minY, z1, x2, maxY, z1, color, width)
+            line(x2, minY, z2, x2, maxY, z2, color, width)
+            line(x1, minY, z2, x1, maxY, z2, color, width)
+        }
 
-        for (y in intArrayOf(minY, maxY)) {
-            line(x1, y, z1, x2, y, z1, color, width)
-            line(x2, y, z1, x2, y, z2, color, width)
-            line(x2, y, z2, x1, y, z2, color, width)
-            line(x1, y, z2, x1, y, z1, color, width)
+        if (mode != AxolotlClientConfigCommon.ChunkBorderMode.VERTICAL) {
+            for (y in intArrayOf(minY, maxY)) {
+                line(x1, y, z1, x2, y, z1, color, width)
+                line(x2, y, z1, x2, y, z2, color, width)
+                line(x2, y, z2, x1, y, z2, color, width)
+                line(x1, y, z2, x1, y, z1, color, width)
+            }
         }
     }
 
     private fun line(x1: Int, y1: Int, z1: Int, x2: Int, y2: Int, z2: Int, color: Int, width: Float) {
-        Gizmos.line(Vec3(x1.toDouble(), y1.toDouble(), z1.toDouble()), Vec3(x2.toDouble(), y2.toDouble(), z2.toDouble()), color, width)
-            ?.setAlwaysOnTop()
+        val gizmo = Gizmos.line(Vec3(x1.toDouble(), y1.toDouble(), z1.toDouble()), Vec3(x2.toDouble(), y2.toDouble(), z2.toDouble()), color, width) ?: return
+        // Depth-test the lines unless the see_through option is on.
+        if (AxolotlClient.config().chunkBordersSeeThrough.get()) {
+            gizmo.setAlwaysOnTop()
+        }
     }
 }

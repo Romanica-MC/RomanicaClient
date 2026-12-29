@@ -42,6 +42,7 @@ import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.account.AccountScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
+import io.github.axolotlclient.imperium.social.SocialScreen
 import io.github.axolotlclient.imperium.legion.LegionScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
@@ -711,6 +712,22 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		)
 	}
 
+	/** Centre of the footer Social pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun socialPillCenter(): IntArray = if (footerCompact) {
+		val index = 4
+		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
+		val y = height - V3_PAD - V3_PILL_COMPACT
+		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
+	} else {
+		val index = 4
+		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+		intArrayOf(
+			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
+			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
+		)
+	}
+
 	/** Centre of the footer Account pill, in GUI coordinates. */
 	@VisibleForTesting
 	fun accountPillCenter(): IntArray = if (footerCompact) {
@@ -1051,6 +1068,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** Number of option rows (one per option, sub-category headers excluded). */
 	@VisibleForTesting
 	fun settingsRowCount(): Int = settingsRows.count { row: SettingsRow -> row.option != null }
+
+	/** Height of one v3 settings row in GUI pixels (issue #172). */
+	@VisibleForTesting
+	fun settingsRowHeight(): Int = SETTINGS_ROW_H
 
 	/** Number of option widgets that are live children of this screen. */
 	@VisibleForTesting
@@ -2121,6 +2142,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
 			Component.translatable("imperium.menu.legion").string to Theme.GLYPH_SHIELD,
+			Component.translatable("imperium.menu.social").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.account").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
 		)
@@ -2601,7 +2623,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		return label.contains(query.lowercase(Locale.ROOT).trim())
 	}
 
-	// hover/press fades: 200 ms ease-out colour toward the hovered state, 100 ms for the scale
+	// hover/press fades: 150 ms ease-out colour toward the hovered state, 100 ms for the scale
 	// (the spec's control motion: 1.033 hover, 0.966 press, the nav pill sliding in 125 ms).
 
 	private fun hoverFade(id: String): Float = hoverT[id] ?: 0f
@@ -2680,7 +2702,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		for ((key, target) in targets) {
 			val t = hoverT[key] ?: 0f
-			val next = if (t < target) min(target, t + dt / 0.2f) else max(target, t - dt / 0.2f)
+			val next = if (t < target) min(target, t + dt / 0.15f) else max(target, t - dt / 0.15f)
 			if (next <= 0f) hoverT.remove(key) else hoverT[key] = next
 		}
 		// press fades run on their own faster curve toward "the control that is held"
@@ -2858,10 +2880,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							return true
 						}
 						4 -> {
-							minecraft!!.gui.setScreen(AccountScreen(this))
+							minecraft!!.gui.setScreen(SocialScreen(this))
 							return true
 						}
 						5 -> {
+							minecraft!!.gui.setScreen(AccountScreen(this))
+							return true
+						}
+						6 -> {
 							StoreLinks.open(this, Auth.getInstance().getCurrent())
 							return true
 						}
@@ -2877,8 +2903,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							1 -> openProfilesPage()
 							2 -> openGeneralSettings()
 							3 -> minecraft!!.gui.setScreen(LegionScreen(this))
-							4 -> minecraft!!.gui.setScreen(AccountScreen(this))
-							5 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
+							4 -> minecraft!!.gui.setScreen(SocialScreen(this))
+							5 -> minecraft!!.gui.setScreen(AccountScreen(this))
+							6 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
 						}
 						return true
 					}
@@ -3145,7 +3172,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// Inline settings panel metrics (all inside the content area, right of the sidebar).
 		private const val SETTINGS_TITLE_H = 20
-		private const val SETTINGS_ROW_H = 22
+		private const val SETTINGS_ROW_H = V3SettingsLayout.ROW_H
 		private const val PREVIEW_H = 40
 		private const val PREVIEW_GAP = 6
 		private const val SETTINGS_HEADER_H = 16
@@ -3166,7 +3193,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
-		private const val V3_FOOTER_PILLS = 6
+		private const val V3_FOOTER_PILLS = 7
 		private const val V3_CONTENT_PAD = 22       // 44 px content padding
 		private const val V3_CONTENT_PAD_TOP = 4
 		private const val V3_HEADER_Y = 15          // content header at 314/30 -> +22/+15

@@ -79,6 +79,28 @@ abstract class AxolotlClientConfigCommon {
         override fun toString(): String = "block_outlines.mode." + super.toString().lowercase(Locale.ROOT)
     }
 
+    /**
+     * Block outline highlight mode: what the translucent fill covers - the whole cube or
+     * the actual VoxelShape of the targeted block (stairs, slabs, ...).
+     */
+    enum class OutlineHighlightMode {
+        FULL,
+        VOXELS;
+
+        override fun toString(): String = "block_outlines.highlight_mode." + super.toString().lowercase(Locale.ROOT)
+    }
+
+    /**
+     * chunk_borders/mode: which of the border box's lines are drawn.
+     */
+    enum class ChunkBorderMode {
+        HORIZONTAL,
+        VERTICAL,
+        BOTH;
+
+        override fun toString(): String = "chunk_borders.mode." + super.toString().lowercase(Locale.ROOT)
+    }
+
     enum class NametagBackgroundMode {
         NONE,
         TRANSLUCENT,
@@ -249,6 +271,11 @@ abstract class AxolotlClientConfigCommon {
     val minimalViewBob = BooleanOption("minimalViewBob", false)
     @JvmField
     val hurtCam = EnumOption("hurt_cam", HurtCamMode::class.java, HurtCamMode.FULL)
+    // hurt_cam/tilt_scale: how much of the vanilla hurt-camera tilt the FULL mode keeps
+    // (0 = no tilt, 1 = vanilla tilt, 2 = double). OFF still cancels the tilt entirely
+    // in the renderer.
+    @JvmField
+    val hurtCamScale = FloatOption("hurt_cam.tilt_scale", 1f, 0f, 2f)
     @JvmField
     val hideChat = BooleanOption("hide_chat", false)
 
@@ -264,6 +291,16 @@ abstract class AxolotlClientConfigCommon {
     // (10 matches vanilla's 0.1; 0 removes the overlay entirely). Gated by clear_water.
     @JvmField
     val waterOverlayTransparency = IntegerOption("clear_water.overlay_transparency", 10, 0, 100)
+
+    // clear_water/disable_lava_fog: when clear_water is on, also push the lava fog out
+    // towards the render distance (the underwater fog push is applied on its own).
+    @JvmField
+    val clearWaterDisableLavaFog = BooleanOption("clear_water.disable_lava_fog", false)
+
+    // clear_water/lava_overlay_transparency: alpha of the lava screen overlay, in percent
+    // (10 matches vanilla's 0.1; 0 removes the overlay entirely). Gated by clear_water.
+    @JvmField
+    val lavaOverlayTransparency = IntegerOption("clear_water.lava_overlay_transparency", 10, 0, 100)
 
     // low_hp_tint (Alpine parity): red vignette/tint when below a health threshold.
     // The tint colour's alpha is the peak intensity reached at 1 hp.
@@ -321,6 +358,24 @@ abstract class AxolotlClientConfigCommon {
     // pixel heavier so they stay distinguishable at any thickness).
     @JvmField
     val chunkBorderThickness = IntegerOption("chunk_borders.line_thickness", 2, 1, 10)
+    // chunk_borders/radius: how many chunks across the border box is drawn (1-8).
+    @JvmField
+    val chunkBorderRadius = IntegerOption("chunk_borders.radius", 1, 1, 8)
+    // chunk_borders/y_offset: Y offset (blocks) applied to the border box.
+    @JvmField
+    val chunkBorderYOffset = IntegerOption("chunk_borders.y_offset", 0, -64, 64)
+    // chunk_borders/lock_y: lock the border box to a fixed Y (lock_y_value).
+    @JvmField
+    val chunkBorderLockY = BooleanOption("chunk_borders.lock_y", false)
+    @JvmField
+    val chunkBorderLockYValue = IntegerOption("chunk_borders.lock_y_value", 64, -64, 320)
+    // chunk_borders/mode: which of the border box's lines are drawn.
+    @JvmField
+    val chunkBorderMode = EnumOption("chunk_borders.mode", ChunkBorderMode::class.java, ChunkBorderMode.BOTH)
+    // chunk_borders/see_through: draw the lines on top of blocks (default off: they
+    // respect depth).
+    @JvmField
+    val chunkBordersSeeThrough = BooleanOption("chunk_borders.see_through", false)
 
     // light_level (Photon parity): keybind-toggled spawn-safety overlay tinting block tops by
     // effective light level (green = light > 7 after the sky-darkening scale, red = mobs can spawn).
@@ -489,6 +544,13 @@ abstract class AxolotlClientConfigCommon {
     val outlineFill = BooleanOption("block_outlines.fill", false)
     @JvmField
     val outlineFillColor = ColorOption("block_outlines.fill_color", Colors.WINE_RED.withAlpha(165))
+    // block_outlines/highlight_mode: what the fill covers - the whole cube or the
+    // actual VoxelShape of the targeted block (stairs, slabs, ...).
+    @JvmField
+    val outlineHighlightMode = EnumOption("block_outlines.highlight_mode", OutlineHighlightMode::class.java, OutlineHighlightMode.FULL)
+    // block_outlines/fade_duration_s: seconds the fill eases in when the target changes.
+    @JvmField
+    val outlineFadeDuration = FloatOption("block_outlines.fade_duration_s", 0.25f, 0f, 5f)
 
     @JvmField
     val customWindowTitle = BooleanOption("customWindowTitle", true) { this.updateWindowTitle(it) }
@@ -627,6 +689,7 @@ abstract class AxolotlClientConfigCommon {
         outlines.add(enableCustomOutlines)
         outlines.add(outlineColor)
         outlines.add(outlineWidth, outlineMode, outlineFill, outlineFillColor)
+        outlines.add(outlineHighlightMode, outlineFadeDuration)
 
         rendering.add(timeChanger)
 
@@ -641,9 +704,12 @@ abstract class AxolotlClientConfigCommon {
             frostOpacity,
             minimalViewBob,
             hurtCam,
+            hurtCamScale,
             clearWater,
             clearWaterDisableLiquidFov,
             waterOverlayTransparency,
+            clearWaterDisableLavaFog,
+            lavaOverlayTransparency,
             noRain,
             hideChat,
             hitColor,
@@ -674,6 +740,12 @@ abstract class AxolotlClientConfigCommon {
         chunkBordersCategory.add(chunkBorders)
         chunkBordersCategory.add(regionBorders)
         chunkBordersCategory.add(chunkBorderThickness)
+        chunkBordersCategory.add(chunkBorderRadius)
+        chunkBordersCategory.add(chunkBorderYOffset)
+        chunkBordersCategory.add(chunkBorderLockY)
+        chunkBordersCategory.add(chunkBorderLockYValue)
+        chunkBordersCategory.add(chunkBorderMode)
+        chunkBordersCategory.add(chunkBordersSeeThrough)
         chunkBordersCategory.add(chunkBorderColor)
         chunkBordersCategory.add(regionBorderColor)
         rendering.add(chunkBordersCategory)

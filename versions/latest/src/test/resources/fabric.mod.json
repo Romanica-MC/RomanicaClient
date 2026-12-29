@@ -56,8 +56,11 @@
       "io.github.axolotlclient.FirstJoinGuidanceGameTest",
       "io.github.axolotlclient.HighDetailTexturesGameTest",
       "io.github.axolotlclient.MenuIconsGameTest",
+      "io.github.axolotlclient.PauseButtonsGameTest",
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
-      "io.github.axolotlclient.ServerPackSkipGameTest"
+      "io.github.axolotlclient.ServerPackSkipGameTest",
+      "io.github.axolotlclient.SharedTextHudFrameworkGameTest"
+      "io.github.axolotlclient.WaypointsScreenGameTest"
     ]
   },
   "depends": {

@@ -16,9 +16,17 @@ Almost every HUD module in Alpine carries the same style block. Implement once i
 `position` (anchor + offset), `z_level`.
 
 Axolotl's `BoxHudEntry`/`TextHudEntry`/`SimpleTextHudEntry` already cover background, outline, corner
-rounding, padding, brackets, minimum width/height, text colour, shadow, justification and positioning.
+rounding, padding, brackets (now via the label wrap style), minimum width/height, text colour, shadow,
+justification and positioning.
 M1 added border thickness (`hud.outline_width`), hide in F3 (`hud.hide_in_debug`) and z-level (`hud.z_level`).
 ~~Still missing: background blur~~ (shipped wave 6 per `roadmap.md` M1 — the two docs disagreed; verified 2026-10-24, regenerate this status column from the module registry).
+
+Text rows are shared too (issue #196): `<Label>: <value>` by default, with the label position
+(`simple_text_hud.label_position`: before/after/hidden) and label wrap style
+(`simple_text_hud.label_wrap`: colon/brackets/dash/none) configurable per entry, the label drawn
+in its own (muted) colour and the value in the entry's text colour. The formatted row (parts and
+measured width) is cached per (label, value) and rebuilt only when either changes; a language
+reload clears the cache.
 
 ## Client options (Alpine "client" module)
 
@@ -67,7 +75,7 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | **enchantedmc** / boosts | BoostsHud + BoostRegistry | 🟡 HUD shell (registry waits on the server boost channel) <!-- gen: BoostsHud registered; re-review partial note --> |
 | **enchantedmc/fishing** | AutoFish | ✅ server-gated (`auto_fish`) |
 | enchantedmc/clicking | AutoClick | ✅ server-gated (`auto_click`) |
-| zoom | Zoom | ✅ scroll, cinematic, smooth, sensitivity |
+| zoom | Zoom | ✅ scroll, cinematic, smooth, sensitivity, 1.5-50x divisor range, zoomSmoothDuration (250 ms default), zoomHideHand |
 | keystrokes | KeystrokeHud | ✅ display_space, full_space (filled bar), display_mouse_buttons, display_cps, key_size (default grid unit) |
 | armor_status | ArmorHud | ✅ durability formats (number/max/percent/bars) and colours incl. gradient (start/end + bar base), display_name + name_color, low_effect tint with threshold |
 | potion_status | PotionsHud | ✅ blink/collapsed/dynamic colour, show_icon (text-only override), display_vanilla (keep the vanilla effect HUD) |
@@ -77,23 +85,23 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | clock, day_counter | IRLTimeHud, DayCounterHud | ✅ |
 | playtime, stopwatch, entity_count, potion_count, obsidian_count | — | ✅ <!-- gen: EntityCountHud, ObsidianCountHud, PlaytimeHud, PotionCountHud, StopwatchHud registered --> |
 | crosshair | CrosshairHud | ✅ friendly/enemy dynamic colour (M6): dynamic_color gate + friendly colour on allied targets |
-| block_overlay | block outline options | ✅ highlight fill mode |
+| block_overlay | block outline options | ✅ highlight fill mode, voxels (VoxelShape) mode, target-change fade, chroma colours |
 | hit_color | `hitColor` option | ✅ armour toggle, trim toggle (`hit_color_on_trims` — the trim submitModel in EquipmentLayerRenderer) |
-| tnt_timer | TntTime | ✅ fuse colour stages |
+| tnt_timer | TntTime | ✅ fuse colour stages, configurable thresholds (early 2 s / critical 1 s defaults) |
 | particles | Particles | ✅ disabled list, crit/sharpness multipliers |
 | perspective_mod | Freelook | ✅ hold mode, invert pitch, smooth |
 | snap_look | SnapLook | ✅ hold + toggle modes, composes with Freelook, smooth_transition with animation_duration (cosine ease in/out, interruption-safe) |
 | minimap | MinimapHud (M3) | 🟡 chunk-colour square/circle map, north-lock/follow-camera rotation, zoom, waypoint dots; fullscreen map view built (M5: `FullscreenMap`/`FullscreenMapScreen` — M keybind, shared sampler at coarser zoom, drag pan, scroll zoom, waypoint dots + labels) <!-- gen: MinimapHud registered; re-review partial note --> |
-| hurt_cam | `hurt_cam` option (M3) | ✅ FULL/SUBTLE (30%)/OFF enum replacing `noHurtCam` (V11 config migration), composes with the vanilla damage-tilt accessibility slider |
+| hurt_cam | `hurt_cam` option (M3) | ✅ FULL/SUBTLE (30%)/OFF enum replacing `noHurtCam` (V11 config migration), composes with the vanilla damage-tilt accessibility slider, `tilt_scale` (0-2) for FULL mode |
 | low_hp_tint | `lowHpTint` options (M3) | ✅ vignette-texture or flat tint, linear ramp from threshold (default 6 hp) to 1 hp, colour alpha = peak intensity, adaptive_opacity gate + min_opacity floor |
-| clear_water | `clear_water` option (M3) | ✅ water fog start/end pushed to the render distance in `WaterFogEnvironment`, disable_liquid_fov (Camera fluid-FOV lerp skipped), overlay_transparency (underwater overlay alpha, 10 = vanilla) |
-| farming | `farming` options (M3) | ✅ crop growth stage as "3/8" text or progress bar near the crosshair, optional hoe-only mode (hoes are data-driven in 26.3, detected by vanilla `*_hoe` ids) |
-| chunk_borders | `chunkBorders` options (M3) | ✅ world-space gizmo lines (the vanilla F3+G path): current chunk 16x16 outline plus optional 512-block region outline, configurable colours and line thickness, toggle keybind |
-| worldedit_cui | WorldEditCui module | ✅ `worldedit:cui` protocol client (cuboid + ellipsoid), gizmo-rendered grid; server guide: docs/wecui-server.md |
+| clear_water | `clear_water` option (M3) | ✅ water fog start/end pushed to the render distance in `WaterFogEnvironment`, disable_liquid_fov (Camera fluid-FOV lerp skipped), overlay_transparency (underwater overlay alpha, 10 = vanilla), disable_lava_fog + lava_overlay_transparency |
+| farming | `farming` options (M3) | ✅ crop growth stage as "3/8" text or progress bar near the crosshair, optional hoe-only mode (hoes are data-driven in 26.3, detected by vanilla `*_hoe` ids), "Kept the bottom block" toast on bottom-block veto |
+| chunk_borders | `chunkBorders` options (M3) | ✅ world-space gizmo lines (the vanilla F3+G path): current chunk 16x16 outline plus optional 512-block region outline, configurable colours and line thickness, toggle keybind, radius 1-8, mode (horizontal/vertical/both), y_offset, lock_y, see_through |
+| worldedit_cui | WorldEditCui module | ✅ `worldedit:cui` protocol client (cuboid + ellipsoid), gizmo-rendered grid, convex selections parsed; server guide: docs/wecui-server.md |
 | spotify_state | NowPlayingHud (W5-B) | 🟡 registry shell + best-effort Spotify desktop local-endpoint poller (default off, loopback only, no OAuth); display_timestamp (elapsed/total) and scrolling track name (marquee, configurable speed); docs/media-and-emotes.md <!-- gen: NowPlayingHud registered; re-review partial note --> |
 | discord_rpc | DiscordRPC | ✅ server IP toggle |
 | emotes | Emote wheel (W5-A) | 🟡 full client shell: carved radial wheel, 8 config slots, 4 built-ins, dispatcher seam; animation + broadcast wait on the `imperiumclient:cosmetics` channel |
-| motion_blur | MotionBlur | ✅ |
+| motion_blur | MotionBlur | ✅; auto-skipped when Iris shaders are in use |
 
 ## Menu
 

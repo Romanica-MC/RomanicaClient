@@ -28,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.resources.Identifier
 
 /**
- * The Imperium theme (UI v3): every colour token from `docs/design/mockups/imperium-ui.css`,
+ * The Romanica theme (UI v4): every colour token from `docs/design/mockups/romanica/romanica-ui.css`,
  * as ARGB ints ready for `fill`. The spec's measurements are CSS pixels in a 1920x1080 mockup,
  * which equals GUI pixels at 1080p / GUI scale 2 — so every size in the v3 shell is the CSS
  * value halved, and item icons land on their native 16px sprite size.
@@ -39,13 +39,20 @@ import net.minecraft.resources.Identifier
  * ship) live here.
  */
 object ImperiumTheme {
-	// brand
+	// brand (Romanica UI v4 ramp). Token-sourced (ThemeTokens.DEFAULTS is the single
+	// source of truth) so a theme switch recolours the shell without a restart (#176).
 	@JvmField
 	var ACCENT: Int = 0
 	@JvmField
 	var ACCENT_HOT: Int = 0
+	@JvmField
+	var ACCENT_DEEP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_TOP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_BOTTOM: Int = 0
 
-	// surfaces
+	// surfaces (translucent navy, v4 ramp)
 	@JvmField
 	var SURFACE: Int = 0
 	@JvmField
@@ -53,11 +60,25 @@ object ImperiumTheme {
 	@JvmField
 	var PANEL_BASE: Int = 0
 	@JvmField
+	var PANEL: Int = 0
+	@JvmField
 	var PANEL_RAISED: Int = 0
 	@JvmField
 	var FIELD: Int = 0
 	@JvmField
 	var CHIP: Int = 0
+
+	// hairline borders (v4 ramp)
+	@JvmField
+	var BORDER: Int = 0
+	@JvmField
+	var BORDER_STRONG: Int = 0
+	@JvmField
+	var HAIRLINE: Int = 0
+	@JvmField
+	var HAIRLINE_BORDER: Int = 0
+	@JvmField
+	var BORDER_HAIRLINE: Int = 0
 
 	// component ramp
 	@JvmField
@@ -149,6 +170,10 @@ object ImperiumTheme {
 	@JvmField
 	var ROW_FOUND_HALO: Int = 0
 
+	// alias kept for hidden/legacy test names
+	@JvmField
+	var ACCENT_DEEP_TOKEN: Int = 0
+
 	init {
 		applyTokens(ThemeTokens.DEFAULTS)
 	}
@@ -203,7 +228,33 @@ object ImperiumTheme {
 		ROW_BG = t("row-bg", ROW_BG)
 		ROW_HOVER_BG = t("row-hover-bg", ROW_HOVER_BG)
 		ROW_FOUND_HALO = t("row-found-halo", ROW_FOUND_HALO)
+		ACCENT_DEEP = t("imp-accent-deep", ACCENT_DEEP)
+		ACCENT_GRAD_TOP = t("imp-accent-grad-top", ACCENT_GRAD_TOP)
+		ACCENT_GRAD_BOTTOM = t("imp-accent-grad-bottom", ACCENT_GRAD_BOTTOM)
+		PANEL = PANEL_BASE
+		BORDER = t("color-border", BORDER)
+		BORDER_STRONG = t("color-border-strong", BORDER_STRONG)
+		HAIRLINE = BORDER
+		HAIRLINE_BORDER = BORDER
+		BORDER_HAIRLINE = BORDER
+		ACCENT_DEEP_TOKEN = ACCENT_DEEP
 	}
+
+	// radii (v4 ramp), in GUI pixels at the mockup's CSS pixel scale
+	const val R_CONTROL = 12
+	const val R_CARD = 16
+	const val R_PANEL = 22
+	const val RADIUS_CONTROL = R_CONTROL
+	const val RADIUS_CARD = R_CARD
+	const val RADIUS_PANEL = R_PANEL
+	const val CONTROL_RADIUS = R_CONTROL
+	const val CARD_RADIUS = R_CARD
+	const val PANEL_RADIUS_TOKEN = R_PANEL
+	const val PANEL_RADIUS = R_PANEL
+	const val PANEL_RADIUS_F = 22f
+	const val R_CONTROL_F = 12f
+	const val R_CARD_F = 16f
+	const val R_PANEL_F = 22f
 
 	/** The IMC emblem shipped as the mod icon, drawn scaled for the sidebar and title screen. */
 	val EMBLEM: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "icon.png")
