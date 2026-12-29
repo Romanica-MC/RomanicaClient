@@ -2457,14 +2457,19 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val widgetLeft = row.widget?.x ?: (resetX - 1)
 			val label = ImperiumFonts.truncate(font, AxoI18n.translate(row.option!!.name), max(8, widgetLeft - labelX - 4))
 			graphics.text(
-				font, ImperiumFonts.label(label), labelX, y + (SETTINGS_ROW_H - font.lineHeight + 1) / 2,
+				font, ImperiumFonts.label(label), labelX, y + 2,
 				if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
+			val desc = ImperiumFonts.truncate(font, row.option!!.getTooltip(), max(8, widgetLeft - labelX - 4))
+			if (desc.isNotBlank()) {
+				graphics.text(font, desc, labelX, y + 2 + font.lineHeight, Theme.TEXT_DISABLED, false)
+			}
 			// reset icon at the row end
 			val resetHovered = mouseX >= resetX && mouseX < resetX + V3_RESET_W && mouseY >= y && mouseY < y + SETTINGS_ROW_H
+			val resetEnabled = row.option!!.get() != row.option!!.getDefault()
 			ImperiumIcons.draw(
 				graphics, ImperiumIcons.Icon.RESET, resetX, y + (SETTINGS_ROW_H - ImperiumIcons.iconSize()) / 2,
-				if (resetHovered) Theme.TEXT_ACCENT else Theme.TEXT_DISABLED
+				if (!resetEnabled) Theme.TEXT_DISABLED else if (resetHovered) Theme.TEXT_ACCENT else Theme.TEXT_SECONDARY
 			)
 			y += rowAdvance(row)
 		}
@@ -2655,8 +2660,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun isRowSearchHit(row: SettingsRow): Boolean {
 		if (query.isBlank() || row.option == null) return false
+		val q = query.lowercase(Locale.ROOT).trim()
 		val label = AxoI18n.translate(row.option!!.name).lowercase(Locale.ROOT)
-		return label.contains(query.lowercase(Locale.ROOT).trim())
+		val desc = row.option!!.getTooltip().lowercase(Locale.ROOT)
+		return label.contains(q) || desc.contains(q)
 	}
 
 	// hover/press fades: 150 ms ease-out colour toward the hovered state, 100 ms for the scale
@@ -3030,6 +3037,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				continue
 			}
 			if (row.option != null && my >= y && my < y + SETTINGS_ROW_H) {
+				val opt = row.option!!
+				if (opt.get() == opt.getDefault()) {
+					y += rowAdvance(row)
+					continue
+				}
 				val rect = rowRect(row)
 				val resetX = rect[0] + rect[1] - V3_RESET_W - 7
 				if (mx >= resetX && mx < resetX + V3_RESET_W) {
