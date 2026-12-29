@@ -432,5 +432,7 @@
 	"imperium.theme.edit_title": "Editar tema",
 	"imperium.theme.pick_color": "Escolher cor",
 	"imperium.theme.reset": "Restaurar padrões",
-	"imperium.theme.active": "Ativo"
+	"imperium.theme.active": "Ativo",
+	"imperium.toast.enabled": "Ativado",
+	"imperium.toast.disabled": "Desativado"
 }

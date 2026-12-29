@@ -432,5 +432,7 @@
 	"imperium.social.groups": "Gruppen",
 	"imperium.social.friends.coming_soon": "Freunde sind bald verfügbar.",
 	"imperium.social.groups.coming_soon": "Gruppen sind bald verfügbar.",
-	"imperium.social.hint": "Soziale Funktionen sind bald verfügbar, sobald die Imperium Social API existiert."
+	"imperium.social.hint": "Soziale Funktionen sind bald verfügbar, sobald die Imperium Social API existiert.",
+	"imperium.toast.enabled": "Aktiviert",
+	"imperium.toast.disabled": "Deaktiviert"
 }
