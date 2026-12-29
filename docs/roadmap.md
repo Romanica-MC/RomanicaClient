@@ -90,6 +90,17 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   Hooks vanilla's `FramerateLimitTracker` (the same seam a limiter mod uses) so vanilla does the
   frame pacing; ours only ever lowers the limit, deferring to vanilla's inactivity throttle or the
   user's max FPS whenever that is stricter, and never applies during world loading or gametest runs.
+- Mod detection and option ownership (issue #187, foundation): at client init the client
+  snapshots whether Sodium, Lithium, EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra,
+  Iris and Dynamic FPS are loaded (mods cannot load mid-session) and maps each performance
+  option to `Owned` or `HandledBy(mod)` from a declarative table of *genuine* duplicates only —
+  complementary mechanisms (EntityCulling's occlusion culling vs the distance-based
+  `hide_distant_entities`, ImmediatelyFast's draw batching vs `hud_frame_limit`'s re-record
+  cache) stay owned. Today's only genuine duplicate is the frame limiter family vs Dynamic
+  FPS: with it loaded, `limiter` reads OFF (force-off with a handled-by tooltip reason, chosen
+  value kept) so the two limiters never fight — the fix for the two-limiter note below — and
+  the FPS caps stay inert; Iris exposes `isIrisLoaded` plus a queryable `shadersActive` flag
+  (default false) for dependent options.
 - Cheap render-hide toggles. **Shipped:** `disable_tnt_flash` (primed TNT stays visible, only the
   white blink goes), `hide_lightning_bolts`, `hide_hoppers` (dropped hopper items + hopper
   minecarts — placed hopper blocks are chunk-meshed in 26.3 with no per-frame renderer, so the
