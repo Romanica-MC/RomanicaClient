@@ -125,6 +125,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 		if (!v2()) return
 		drawHover(graphics, mouseX, mouseY)
 		drawSelection(graphics, mouseX, mouseY)
+		drawTopHint(graphics)
 		drawSnapHint(graphics)
 		drawToolbar(graphics, mouseX, mouseY)
 		drawHelp(graphics, mouseX, mouseY)
@@ -168,14 +169,17 @@ class ImperiumHudEditScreen : HudEditScreen {
 		val entry = selected ?: return
 		if (!entry.isEnabled()) return
 		val b = entry.getTrueBounds()
-		val x0 = b.x() - 2
-		val y0 = b.y() - 2
-		val x1 = b.xEnd() + 2
-		val y1 = b.yEnd() + 2
-		graphics.fill(x0, y0, x1, y0 + 2, Theme.ACCENT)
-		graphics.fill(x0, y1 - 2, x1, y1, Theme.ACCENT)
-		graphics.fill(x0, y0, x0 + 2, y1, Theme.ACCENT)
-		graphics.fill(x1 - 2, y0, x1, y1, Theme.ACCENT)
+		val pad = 4
+		val x0 = b.x() - pad
+		val y0 = b.y() - pad
+		val w = b.width() + pad * 2
+		val h = b.height() + pad * 2
+		val r = 14f
+		// Soft glow behind the frame.
+		Theme.roundRect(graphics, x0 - 4, y0 - 4, w + 8, h + 8, Theme.OVERLAY_GLOW, r + 4f)
+		// Rounded gold frame.
+		Theme.roundOutline(graphics, x0, y0, w, h, Theme.ACCENT, r)
+		Theme.roundOutline(graphics, x0 + 1, y0 + 1, w - 2, h - 2, Theme.ACCENT_HOT, r - 1f)
 		val midX = b.x() + b.width() / 2
 		val midY = b.y() + b.height() / 2
 		drawHandle(graphics, b.x(), b.y(), mouseX, mouseY)
@@ -192,9 +196,23 @@ class ImperiumHudEditScreen : HudEditScreen {
 	private fun drawHandle(graphics: GuiGraphicsExtractor, cx: Int, cy: Int, mouseX: Int, mouseY: Int) {
 		val x = cx - HANDLE / 2
 		val y = cy - HANDLE / 2
-		graphics.fill(x, y, x + HANDLE, y + HANDLE, Theme.FIELD)
+		val r = HANDLE / 2f
+		Theme.roundRect(graphics, x, y, HANDLE, HANDLE, Theme.FIELD, r)
 		val hovered = mouseX >= x - 1 && mouseX < x + HANDLE + 1 && mouseY >= y - 1 && mouseY < y + HANDLE + 1
-		graphics.fill(x + 1, y + 1, x + HANDLE - 1, y + HANDLE - 1, if (hovered) Theme.TEXT else Theme.ACCENT_HOT)
+		Theme.roundRect(graphics, x + 1, y + 1, HANDLE - 2, HANDLE - 2, if (hovered) Theme.TEXT else Theme.ACCENT_HOT, r - 1f)
+		Theme.roundOutline(graphics, x, y, HANDLE, HANDLE, Theme.ACCENT, r)
+	}
+
+	/** Top hint pill: "Drag to move · Right-click for options · Scroll to scale". */
+	private fun drawTopHint(graphics: GuiGraphicsExtractor) {
+		val text = "Drag to move \u00b7 Right-click for options \u00b7 Scroll to scale"
+		val w = font.width(text) + PILL_PAD * 2
+		val x = width / 2 - w / 2
+		val y = 26
+		val h = 24
+		Theme.roundRect(graphics, x, y, w, h, Theme.OVERLAY_CONTROL, h / 2f)
+		Theme.roundOutline(graphics, x, y, w, h, Theme.OVERLAY_BORDER, h / 2f)
+		graphics.text(font, text, x + PILL_PAD, y + (h - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false)
 	}
 
 	/** The snap hint pill at the top centre while dragging. */
@@ -235,7 +253,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	// ── toolbar ───────────────────────────────────────────────────────────────────────────────
 
-	private enum class ChipId { SNAPPING, UNDO, REDO, MODULES, DONE }
+	private enum class ChipId { ADD, SNAPPING, RESET, DONE }
 
 	private class Chip(val id: ChipId, val label: String, val x: Int, val y: Int, val w: Int, val enabled: Boolean)
 
@@ -243,25 +261,30 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	private fun chips(): List<Chip> {
 		var x = TOOLBAR_MARGIN
-		fun next(id: ChipId, key: String, enabled: Boolean = true, dot: Boolean = false): Chip {
-			val label = Component.translatable(key).string
+		fun next(id: ChipId, label: String, enabled: Boolean = true, dot: Boolean = false): Chip {
 			val w = CHIP_PAD * 2 + (if (dot) STATE_DOT + STATE_DOT_GAP else 0) + font.width(label)
 			val chip = Chip(id, label, x, chipY, w, enabled)
 			x += w + CHIP_GAP
 			return chip
 		}
-		return listOf(
-			next(ChipId.SNAPPING, "hud.snapping", dot = true),
-			next(ChipId.UNDO, "imperium.hud_editor.toolbar.undo", enabled = history.canUndo),
-			next(ChipId.REDO, "imperium.hud_editor.toolbar.redo", enabled = history.canRedo),
-			next(ChipId.MODULES, "imperium.hud_editor.toolbar.modules"),
-			next(ChipId.DONE, "imperium.hud_editor.toolbar.done")
-		)
+		val addLabel = "Add element"
+		val snapLabel = Component.translatable("hud.snapping").string
+		val resetLabel = Component.translatable("imperium.hud_editor.toolbar.reset").string
+		val doneLabel = Component.translatable("imperium.hud_editor.toolbar.done").string
+		val chips = mutableListOf<Chip>()
+		chips += next(ChipId.ADD, addLabel)
+		// scale stepper occupies space; advance x
+		x += 110 + CHIP_GAP
+		chips += next(ChipId.SNAPPING, snapLabel, dot = true)
+		chips += next(ChipId.RESET, resetLabel)
+		chips += next(ChipId.DONE, doneLabel)
+		return chips
 	}
 
 	private fun drawToolbar(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		val snappingOn = HudManagerCommon.getInstance()!!!!.isSnappingEnabled()
-		for (chip in chips()) {
+		val chipList = chips()
+		for (chip in chipList) {
 			val hovered = chip.enabled && mouseX >= chip.x && mouseX < chip.x + chip.w &&
 				mouseY >= chip.y && mouseY < chip.y + CHIP_H
 			Theme.roundRect(
@@ -274,7 +297,6 @@ class ImperiumHudEditScreen : HudEditScreen {
 			)
 			var tx = chip.x + CHIP_PAD
 			if (chip.id == ChipId.SNAPPING) {
-				// State is never colour-alone: the dot sits inside a pill whose label stays.
 				graphics.fill(
 					tx, chip.y + (CHIP_H - STATE_DOT) / 2, tx + STATE_DOT, chip.y + (CHIP_H + STATE_DOT) / 2,
 					if (snappingOn) Theme.ACCENT_HOT else Theme.TEXT_DISABLED
@@ -286,6 +308,17 @@ class ImperiumHudEditScreen : HudEditScreen {
 				if (chip.enabled) Theme.OVERLAY_TEXT else Theme.TEXT_DISABLED, false
 			)
 		}
+		// Scale stepper.
+		val stepperX = chipList.firstOrNull { it.id == ChipId.ADD }?.let { it.x + it.w + CHIP_GAP } ?: (TOOLBAR_MARGIN)
+		val stepperY = chipY
+		// minus
+		Theme.roundRect(graphics, stepperX, stepperY, 32, CHIP_H, Theme.OVERLAY_CONTROL, 8f)
+		graphics.text(font, "\u2212", stepperX + 12, stepperY + (CHIP_H - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false)
+		val valX = stepperX + 36
+		graphics.text(font, "1.0\u00d7", valX, stepperY + (CHIP_H - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false)
+		val plusX = valX + 44
+		Theme.roundRect(graphics, plusX, stepperY, 32, CHIP_H, Theme.OVERLAY_CONTROL, 8f)
+		graphics.text(font, "+", plusX + 12, stepperY + (CHIP_H - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false)
 	}
 
 	private fun toolbarHit(mx: Double, my: Double): ChipId? {
@@ -299,10 +332,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	private fun handleChip(id: ChipId) {
 		when (id) {
+			ChipId.ADD -> { /* placeholder */ }
 			ChipId.SNAPPING -> HudManagerCommon.getInstance()!!.toggleSnapping()
-			ChipId.UNDO -> undo()
-			ChipId.REDO -> redo()
-			ChipId.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
+			ChipId.RESET -> selected?.let { resetEntry(it) }
 			ChipId.DONE -> onClose()
 		}
 	}
@@ -630,10 +662,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 	@VisibleForTesting
 	fun chipCenter(id: String): IntArray? {
 		val chipId = when (id) {
+			"add" -> ChipId.ADD
 			"snapping" -> ChipId.SNAPPING
-			"undo" -> ChipId.UNDO
-			"redo" -> ChipId.REDO
-			"modules" -> ChipId.MODULES
+			"reset" -> ChipId.RESET
 			"done" -> ChipId.DONE
 			else -> return null
 		}
