@@ -38,7 +38,7 @@ import io.github.axolotlclient.util.ItemUtil
  * beyond the shared HUD style block; the inventory is scanned once per tick instead
  * of per frame (ArrowHud pattern).
  */
-class ObsidianCountHud : SimpleTextHudEntry(true) {
+class ObsidianCountHud : SimpleTextHudEntry() {
     private val hideIfEmpty: BooleanOption = DefaultOptions.getHideIfEmpty()
 
     private var count = 0

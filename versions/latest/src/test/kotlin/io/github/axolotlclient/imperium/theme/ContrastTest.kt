@@ -16,8 +16,6 @@
  * You should have received a copy of the GNU Lesser General Public License
  * along with this program; if not, write to the Free Software Foundation,
  * Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
- *
- * For more information, see the LICENSE file.
  */
 
 package io.github.axolotlclient.imperium.theme
@@ -27,12 +25,16 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 
 /**
- * Contrast audit for the Imperium text ramp (issue #113, part of #23 readability).
+ * Contrast audit for the Imperium text ramp (issue #113 / #172, part of #23 readability).
  *
  * Every text token is alpha-composited over each surface it is actually drawn on
  * (the text colour's own alpha is NOT ignored) and checked against the WCAG
- * thresholds: body text (TEXT, TEXT_SECONDARY, TEXT_ACCENT) >= 4.5:1,
+ * thresholds: body text (TEXT, TEXT_SECONDARY, TEXT_ACCENT, BLOCKED_TAG) >= 4.5:1,
  * secondary text (TEXT_TERTIARY, TEXT_DISABLED) >= 3:1.
+ *
+ * Flat token surfaces AND the composite surfaces the shell actually paints (card
+ * over the dimmed surface, row over card, the sidebar layer, the hovered card) are
+ * both audited, so a token that only passes on a flat panel cannot slip through.
  */
 class ContrastTest {
 
@@ -42,24 +44,42 @@ class ContrastTest {
 			"TEXT" to ImperiumTheme.TEXT,
 			"TEXT_SECONDARY" to ImperiumTheme.TEXT_SECONDARY,
 			"TEXT_ACCENT" to ImperiumTheme.TEXT_ACCENT,
+			"BLOCKED_TAG" to ImperiumTheme.BLOCKED_TAG,
 		)
 		val secondary = listOf(
 			"TEXT_TERTIARY" to ImperiumTheme.TEXT_TERTIARY,
 			"TEXT_DISABLED" to ImperiumTheme.TEXT_DISABLED,
 		)
-		val surfaces = listOf(
+		// Flat surfaces the tokens are drawn on directly.
+		val flatSurfaces = listOf(
 			"PANEL_BASE" to ImperiumTheme.PANEL_BASE,
 			"PANEL_RAISED" to ImperiumTheme.PANEL_RAISED,
 			"FIELD" to ImperiumTheme.FIELD,
 			"SURFACE" to ImperiumTheme.SURFACE,
 			"CHIP" to ImperiumTheme.CHIP,
+			"LAYER" to ImperiumTheme.LAYER,
+			"CARD_HOVER_BG" to ImperiumTheme.CARD_HOVER_BG,
+		)
+		// Composite surfaces actually painted: card over surface, row over card,
+		// sidebar layer over surface, hovered card over surface.
+		val cardOverSurface = Contrast.composite(ImperiumTheme.CARD_BG, ImperiumTheme.SURFACE)
+		val rowOverCard = Contrast.composite(ImperiumTheme.ROW_BG, ImperiumTheme.CARD_BG)
+		val rowOverSurface = Contrast.composite(ImperiumTheme.ROW_BG, ImperiumTheme.SURFACE)
+		val sidebarOverSurface = Contrast.composite(ImperiumTheme.LAYER, ImperiumTheme.SURFACE)
+		val cardHoverOverSurface = Contrast.composite(ImperiumTheme.CARD_HOVER_BG, ImperiumTheme.SURFACE)
+		val composites = listOf(
+			"CARD_OVER_SURFACE" to cardOverSurface,
+			"ROW_OVER_CARD" to rowOverCard,
+			"ROW_OVER_SURFACE" to rowOverSurface,
+			"SIDEBAR_OVER_SURFACE" to sidebarOverSurface,
+			"CARD_HOVER_OVER_SURFACE" to cardHoverOverSurface,
 		)
 
 		val tests = mutableListOf<DynamicTest>()
 		for ((name, color) in body) {
-			for ((surfaceName, surface) in surfaces) {
+			for ((surfaceName, surface) in flatSurfaces + composites) {
 				tests += DynamicTest.dynamicTest("$name on $surfaceName >= 4.5") {
-					val ratio = contrastRatio(color, surface)
+					val ratio = Contrast.contrastRatio(color, surface)
 					assertTrue(
 						ratio >= 4.5,
 						"$name contrast ${"%.2f".format(ratio)} < 4.5 on $surfaceName"
@@ -68,9 +88,9 @@ class ContrastTest {
 			}
 		}
 		for ((name, color) in secondary) {
-			for ((surfaceName, surface) in surfaces) {
+			for ((surfaceName, surface) in flatSurfaces + composites) {
 				tests += DynamicTest.dynamicTest("$name on $surfaceName >= 3.0") {
-					val ratio = contrastRatio(color, surface)
+					val ratio = Contrast.contrastRatio(color, surface)
 					assertTrue(
 						ratio >= 3.0,
 						"$name contrast ${"%.2f".format(ratio)} < 3.0 on $surfaceName"
@@ -79,30 +99,5 @@ class ContrastTest {
 			}
 		}
 		return tests
-	}
-
-	companion object {
-		/** Relative luminance of an sRGB channel triple (WCAG 2.1). */
-		private fun relativeLuminance(r: Int, g: Int, b: Int): Double {
-			fun channel(c: Int): Double {
-				val v = c / 255.0
-				return if (v <= 0.03928) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
-			}
-			return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-		}
-
-		/**
-		 * WCAG contrast ratio of [fgArgb] (alpha-blended, alpha NOT ignored) over
-		 * [bgArgb] (treated as the opaque surface colour).
-		 */
-		private fun contrastRatio(fgArgb: Int, bgArgb: Int): Double {
-			val alpha = ((fgArgb ushr 24) and 0xFF) / 255.0
-			val r = Math.round(((fgArgb ushr 16) and 0xFF) * alpha + ((bgArgb ushr 16) and 0xFF) * (1 - alpha)).toInt()
-			val g = Math.round(((fgArgb ushr 8) and 0xFF) * alpha + ((bgArgb ushr 8) and 0xFF) * (1 - alpha)).toInt()
-			val b = Math.round((fgArgb and 0xFF) * alpha + (bgArgb and 0xFF) * (1 - alpha)).toInt()
-			val fgLum = relativeLuminance(r, g, b)
-			val bgLum = relativeLuminance((bgArgb ushr 16) and 0xFF, (bgArgb ushr 8) and 0xFF, bgArgb and 0xFF)
-			return (Math.max(fgLum, bgLum) + 0.05) / (Math.min(fgLum, bgLum) + 0.05)
-		}
 	}
 }
