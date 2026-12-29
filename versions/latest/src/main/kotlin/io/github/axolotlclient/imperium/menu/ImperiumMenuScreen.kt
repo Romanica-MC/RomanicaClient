@@ -2623,7 +2623,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		return label.contains(query.lowercase(Locale.ROOT).trim())
 	}
 
-	// hover/press fades: 200 ms ease-out colour toward the hovered state, 100 ms for the scale
+	// hover/press fades: 150 ms ease-out colour toward the hovered state, 100 ms for the scale
 	// (the spec's control motion: 1.033 hover, 0.966 press, the nav pill sliding in 125 ms).
 
 	private fun hoverFade(id: String): Float = hoverT[id] ?: 0f
@@ -2702,7 +2702,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		for ((key, target) in targets) {
 			val t = hoverT[key] ?: 0f
-			val next = if (t < target) min(target, t + dt / 0.2f) else max(target, t - dt / 0.2f)
+			val next = if (t < target) min(target, t + dt / 0.15f) else max(target, t - dt / 0.15f)
 			if (next <= 0f) hoverT.remove(key) else hoverT[key] = next
 		}
 		// press fades run on their own faster curve toward "the control that is held"
