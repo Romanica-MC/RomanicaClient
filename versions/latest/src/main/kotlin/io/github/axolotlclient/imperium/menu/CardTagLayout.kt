@@ -36,11 +36,11 @@ object CardTagLayout {
 	/** Left inset of the inline tag: card padding, the icon well and its gap. */
 	const val TAG_INSET = 8 + 23 + 5
 
-	/** Width of one action glyph slot. */
-	const val GLYPH_SLOT = 15
+	/** Width of one action icon slot. */
+	const val ICON_SLOT = 15
 
-	/** Right side reserved for the three action glyphs plus the gap before them. */
-	const val ACTIONS_W = 3 * GLYPH_SLOT + 4
+	/** Right side reserved for the three action icons plus the gap before them. */
+	const val ACTIONS_W = 3 * ICON_SLOT + 4
 
 	/** Right card padding. */
 	const val RIGHT_PAD = 8
