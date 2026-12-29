@@ -1150,6 +1150,7 @@
 	"imperium.menu.all_settings": "All Settings",
 	"imperium.menu.store": "Store",
 	"imperium.menu.legion": "Legion",
+	"imperium.menu.mods": "Mods",
 	"imperium.menu.live_preview": "Live preview",
 	"imperium.menu.header.title": "Modules",
 	"imperium.menu.header.description": "Toggle and configure everything the client does",
