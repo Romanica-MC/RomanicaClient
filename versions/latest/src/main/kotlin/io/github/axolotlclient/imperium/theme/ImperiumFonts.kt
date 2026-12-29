@@ -52,10 +52,15 @@ object ImperiumFonts {
 	@JvmField
 	val BARLOW_SEMIBOLD: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "barlow_semibold")
 
+	/**
+	 * The "UI font: Minecraft" option read, as a lambda seam: unit tests substitute it so
+	 * the font rule needs no config instance.
+	 */
+	var uiFontProbe: () -> Boolean = { AxolotlClient.config().menuUiFont.get() == UiFont.MINECRAFT }
+
 	/** True while the "UI font: Minecraft" option is selected; read per call so open screens switch live. */
 	@JvmStatic
-	fun useMinecraftFont(): Boolean =
-		AxolotlClient.config().menuUiFont.get() == UiFont.MINECRAFT
+	fun useMinecraftFont(): Boolean = uiFontProbe()
 
 	@JvmStatic
 	@JvmOverloads
