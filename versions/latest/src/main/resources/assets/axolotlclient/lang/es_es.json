@@ -172,6 +172,8 @@
 	"media": "Reproducción en curso",
 	"nowplayinghud": "Reproduciendo",
 	"imperium.menu.settings_back": "Atrás",
+	"imperium.mods.title": "Mods",
+	"imperium.mods.back": "Back",
 	"show_progress_bar": "Mostrar barra de progreso",
 	"server_hud_safety": "Protección del HUD del servidor",
 	"server_hud_safety.tooltip": "Solo oculta el marcador del juego base mientras este HUD lo muestra de verdad, para que las barras laterales del servidor nunca se dupliquen ni desaparezcan.",
