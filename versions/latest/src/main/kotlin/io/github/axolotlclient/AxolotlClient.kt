@@ -48,6 +48,7 @@ import io.github.axolotlclient.modules.autoutils.AutoEat
 import io.github.axolotlclient.modules.autoutils.AutoReconnect
 import io.github.axolotlclient.modules.autoutils.AutoTool
 import io.github.axolotlclient.modules.autoutils.AutoWalk
+import io.github.axolotlclient.imperium.macros.Macros
 import io.github.axolotlclient.modules.chat.ChatPersistence
 import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.QuickPhrases
@@ -98,6 +99,7 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Wave 5 chat extras: persistent history sidecar + tiered quick phrases.
         registerModule(ChatPersistence.getInstance())
         registerModule(QuickPhrases.getInstance())
+        registerModule(Macros.getInstance())
         // Wave 5: cannon trajectory prediction + fullscreen map (large parity items).
         registerModule(CannonTrajectory.getInstance())
         registerModule(FullscreenMap.getInstance())
