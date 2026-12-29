@@ -29,6 +29,7 @@ import io.github.axolotlclient.AxolotlClientConfig.api.options.OptionCategory
 import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.FloatOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.util.AxoText
 import io.github.axolotlclient.modules.AbstractCommonModule
@@ -45,12 +46,17 @@ class TntTime : AbstractCommonModule() {
     // Fuse colour stages (Alpine profile M6): dynamic_color off pins the text to the
     // style's regular colour; on (default) the stage colours below apply.
     private val dynamicColor = BooleanOption("tnttime.dynamic_color", true)
+    // Colour stage thresholds, in seconds: early while more than earlyThreshold remain,
+    // warning while more than criticalThreshold and at most earlyThreshold, critical
+    // at or below criticalThreshold (defaults 2 s / 1 s per the spec).
+    private val earlyThreshold = FloatOption("tnttime.early_threshold", 2f, 0f, 60f)
+    private val criticalThreshold = FloatOption("tnttime.critical_threshold", 1f, 0f, 60f)
     private val earlyFuseColor = ColorOption("tnttime.early_fuse_color", Color(255, 255, 255).immutable())
     private val warningFuseColor = ColorOption("tnttime.warning_fuse_color", Color(255, 255, 85).immutable())
     private val criticalFuseColor = ColorOption("tnttime.critical_fuse_color", Color(255, 85, 85).immutable())
 
     override fun init() {
-        category.add(enabled, decimalPlaces, dynamicColor, earlyFuseColor, warningFuseColor, criticalFuseColor)
+        category.add(enabled, decimalPlaces, dynamicColor, earlyThreshold, criticalThreshold, earlyFuseColor, warningFuseColor, criticalFuseColor)
         AxolotlClientCommon.getInstance().getConfig().rendering.add(category)
     }
 
@@ -76,13 +82,14 @@ class TntTime : AbstractCommonModule() {
     }
 
     /**
-     * Fuse colour stages: the early colour while more than 5 seconds remain, the warning
-     * colour from 5 down to 3, the critical colour for the last 3 seconds.
+     * Fuse colour stages: the early colour while more than earlyThreshold seconds remain,
+     * the warning colour while more than criticalThreshold and at most earlyThreshold,
+     * the critical colour at or below criticalThreshold (defaults 2 s / 1 s).
      */
     private fun getCurrentColor(seconds: Float): Color =
         when {
-            seconds > 5.0 -> earlyFuseColor.get()
-            seconds > 3.0 -> warningFuseColor.get()
+            seconds > earlyThreshold.get() -> earlyFuseColor.get()
+            seconds > criticalThreshold.get() -> warningFuseColor.get()
             else -> criticalFuseColor.get()
         }
 

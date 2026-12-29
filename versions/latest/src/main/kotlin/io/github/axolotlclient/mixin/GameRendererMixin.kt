@@ -137,8 +137,9 @@ abstract class GameRendererMixin {
 
     /**
      * Scales the hurt-camera roll angle (the second Z-axis rotation in bobHurt — the first is
-     * the death-screen tilt, which stays vanilla). SUBTLE multiplies the angle by
-     * [AxolotlClientConfigCommon.HurtCamMode.tiltMultiplier]; FULL keeps it as-is.
+     * the death-screen tilt, which stays vanilla). SUBTLE multiplies the angle by 0.3;
+     * FULL multiplies it by [AxolotlClient.config] hurt_cam.tilt_scale (0 - 2, so the tilt
+     * can be scaled from 0 to 200%); OFF cancels the tilt entirely (see above).
      */
     @ModifyArg(
         method = ["bobHurt"],
@@ -150,7 +151,13 @@ abstract class GameRendererMixin {
         index = 1
     )
     private fun `axolotlclient$hurtCamTilt`(angle: Float): Float {
-        return angle * AxolotlClient.config().hurtCam.get().tiltMultiplier()
+        val mode = AxolotlClient.config().hurtCam.get()
+        val multiplier = when (mode) {
+            AxolotlClientConfigCommon.HurtCamMode.OFF -> 0f
+            AxolotlClientConfigCommon.HurtCamMode.SUBTLE -> 0.3f
+            AxolotlClientConfigCommon.HurtCamMode.FULL -> AxolotlClient.config().hurtCamScale.get()
+        }
+        return angle * multiplier
     }
 
     @Inject(method = ["renderLevel"], at = [At("TAIL")])

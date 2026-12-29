@@ -121,6 +121,7 @@
 	"spyglass_opacity.tooltip": "Qué tan opaca es la capa de la mira del catalejo.<br>100 es el juego base, 0 la oculta.",
 	"frost_opacity": "Opacidad de la capa de escarcha (%)",
 	"frost_opacity.tooltip": "Qué tan opaca es la capa de escarcha de la nieve polvo.<br>100 es el juego base, 0 la oculta.",
+	"farming.kept_bottom": "Kept the bottom block",
 	"farming.prevent_breaking_bottom_cane": "Proteger la caña de azúcar inferior",
 	"farming.prevent_breaking_bottom_cane.tooltip": "Impide romper el bloque inferior de un tallo de caña de azúcar<br>mientras aún crece caña encima, para que un clic erróneo no<br>destruya toda la planta.",
 	"farming.prevent_breaking_bottom_bamboo": "Proteger el bambú inferior",

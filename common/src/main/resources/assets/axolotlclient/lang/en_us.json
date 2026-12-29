@@ -1322,6 +1322,7 @@
 		"farming.hoe_only.tooltip": "Only show the growth stage overlay while holding a hoe.",
 		"farming.style": "Overlay Style",
 		"farming.style.text": "Text",
+		"farming.kept_bottom": "Kept the bottom block",
 		"farming.prevent_breaking_bottom_cane": "Protect Bottom Sugar Cane",
 		"farming.prevent_breaking_bottom_cane.tooltip": "Blocks breaking the bottom block of a sugar cane stalk<br>while cane still grows above it, so a misclick cannot<br>destroy the whole plant.",
 		"farming.prevent_breaking_bottom_bamboo": "Protect Bottom Bamboo",

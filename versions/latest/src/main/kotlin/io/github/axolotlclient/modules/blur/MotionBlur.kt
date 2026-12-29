@@ -29,6 +29,7 @@ import io.github.axolotlclient.AxolotlClientConfig.api.options.OptionCategory
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.FloatOption
 import io.github.axolotlclient.modules.AbstractModule
+import net.fabricmc.loader.api.FabricLoader
 import net.minecraft.client.renderer.LevelTargetBundle
 import net.minecraft.resources.Identifier
 
@@ -51,6 +52,9 @@ class MotionBlur : AbstractModule() {
 
     @Suppress("DEPRECATION")
     fun render(pool: CrossFrameResourcePool) {
+        // Iris shaders: motion blur is incompatible with shader packs and is skipped
+        // automatically (the option stays enabled; the module just does nothing).
+        if (shadersInUse()) return
         val shader = client.getShaderManager().getPostChain(postChainId, LevelTargetBundle.MAIN_TARGETS)
         if (shader != null) {
             val target = client.gameRenderer.mainRenderTarget()
@@ -64,6 +68,25 @@ class MotionBlur : AbstractModule() {
 
         @JvmStatic
         fun getInstance(): MotionBlur = Instance
+
+        /**
+         * True when Iris shaders (a shader pack) are in use. Detected reflectively
+         * because Iris is an optional mod and is not on the compile classpath.
+         */
+        fun shadersInUse(): Boolean {
+            return runCatching {
+                if (!FabricLoader.getInstance().isModLoaded("iris")) {
+                    return false
+                }
+                val cls = Class.forName("net.irisshaders.iris.api.v0.IrisApi")
+                val instance = cls.getMethod("getInstance").invoke(null)
+                cls.getMethod("isShaderPackInUse").invoke(instance) as Boolean
+            }.getOrDefault(false)
+        }
+
+        /** Whether the motion blur pipeline is incompatible with the active shaders. */
+        @JvmStatic
+        fun isIncompatibleWithShaders(): Boolean = shadersInUse()
 
         @JvmStatic
         fun getBlur(): Float = getInstance().strength.get() / 100f
