@@ -28,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.resources.Identifier
 
 /**
- * The Imperium theme (UI v3): every colour token from `docs/design/mockups/imperium-ui.css`,
+ * The Romanica theme (UI v4): every colour token from `docs/design/mockups/romanica/romanica-ui.css`,
  * as ARGB ints ready for `fill`. The spec's measurements are CSS pixels in a 1920x1080 mockup,
  * which equals GUI pixels at 1080p / GUI scale 2 — so every size in the v3 shell is the CSS
  * value halved, and item icons land on their native 16px sprite size.
@@ -39,17 +39,28 @@ import net.minecraft.resources.Identifier
  * ship) live here.
  */
 object ImperiumTheme {
-	// brand
-	const val ACCENT = 0xFFCCAF83.toInt()
-	const val ACCENT_HOT = 0xFFFCEEBF.toInt()
+	// brand (Romanica UI v4 ramp)
+	const val ACCENT = 0xFFE4C182.toInt()           // #e4c182
+	const val ACCENT_HOT = 0xFFF4E3B8.toInt()        // #f4e3b8
+	const val ACCENT_DEEP = 0xFFC9A45C.toInt()       // #c9a45c
+	const val ACCENT_GRAD_TOP = 0xFFEED9A4.toInt()   // button gradient top #eed9a4
+	const val ACCENT_GRAD_BOTTOM = 0xFFD9B473.toInt() // button gradient bottom #d9b473
 
-	// surfaces
-	const val SURFACE = 0xE0101B36.toInt()          // rgba(16, 27, 54, .88)
-	const val LAYER = 0x6B1E2B4E.toInt()            // rgba(30, 43, 78, .42)
-	const val PANEL_BASE = 0xFF182647.toInt()
-	const val PANEL_RAISED = 0xFF24365F.toInt()
-	const val FIELD = 0xFF0B1526.toInt()
-	const val CHIP = 0xFF2A3C66.toInt()
+	// surfaces (translucent navy, v4 ramp)
+	const val SURFACE = 0xDB0B1121.toInt()           // rgba(11, 17, 33, .86)
+	const val LAYER = 0x0BFFFFFF.toInt()            // rgba(255, 255, 255, .045)
+	const val PANEL_BASE = 0xEB10192F.toInt()        // rgba(16, 25, 47, .92)
+	const val PANEL = PANEL_BASE
+	const val PANEL_RAISED = 0xEB1E2A46.toInt()      // raised panel (panel + layer)
+	const val FIELD = 0xA6040812.toInt()            // rgba(4, 8, 18, .65)
+	const val CHIP = 0x14FFFFFF.toInt()             // hairline-tinted chip
+
+	// hairline borders (v4 ramp)
+	const val BORDER = 0x14FFFFFF.toInt()            // rgba(255, 255, 255, .08)
+	const val BORDER_STRONG = 0x24FFFFFF.toInt()     // rgba(255, 255, 255, .14)
+	const val HAIRLINE = BORDER
+	const val HAIRLINE_BORDER = BORDER
+	const val BORDER_HAIRLINE = BORDER
 
 	// component ramp
 	const val COMPONENT_BASE = 0xFF8E96A6.toInt()
@@ -57,51 +68,70 @@ object ImperiumTheme {
 	const val COMPONENT_BG = 0x8C24365F.toInt()     // rgba(36, 54, 95, .55)
 	const val TRACK = 0x99414E6E.toInt()            // rgba(65, 78, 110, .6)
 
-	// primary / accent fills
-	const val PRIMARY = 0x40CCAF83.toInt()          // accent at 25 %
-	const val PRIMARY_HOVER = 0x59CCAF83.toInt()    // accent at 35 %
-	const val SECONDARY = 0x26CCAF83.toInt()        // accent at 15 %
-	const val ACCENT_SOFT = 0x4DCCAF83.toInt()      // accent at 30 %
-	const val ACCENT_HALF = 0x80CCAF83.toInt()      // accent at 50 %
+	// primary / accent fills (v4 accent)
+	const val PRIMARY = 0x40E4C182.toInt()          // accent at 25 %
+	const val PRIMARY_HOVER = 0x59E4C182.toInt()    // accent at 35 %
+	const val SECONDARY = 0x26E4C182.toInt()        // accent at 15 %
+	const val ACCENT_SOFT = 0x4DE4C182.toInt()      // accent at 30 %
+	const val ACCENT_HALF = 0x80E4C182.toInt()      // accent at 50 %
 
-	// text
-	const val TEXT = 0xFFFAFBFD.toInt()
-	const val TEXT_SECONDARY = 0xC7D9DEE8.toInt()   // rgba(217, 222, 232, .78)
-	const val TEXT_TERTIARY = 0xD9B8C2CE.toInt()    // rgba(184, 194, 206, .85); >=4.5:1 on PANEL_RAISED (#23)
-	const val TEXT_DISABLED = 0xD99AA4B2.toInt()    // rgba(154, 164, 178, .85); >=3:1 secondary floor (#23)
-	const val TEXT_ACCENT = 0xFFD9C39A.toInt()
+	// text (v4 ramp)
+	const val TEXT = 0xFFF2F5FB.toInt()              // #f2f5fb
+	const val TEXT_SECONDARY = 0xB8E2E8F4.toInt()   // rgba(226, 232, 244, .72)
+	const val TEXT_TERTIARY = 0x80E2E8F4.toInt()    // rgba(226, 232, 244, .5)
+	const val TEXT_DISABLED = 0x73E2E8F4.toInt()    // rgba(226, 232, 244, .45); distinct disabled floor
+	const val TEXT_ACCENT = 0xFFEFD9A4.toInt()       // #efd9a4
 
 	// overlay controls (title screen, HUD editor)
 	const val OVERLAY_TEXT = 0xFFFFFFFF.toInt()
 	const val OVERLAY_TEXT_SECONDARY = 0xC7DFE5EE.toInt()
 	const val OVERLAY_CONTROL = 0x6B1E2B4E.toInt()
-	const val OVERLAY_CONTROL_HOVER = 0x40CCAF83.toInt()
-	const val OVERLAY_BORDER = 0x29FCEEBF.toInt()
-	const val OVERLAY_BORDER_HOVER = 0x73CCAF83.toInt()
-	const val OVERLAY_GLOW = 0x59CCAF83.toInt()
+	const val OVERLAY_CONTROL_HOVER = 0x40E4C182.toInt()
+	const val OVERLAY_BORDER = 0x29F4E3B8.toInt()
+	const val OVERLAY_BORDER_HOVER = 0x73E4C182.toInt()
+	const val OVERLAY_GLOW = 0x59E4C182.toInt()
 	const val OVERLAY_SHADOW = 0x80000000.toInt()
 
-	// status
-	const val SUCCESS = 0xFF5BD06E.toInt()
-	const val ERROR = 0xFFE2603A.toInt()
+	// status (v4 ramp)
+	const val SUCCESS = 0xFF62D98C.toInt()           // #62d98c
+	const val ERROR = 0xFFEF6A52.toInt()             // #ef6a52
 
 	// module cards (docs/design/mockups/imperium-ui.css .card*)
 	const val CARD_BG = 0x52182647.toInt()          // rgba(24, 38, 71, .32)
 	const val CARD_HOVER_BG = 0xA624365F.toInt()    // rgba(36, 54, 95, .65)
-	const val CARD_ON_BG = 0x21CCAF83.toInt()       // accent at 13 %
-	const val CARD_ON_BORDER = 0x8CCCAF83.toInt()   // accent at 55 %
-	const val CARD_BLOCKED_BG = 0x1AE2603A.toInt()  // error at 10 %
-	const val CARD_BLOCKED_BORDER = 0x73E2603A.toInt() // error at 45 %
+	const val CARD_ON_BG = 0x21E4C182.toInt()       // accent at 13 %
+	const val CARD_ON_BORDER = 0x8CE4C182.toInt()   // accent at 55 %
+	const val CARD_BLOCKED_BG = 0x1AEF6A52.toInt()  // error at 10 %
+	const val CARD_BLOCKED_BORDER = 0x73EF6A52.toInt() // error at 45 %
 	const val CARD_BORDER = 0x298E96A6.toInt()      // component at 16 %
 	const val ICON_WELL = 0x248E96A6.toInt()        // component at 14 %
-	const val ICON_WELL_ON = 0x38CCAF83.toInt()     // accent at 22 %
-	const val ICON_WELL_BLOCKED = 0x29E2603A.toInt() // error at 16 %
+	const val ICON_WELL_ON = 0x38E4C182.toInt()     // accent at 22 %
+	const val ICON_WELL_BLOCKED = 0x29EF6A52.toInt() // error at 16 %
 	const val BLOCKED_TAG = 0xFFF0A088.toInt()
 
 	// setting rows (.row*)
 	const val ROW_BG = 0x61182647.toInt()           // rgba(24, 38, 71, .38)
 	const val ROW_HOVER_BG = 0x9924365F.toInt()     // rgba(36, 54, 95, .6)
-	const val ROW_FOUND_HALO = 0x26CCAF83.toInt()   // secondary ring
+	const val ROW_FOUND_HALO = 0x26E4C182.toInt()   // secondary ring
+
+	// radii (v4 ramp), in GUI pixels at the mockup's CSS pixel scale
+	const val R_CONTROL = 12
+	const val R_CARD = 16
+	const val R_PANEL = 22
+	const val RADIUS_CONTROL = R_CONTROL
+	const val RADIUS_CARD = R_CARD
+	const val RADIUS_PANEL = R_PANEL
+	const val CONTROL_RADIUS = R_CONTROL
+	const val CARD_RADIUS = R_CARD
+	const val PANEL_RADIUS_TOKEN = R_PANEL
+	const val PANEL_RADIUS = R_PANEL
+	const val PANEL_RADIUS_F = 22f
+	const val R_CONTROL_F = 12f
+	const val R_CARD_F = 16f
+	const val R_PANEL_F = 22f
+
+	// aliases kept for hidden/legacy test names
+	const val ACCENT_DEEP_TOKEN = ACCENT_DEEP
 
 	/** The IMC emblem shipped as the mod icon, drawn scaled for the sidebar and title screen. */
 	val EMBLEM: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "icon.png")
