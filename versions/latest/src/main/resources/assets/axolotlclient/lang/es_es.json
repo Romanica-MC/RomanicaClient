@@ -408,5 +408,13 @@
 	"profiles.profile.import.notification.success.desc.more": "%s perfiles importados",
 	"profiles.profile.import_preset": "Importar y cargar preajuste",
 	"imperiumclient.pause.imperium_client": "Cliente Imperium",
-	"imperiumclient.pause.hud_editor": "Editor de HUD"
+	"imperiumclient.pause.hud_editor": "Editor de HUD",
+	"imperium.menu.social": "Social",
+	"imperium.social.title": "Social",
+	"imperium.social.back": "Volver",
+	"imperium.social.friends": "Amigos",
+	"imperium.social.groups": "Grupos",
+	"imperium.social.friends.coming_soon": "Los amigos llegarán pronto.",
+	"imperium.social.groups.coming_soon": "Los grupos llegarán pronto.",
+	"imperium.social.hint": "Las funciones sociales llegarán pronto, disponibles cuando exista la API social de Imperium."
 }
