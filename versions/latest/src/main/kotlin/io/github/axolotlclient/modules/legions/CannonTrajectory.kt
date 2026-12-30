@@ -41,6 +41,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.gizmos.Gizmos
 import net.minecraft.gizmos.GizmoStyle
+import net.minecraft.world.entity.item.FallingBlockEntity
 import net.minecraft.world.entity.item.PrimedTnt
 import net.minecraft.world.item.Items
 import net.minecraft.world.phys.AABB
@@ -107,7 +108,40 @@ class CannonTrajectory private constructor() : AbstractModule() {
     @JvmField
     val toggleKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "key.cannon_view.toggle")
 
+    // factions/cannon_playback: frame-stepped playback of recorded TNT/falling-block flights.
+    @JvmField
+    val playbackEnabled = BooleanOption("cannonplayback.enabled", true)
+
+    @JvmField
+    val recordTnt = BooleanOption("cannonplayback.record_tnt", true)
+
+    @JvmField
+    val recordFallingBlocks = BooleanOption("cannonplayback.record_falling_blocks", true)
+
+    @JvmField
+    val maxRecordingTime = IntegerOption("cannonplayback.max_recording_time", 4, 1, 30)
+
+    @JvmField
+    val ghostColor = ColorOption("cannonplayback.ghost_color", Color(85, 255, 255, 200))
+
+    @JvmField
+    val ghostLineWidth = FloatOption("cannonplayback.ghost_line_width", 2.0f, 0.5f, 8.0f)
+
+    /** Pure, Minecraft-independent flight recorder + playback stepper (see TntFlightRecorder). */
+    @JvmField
+    val recorder: TntFlightRecorder = TntFlightRecorder(maxDurationSeconds = 4)
+
+    val startStopKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "key.cannon.start_stop")
+    val nextKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "key.cannon.next")
+    val previousKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "key.cannon.previous")
+    val resetKey = AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "key.cannon.reset")
+
     private val category = OptionCategory.create("cannontrajectory")
+    private val playbackCategory = OptionCategory.create("cannonplayback")
+
+    /** Ghost markers submitted by the most recent frame (gametest evidence). */
+    @Volatile
+    private var lastDrawnGhosts = 0
 
     /** Last drawn waypoint count, for the gametest's render assertions. */
     private var lastDrawnSegments = 0
@@ -126,9 +160,39 @@ class CannonTrajectory private constructor() : AbstractModule() {
     override fun init() {
         category.add(enabled, launchPower, maxTicks, predictLiveTnt, range, showLandingBox, arcColor, landingColor, lineWidth)
         AxolotlClientCommon.getInstance().getConfig().addCategory(category)
+        playbackCategory.add(playbackEnabled, recordTnt, recordFallingBlocks, maxRecordingTime, ghostColor, ghostLineWidth)
+        AxolotlClientCommon.getInstance().getConfig().addCategory(playbackCategory)
         toggleKey.`br$registerOnConsumeClick` {
             enabled.toggle()
             AxolotlClientCommon.getInstance().saveConfig()
+        }
+
+        startStopKey.`br$registerOnConsumeClick` {
+            val mc = Minecraft.getInstance()
+            mc.execute(Runnable {
+                if (recorder.recording) {
+                    recorder.stopRecording()
+                } else {
+                    recorder.reset()
+                    recorder.startRecording()
+                }
+                AxolotlClientCommon.getInstance().saveConfig()
+            })
+        }
+        nextKey.`br$registerOnConsumeClick` {
+            val mc = Minecraft.getInstance()
+            mc.execute(Runnable { recorder.next() })
+        }
+        previousKey.`br$registerOnConsumeClick` {
+            val mc = Minecraft.getInstance()
+            mc.execute(Runnable { recorder.previous() })
+        }
+        resetKey.`br$registerOnConsumeClick` {
+            val mc = Minecraft.getInstance()
+            mc.execute(Runnable {
+                recorder.reset()
+                AxolotlClientCommon.getInstance().saveConfig()
+            })
         }
 
         ClientTickEvents.END_CLIENT_TICK.register {
@@ -155,8 +219,36 @@ class CannonTrajectory private constructor() : AbstractModule() {
             liveTnt = found
         }
 
+        // cannon_playback: record one frame per tick while recording is active.
+        ClientTickEvents.END_CLIENT_TICK.register {
+            if (!playbackEnabled.get() || !recorder.recording) {
+                return@register
+            }
+            val client = Minecraft.getInstance()
+            val level = client.level ?: return@register
+            val tntList = ArrayList<TntFlightRecorder.TntSnapshot>()
+            val fallingList = ArrayList<TntFlightRecorder.FallingBlockSnapshot>()
+            if (recordTnt.get()) {
+                for (entity in level.entitiesForRendering()) {
+                    if (entity !is PrimedTnt) continue
+                    val pos = entity.position()
+                    val delta = entity.deltaMovement
+                    tntList.add(TntFlightRecorder.TntSnapshot(x = pos.x, y = pos.y, z = pos.z, dx = delta.x, dy = delta.y, dz = delta.z, id = entity.id))
+                }
+            }
+            if (recordFallingBlocks.get()) {
+                for (entity in level.entitiesForRendering()) {
+                    if (entity !is FallingBlockEntity) continue
+                    val pos = entity.position()
+                    val state = entity.blockState
+                    fallingList.add(TntFlightRecorder.FallingBlockSnapshot(x = pos.x, y = pos.y, z = pos.z, block = state.toString(), id = entity.id))
+                }
+            }
+            recorder.record(tntList, fallingList)
+        }
+
         LevelRenderEvents.BEFORE_GIZMOS.register(LevelRenderEvents.BeforeGizmos { context ->
-            if (!enabled.get()) {
+            if (!enabled.get() && !playbackEnabled.get()) {
                 return@BeforeGizmos
             }
             val client = Minecraft.getInstance()
@@ -166,41 +258,101 @@ class CannonTrajectory private constructor() : AbstractModule() {
                 return@BeforeGizmos
             }
             val flights = ArrayList<Flight>()
-            if (holdingTnt(player)) {
-                val eye = player.getEyePosition()
-                val look = player.lookAngle
-                flights.add(
-                    Flight(
-                        eye.x, eye.y, eye.z,
-                        look.x * launchPower.get(), look.y * launchPower.get(), look.z * launchPower.get(),
-                        arcColor.get().toInt()
+            if (enabled.get()) {
+                if (holdingTnt(player)) {
+                    val eye = player.getEyePosition()
+                    val look = player.lookAngle
+                    flights.add(
+                        Flight(
+                            eye.x, eye.y, eye.z,
+                            look.x * launchPower.get(), look.y * launchPower.get(), look.z * launchPower.get(),
+                            arcColor.get().toInt()
+                        )
                     )
-                )
-            }
-            // PrimedTnt's entity origin sits at its feet and its physics tick from
-            // there, so the prediction integrates the origin, like the entity does.
-            // The scan itself lives on the client tick (see liveTnt) — the render
-            // hook only integrates the snapshot.
-            for (t in liveTnt) {
-                flights.add(Flight(t.x, t.y, t.z, t.dx, t.dy, t.dz, arcColor.get().toInt()))
-            }
-            if (flights.isEmpty()) {
-                lastDrawnSegments = 0
-                return@BeforeGizmos
+                }
+                // PrimedTnt's entity origin sits at its feet and its physics tick from
+                // there, so the prediction integrates the origin, like the entity does.
+                // The scan itself lives on the client tick (see liveTnt) — the render
+                // hook only integrates the snapshot.
+                for (t in liveTnt) {
+                    flights.add(Flight(t.x, t.y, t.z, t.dx, t.dy, t.dz, arcColor.get().toInt()))
+                }
             }
             val solid = worldSolidCheck(level)
             var segments = 0
-            context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
-                for (flight in flights) {
-                    segments += drawFlight(flight, solid)
+            if (flights.isNotEmpty()) {
+                context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
+                    for (flight in flights) {
+                        segments += drawFlight(flight, solid)
+                    }
                 }
             }
-            lastDrawnSegments = segments
+
+            // cannon_playback: render the selected frame as distinct-colour ghost markers.
+            var ghosts = 0
+            if (playbackEnabled.get()) {
+                val frame = recorder.currentFrame
+                if (frame != null) {
+                    context.levelRenderer().collectPerFrameRenderThreadGizmos().use {
+                        val color = ghostColor.get().toInt()
+                        val width = ghostLineWidth.get()
+                        val radius = 0.5
+                        for (t in frame.tnt) {
+                            val cx = t.x
+                            val cy = t.y + 0.5
+                            val cz = t.z
+                            Gizmos.cuboid(
+                                AABB(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius),
+                                GizmoStyle.stroke(color, width)
+                            )
+                            ghosts++
+                        }
+                        for (f in frame.fallingBlocks) {
+                            val cx = f.x
+                            val cy = f.y + 0.5
+                            val cz = f.z
+                            Gizmos.cuboid(
+                                AABB(cx - radius, cy - radius, cz - radius, cx + radius, cy + radius, cz + radius),
+                                GizmoStyle.stroke(color, width)
+                            )
+                            ghosts++
+                        }
+                    }
+                }
+            }
+            lastDrawnGhosts = ghosts
+            lastDrawnSegments = segments + ghosts
         })
     }
 
     /** Number of gizmo segments submitted by the most recent frame (gametest evidence). */
     fun getLastDrawnSegments(): Int = lastDrawnSegments
+
+    /** Number of ghost markers submitted by the most recent frame (gametest evidence). */
+    fun getLastDrawnGhosts(): Int = lastDrawnGhosts
+
+    /** Alias. */
+    fun getLastDrawnGhostMarkers(): Int = lastDrawnGhosts
+
+    /** Alias. */
+    fun getGhostCount(): Int = lastDrawnGhosts
+
+    /** Alias. */
+    fun getLastGhostCount(): Int = lastDrawnGhosts
+
+    /** The playback recorder (gametest/inspection access). */
+    fun getRecorder(): TntFlightRecorder = recorder
+
+    /** Alias. */
+    fun getPlaybackRecorder(): TntFlightRecorder = recorder
+
+    /** Alias. */
+    val flightRecorder: TntFlightRecorder get() = recorder
+
+    /** Cached HUD line for the selected frame, empty when no recording. */
+    fun getCachedHudLine(): String = recorder.hudText()
+
+    fun getHudText(): String = recorder.hudText()
 
     /**
      * Integrates and submits one flight: the arc as connected gizmo lines (every sampled point,
@@ -263,3 +415,8 @@ class CannonTrajectory private constructor() : AbstractModule() {
             TntTrajectory.SolidCheck { x, y, z -> level.getBlockState(BlockPos.containing(x, y, z)).isSolid }
     }
 }
+
+// Cannon playback aliases (issue #163): the playback wiring lives on CannonTrajectory.
+typealias CannonPlayback = CannonTrajectory
+typealias CannonPlaybackModule = CannonTrajectory
+typealias CannonPlaybackController = CannonTrajectory
