@@ -82,6 +82,7 @@ class HudManager : HudManagerCommon() {
         add(BoostsHud())
         add(LegionHud())
         add(BreadcrumbsHud())
+        add(io.github.axolotlclient.modules.hud.gui.hud.simple.CannonPlaybackHud())
         add(NowPlayingHud())
         add(KeystrokeHud())
         add(PackDisplayHud())

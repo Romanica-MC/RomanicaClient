@@ -579,7 +579,6 @@ typealias FlightRecorder = TntFlightRecorder
 typealias TntRecorder = TntFlightRecorder
 typealias CannonFlightRecorder = TntFlightRecorder
 typealias CannonPlaybackRecorder = TntFlightRecorder
-typealias CannonPlayback = TntFlightRecorder
 typealias TntPlaybackRecorder = TntFlightRecorder
 typealias TntPlayback = TntFlightRecorder
 typealias TntPlaybackStepper = TntFlightRecorder
