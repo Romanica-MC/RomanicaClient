@@ -16,9 +16,17 @@ Almost every HUD module in Alpine carries the same style block. Implement once i
 `position` (anchor + offset), `z_level`.
 
 Axolotl's `BoxHudEntry`/`TextHudEntry`/`SimpleTextHudEntry` already cover background, outline, corner
-rounding, padding, brackets, minimum width/height, text colour, shadow, justification and positioning.
+rounding, padding, brackets (now via the label wrap style), minimum width/height, text colour, shadow,
+justification and positioning.
 M1 added border thickness (`hud.outline_width`), hide in F3 (`hud.hide_in_debug`) and z-level (`hud.z_level`).
 ~~Still missing: background blur~~ (shipped wave 6 per `roadmap.md` M1 — the two docs disagreed; verified 2026-10-24, regenerate this status column from the module registry).
+
+Text rows are shared too (issue #196): `<Label>: <value>` by default, with the label position
+(`simple_text_hud.label_position`: before/after/hidden) and label wrap style
+(`simple_text_hud.label_wrap`: colon/brackets/dash/none) configurable per entry, the label drawn
+in its own (muted) colour and the value in the entry's text colour. The formatted row (parts and
+measured width) is cached per (label, value) and rebuilt only when either changes; a language
+reload clears the cache.
 
 ## Client options (Alpine "client" module)
 
@@ -63,7 +71,7 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | **inventory_tweaks/inventory_search** | InventorySearch | ✅ search bar with slot highlight |
 | **inventory_tweaks/scrollable_tooltips** | ScrollableTooltips | ✅ smooth scroll (eased offsets), activation key (none/shift/control/alt) |
 | inventory_tweaks | InventoryTweaks | ✅ hide potion effects (`hide_vanilla_potion_hud`, HUD corner + inventory panel), keep centred (`keep_centered`, panel suppressed + leftPos recompute), compact item counts (1.2k) |
-| **factions** (+ breadcrumbs, cannon_playback, cannon_view, explosion_boxes, patchcrumbs, status HUD) | Legions tooling: LegionHud + LegionStateRegistry, BreadcrumbsHud + BreadcrumbManager, ExplosionBoxes | 🟡 reimplemented for ImperiumMC Legions (docs/legions-tooling.md): status HUD shell (waits on `imperiumclient:legion` channel), breadcrumbs with age/auto-expire, explosion boxes; cannon_view/cannon_playback built (M5: `CannonTrajectory` — vanilla-accurate TNT arc while holding TNT + live primed-TNT prediction, blast box at the landing site), patchcrumbs ride the breadcrumb mechanism once sieges exist <!-- gen: BreadcrumbsHud, LegionHud registered; re-review partial note --> |
+| **factions** (+ breadcrumbs, cannon_playback, cannon_view, explosion_boxes, patchcrumbs, status HUD) | Legions tooling: LegionHud + LegionStateRegistry, BreadcrumbsHud + BreadcrumbManager, ExplosionBoxes | 🟡 reimplemented for ImperiumMC Legions (docs/legions-tooling.md): status HUD shell (waits on `imperiumclient:legion` channel), breadcrumbs with age/auto-expire, explosion boxes; cannon_view/cannon_playback built (M5: `CannonTrajectory` — vanilla-accurate TNT arc while holding TNT + live primed-TNT prediction, blast box at the landing site; frame-stepped playback wired with keybinds, ghost markers and cached HUD line), patchcrumbs ride the breadcrumb mechanism once sieges exist <!-- gen: BreadcrumbsHud, LegionHud registered; re-review partial note --> |
 | **enchantedmc** / boosts | BoostsHud + BoostRegistry | 🟡 HUD shell (registry waits on the server boost channel) <!-- gen: BoostsHud registered; re-review partial note --> |
 | **enchantedmc/fishing** | AutoFish | ✅ server-gated (`auto_fish`) |
 | enchantedmc/clicking | AutoClick | ✅ server-gated (`auto_click`) |

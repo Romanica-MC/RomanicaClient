@@ -37,7 +37,8 @@ class WaypointsScreenLocaleTest {
 
 	private val langDir = dir("romanica.langDir")
 
-	// Keys the WaypointsScreen renders (title, add flow, toggle, row state labels).
+	// Keys the WaypointsScreen renders (title, add flow, toggle, row state labels, the
+	// #140 row actions and the #224 filter chips / empty state).
 	private val screenKeys = listOf(
 		"waypoints.screen.title",
 		"waypoints.add",
@@ -46,6 +47,13 @@ class WaypointsScreenLocaleTest {
 		"waypoints.toggle",
 		"waypoints.enabled",
 		"waypoints.disabled",
+		"waypoints.show",
+		"waypoints.hide",
+		"waypoints.edit",
+		"waypoints.delete",
+		"waypoints.filter.this_world",
+		"waypoints.filter.all",
+		"waypoints.no_world",
 	)
 
 	@Test

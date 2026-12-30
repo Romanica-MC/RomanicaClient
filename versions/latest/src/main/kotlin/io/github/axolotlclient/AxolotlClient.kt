@@ -48,6 +48,7 @@ import io.github.axolotlclient.modules.autoutils.AutoEat
 import io.github.axolotlclient.modules.autoutils.AutoReconnect
 import io.github.axolotlclient.modules.autoutils.AutoTool
 import io.github.axolotlclient.modules.autoutils.AutoWalk
+import io.github.axolotlclient.imperium.macros.Macros
 import io.github.axolotlclient.modules.chat.ChatPersistence
 import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.QuickPhrases
@@ -98,6 +99,7 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Wave 5 chat extras: persistent history sidecar + tiered quick phrases.
         registerModule(ChatPersistence.getInstance())
         registerModule(QuickPhrases.getInstance())
+        registerModule(Macros.getInstance())
         // Wave 5: cannon trajectory prediction + fullscreen map (large parity items).
         registerModule(CannonTrajectory.getInstance())
         registerModule(FullscreenMap.getInstance())
@@ -120,6 +122,12 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.util.ServerPackSkip.init()
 
         init(Notifications.getInstance())
+        // Performance layer foundation (issue #187): one immutable mod-detection snapshot
+        // at init (mods cannot load mid-session), then ownership applied to the config so
+        // duplicated options (the frame limiter family vs Dynamic FPS) disable with a
+        // handled-by reason instead of fighting the other mod.
+        io.github.axolotlclient.imperium.performance.PerformanceMods.init()
+        io.github.axolotlclient.imperium.performance.PerformanceMods.applyToConfig(config())
         // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
         // instance init() above sets — registering it in addBuiltinModules crashed startup.
         ChatScreenshot.initKeybind()
@@ -146,6 +154,8 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         LightLevelOverlay.init()
         // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
         io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
+        // Theme token system: load themes from config/imperiumclient/themes/ and apply the active one.
+        io.github.axolotlclient.imperium.theme.ThemeManager.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")

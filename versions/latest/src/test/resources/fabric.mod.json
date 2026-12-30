@@ -23,6 +23,7 @@
       "io.github.axolotlclient.MediaStatusGameTest",
       "io.github.axolotlclient.ChatGameTest",
       "io.github.axolotlclient.ChatExtrasGameTest",
+      "io.github.axolotlclient.ImperiumProfilesGameTest",
       "io.github.axolotlclient.ImperiumMenuGameTest",
       "io.github.axolotlclient.CarvedThemeGameTest",
       "io.github.axolotlclient.HudEditorGameTest",
@@ -34,10 +35,12 @@
       "io.github.axolotlclient.AutoEatGameTest",
       "io.github.axolotlclient.MinimapGameTest",
       "io.github.axolotlclient.WorldEditCuiGameTest",
+      "io.github.axolotlclient.WaypointsGameTest",
       "io.github.axolotlclient.LegionsToolingGameTest",
       "io.github.axolotlclient.LegionScreenGameTest",
       "io.github.axolotlclient.RenderTweaksGameTest",
       "io.github.axolotlclient.PerformanceGameTest",
+      "io.github.axolotlclient.PerformanceModsGameTest",
       "io.github.axolotlclient.PerformanceBenchmarkGameTest",
       "io.github.axolotlclient.MovementEnvelopeGameTest",
       "io.github.axolotlclient.LocalEnforcementGameTest",
@@ -56,9 +59,12 @@
       "io.github.axolotlclient.FirstJoinGuidanceGameTest",
       "io.github.axolotlclient.HighDetailTexturesGameTest",
       "io.github.axolotlclient.MenuIconsGameTest",
+      "io.github.axolotlclient.PauseButtonsGameTest",
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
       "io.github.axolotlclient.ServerPackSkipGameTest",
-      "io.github.axolotlclient.WaypointsScreenGameTest"
+      "io.github.axolotlclient.SharedTextHudFrameworkGameTest",
+      "io.github.axolotlclient.WaypointsScreenGameTest",
+      "io.github.axolotlclient.MacrosScreenGameTest"
     ]
   },
   "depends": {

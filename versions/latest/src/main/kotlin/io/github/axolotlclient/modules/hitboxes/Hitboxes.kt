@@ -30,6 +30,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
+import io.github.axolotlclient.imperium.toasts.ModuleToggleToast
 import io.github.axolotlclient.modules.AbstractModule
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.CameraType
@@ -83,8 +84,9 @@ class Hitboxes : AbstractModule() {
         AxolotlClient.config().general.add(category)
 
         toggleKey.`br$registerOnConsumeClick`(Runnable {
-            enabled.toggle()
+            val content = ModuleToggleToast.toggle("hitboxes", enabled)
             AxolotlClientCommon.getInstance().saveConfig()
+            ModuleToggleToast.show(content)
         })
     }
 

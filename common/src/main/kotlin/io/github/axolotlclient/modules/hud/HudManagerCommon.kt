@@ -280,26 +280,36 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
                 @Suppress("UNCHECKED_CAST")
                 val obj = GsonHelper.read(Files.readString(path)) as List<Any>
                 obj.forEach { o ->
-                    @Suppress("UNCHECKED_CAST")
-                    val values = o as Map<String, Any>
-                    val id: AxoIdentifier = if (values.containsKey("id")) {
-                        AxoIdentifier.parse(values["id"] as String)
-                    } else {
-                        AxoIdentifier.of(AxolotlClientCommon.MODID, "custom_hud/" + UUID.randomUUID())
-                    }
-                    val entry = CustomHudEntry(id)
-                    entry.getAllOptions().getOptions().forEach { opt ->
-                        if (values.containsKey(opt.getName())) {
-                            opt.fromSerializedValue(values[opt.getName()] as String)
+                    // One bad entry must not take the client down with it: this runs on
+                    // CLIENT_START, and a hand-edited or truncated custom_hud.json throws
+                    // RuntimeExceptions here (JsonSyntaxException, ClassCastException), which
+                    // would crash every startup until the file is deleted by hand. Skip it.
+                    try {
+                        @Suppress("UNCHECKED_CAST")
+                        val values = o as Map<String, Any>
+                        val id: AxoIdentifier = if (values.containsKey("id")) {
+                            AxoIdentifier.parse(values["id"] as String)
+                        } else {
+                            AxoIdentifier.of(AxolotlClientCommon.MODID, "custom_hud/" + UUID.randomUUID())
                         }
+                        val entry = CustomHudEntry(id)
+                        entry.getAllOptions().getOptions().forEach { opt ->
+                            if (values.containsKey(opt.getName())) {
+                                opt.fromSerializedValue(values[opt.getName()] as String)
+                            }
+                        }
+                        entries[entry.getId()] = entry
+                        hudCategory.add(entry.getAllOptions(), false)
+                        entry.init()
+                        entry.onBoundsUpdate()
+                    } catch (e: Exception) {
+                        AxolotlClientCommon.getInstance().logger.warn("Failed to load a custom hud entry, skipping it!", e)
                     }
-                    entries[entry.getId()] = entry
-                    hudCategory.add(entry.getAllOptions(), false)
-                    entry.init()
-                    entry.onBoundsUpdate()
                 }
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // File-level failures (unreadable file, malformed JSON) must not crash startup
+            // either; matches loadHudDependencyLinks.
             AxolotlClientCommon.getInstance().logger.warn("Failed to load custom hud modules!", e)
         }
     }

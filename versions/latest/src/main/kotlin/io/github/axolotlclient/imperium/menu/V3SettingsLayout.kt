@@ -29,8 +29,12 @@ import net.minecraft.resources.Identifier
  * are unit-testable without launching the game.
  */
 object V3SettingsLayout {
-	/** Height of one v3 settings row in GUI pixels (spec: at least 20 at scale 2). */
-	const val ROW_H: Int = 22
+	/**
+	 * Height of one v3 settings row in GUI pixels (spec: at least 20 at scale 2). Sourced from
+	 * [MenuMetrics] so the readability floor is pinned by a unit test (#172, MenuMetricsTest);
+	 * ImperiumMenuScreen binds its SETTINGS_ROW_H to this.
+	 */
+	const val ROW_H: Int = MenuMetrics.SETTINGS_ROW_HEIGHT_PX
 
 	/** Font id section headings resolve through (semibold). */
 	val SECTION_HEADING_FONT: Identifier = ImperiumFonts.BARLOW_SEMIBOLD

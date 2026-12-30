@@ -22,6 +22,7 @@
 
 package io.github.axolotlclient.imperium.hud
 
+import io.github.axolotlclient.imperium.theme.ImperiumIcons
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import io.github.axolotlclient.modules.hud.gui.layout.AnchorPoint
@@ -62,7 +63,7 @@ internal class HudEditorContextMenu(
 	val y: Int
 
 	private val itemLabels: Array<String>
-	private val itemGlyphs = arrayOf(Theme.GLYPH_GEAR, Theme.GLYPH_RESET, Theme.GLYPH_BLOCK)
+	private val itemIcons = arrayOf(ImperiumIcons.Icon.AUTOMATION, ImperiumIcons.Icon.RESET, ImperiumIcons.Icon.BLOCK)
 	private val anchorLabel: String = Component.translatable("imperium.hud_editor.ctx.anchor").string
 
 	/** Top of the three action rows, relative to the panel's top edge. */
@@ -81,7 +82,7 @@ internal class HudEditorContextMenu(
 			Component.translatable("imperium.hud_editor.ctx.hide").string
 		)
 		val textW = itemLabels.maxOf { font.width(it) }
-		menuW = (PAD * 2 + GLYPH_W + GAP + textW).coerceAtLeast(MIN_W).coerceAtLeast(
+		menuW = (PAD * 2 + ICON_W + GAP + textW).coerceAtLeast(MIN_W).coerceAtLeast(
 			if (anchorable) PAD * 2 + gridW else 0
 		)
 		menuH = (if (anchorable) gridTop + gridH else itemsTop + ROW_H * ITEMS) + PAD
@@ -147,12 +148,12 @@ internal class HudEditorContextMenu(
 			if (hovered) {
 				Theme.roundRect(graphics, x + 2, rowY, menuW - 4, ROW_H, Theme.PRIMARY_HOVER, 4f)
 			}
-			Theme.drawGlyph(
-				graphics, itemGlyphs[i], x + PAD, rowY + (ROW_H - itemGlyphs[i].size) / 2,
+			ImperiumIcons.draw(
+				graphics, itemIcons[i], x + PAD, rowY + (ROW_H - ImperiumIcons.iconSize()) / 2,
 				if (hovered) Theme.TEXT_ACCENT else Theme.TEXT_SECONDARY
 			)
 			graphics.text(
-				font, itemLabels[i], x + PAD + GLYPH_W + GAP, rowY + (ROW_H - font.lineHeight + 1) / 2,
+				font, itemLabels[i], x + PAD + ICON_W + GAP, rowY + (ROW_H - font.lineHeight + 1) / 2,
 				if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
 		}
@@ -196,7 +197,7 @@ internal class HudEditorContextMenu(
 		private const val PAD = 5
 		private const val ROW_H = 16
 		private const val ITEMS = 3
-		private const val GLYPH_W = 11
+		private const val ICON_W = 12
 		private const val GAP = 4
 		private const val DIVIDER = 8
 		private const val LABEL_H = 11

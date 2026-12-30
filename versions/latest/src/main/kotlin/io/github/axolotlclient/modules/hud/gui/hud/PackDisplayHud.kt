@@ -25,7 +25,6 @@ package io.github.axolotlclient.modules.hud.gui.hud
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 
-import com.google.gson.JsonParser
 import com.mojang.blaze3d.platform.NativeImage
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
@@ -42,6 +41,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.contents.TranslatableContents
 import net.minecraft.resources.Identifier
+import net.minecraft.server.packs.PackResources
+import net.minecraft.server.packs.repository.Pack
 
 class PackDisplayHud : TextHudEntry(120, 18, true) {
 
@@ -59,6 +60,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
 
     private val mc: Minecraft = super.client as Minecraft
     private var placeholder: PackWidget? = null
+    private val cache = PackDisplayCache<Identifier, String>()
 
     override fun renderComponent(context: AxoRenderContext, f: Float) {
         val graphics = context as GuiGraphicsExtractor
@@ -85,73 +87,98 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     }
 
     override fun init() {
+        rebuildIfChanged()
+    }
+
+    private fun visibleSelectedPacks(): List<Pack> {
         val selected = mc.getResourcePackRepository().getSelectedPacks()
-        val valid = selected.stream()
+        return selected.stream()
             .filter { p ->
-                !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(Regex("pack\\.name\\.fabricMods?")))
+                !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(FABRIC_MOD_PACK_REGEX))
             }
             .toList()
+    }
+
+    /** Ordered displayed packs plus the widget-affecting options, computed without opening packs. */
+    private fun buildKey(valid: List<Pack>): PackDisplayCache.BuildKey {
         val listSize = valid.size
-        valid.forEach { profile ->
-            profile.open().forEach { p ->
-                try {
-                    p.use { pack ->
-                        if (listSize == 1) {
-                            widgets.add(createWidget(profile.getTitle(), pack))
-                        } else if (pack.packId() != "vanilla") {
-                            widgets.add(createWidget(profile.getTitle(), pack))
+        val keys = ArrayList<PackDisplayCache.PackKey>(listSize)
+        for (profile in valid) {
+            if (listSize != 1 && profile.getId() == "vanilla") {
+                continue
+            }
+            keys.add(PackDisplayCache.PackKey(profile.getId(), profile.getTitle().string))
+        }
+        return PackDisplayCache.BuildKey(keys, trimExtension.get(), displayDescription.get())
+    }
+
+    private fun rebuildIfChanged() {
+        val valid = visibleSelectedPacks()
+        val key = buildKey(valid)
+        cache.rebuildIfNeeded(key) {
+            widgets.clear()
+            val listSize = valid.size
+            valid.forEach { profile ->
+                profile.open().forEach { p ->
+                    try {
+                        p.use { pack ->
+                            if (listSize == 1) {
+                                widgets.add(createWidget(profile.getTitle(), pack))
+                            } else if (pack.packId() != "vanilla") {
+                                widgets.add(createWidget(profile.getTitle(), pack))
+                            }
                         }
+                    } catch (ignored: Exception) {
                     }
-                } catch (ignored: Exception) {
                 }
             }
         }
+        syncBoundsFromWidgets()
+    }
 
+    /** Reasserts the content size from the current widgets without reopening any pack. */
+    private fun syncBoundsFromWidgets() {
         var w = 20
         widgets.forEach { packWidget ->
             val textW = mc.font.width(packWidget.getName()) + 20
             if (textW > w) w = textW
         }
-        setContentWidth(w)
-
-        setContentHeight(widgets.sumOf { it.height() } + 1)
-        onBoundsUpdate()
+        val h = widgets.sumOf { it.height() } + 1
+        if (w != getContentWidth() || h != getContentHeight()) {
+            setContentWidth(w)
+            setContentHeight(h)
+            onBoundsUpdate()
+        }
     }
 
-    private fun createWidget(displayName: Component, pack: net.minecraft.server.packs.PackResources): PackWidget {
-        val supplier = pack.getRootResource("pack.png")!!
-        val stream = supplier.get()
-        val id = Identifier.fromNamespaceAndPath(ID.namespace, ID.path + "/" + pack.packId())
-        mc.textureManager.register(id, DynamicTexture({ id.toString() }, NativeImage.read(stream)))
-        stream.close()
+    private fun createWidget(displayName: Component, pack: PackResources): PackWidget {
+        val id = cache.icon(pack.packId()) {
+            val supplier = pack.getRootResource("pack.png")!!
+            val stream = supplier.get()
+            val iconId = Identifier.fromNamespaceAndPath(ID.namespace, ID.path + "/" + pack.packId())
+            try {
+                mc.textureManager.register(iconId, DynamicTexture({ iconId.toString() }, NativeImage.read(stream)))
+            } finally {
+                stream.close()
+            }
+            iconId
+        }
         var name = displayName.string
         if (trimExtension.get()) {
-            name = name.replaceFirst(Regex("(?i)\\.(zip|mcpack)$"), "")
+            name = name.replaceFirst(EXTENSION_STRIP_REGEX, "")
         }
         return PackWidget(name, readDescription(pack), id)
     }
 
     /** Best-effort pack.mcmeta description line; null when absent or unreadable. */
-    private fun readDescription(pack: net.minecraft.server.packs.PackResources): String? {
-        if (!displayDescription.get()) {
-            return null
-        }
+    private fun readDescription(pack: PackResources): String? =
+        cache.description(pack.packId(), displayDescription.get()) { parseDescription(pack) }
+
+    private fun parseDescription(pack: PackResources): String? {
         val supplier = pack.getRootResource("pack.mcmeta") ?: return null
         try {
             supplier.get().use { meta ->
-                val root = JsonParser.parseReader(InputStreamReader(meta, StandardCharsets.UTF_8))
-                if (!root.isJsonObject) {
-                    return null
-                }
-                val description = root.asJsonObject.get("description")
-                if (description != null && description.isJsonPrimitive) {
-                    val text = description.asString
-                    return if (text.isBlank()) null else text
-                }
-                if (description != null && description.isJsonObject && description.asJsonObject.has("text")) {
-                    val text = description.asJsonObject.get("text").asString
-                    return if (text.isBlank()) null else text
-                }
+                return PackMetaDescription.parse(InputStreamReader(meta, StandardCharsets.UTF_8))
             }
         } catch (ignored: Exception) {
         }
@@ -194,9 +221,17 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     override fun getId(): Identifier = ID
 
     fun update() {
-        widgets.clear()
-        init()
+        rebuildIfChanged()
     }
+
+    /** Number of widget builds that actually ran (skipped reloads do not count); test seam. */
+    fun rebuildCount(): Int = cache.rebuildCount
+
+    /** Number of pack icons loaded from disk/registered with the texture manager; test seam. */
+    fun iconLoadCount(): Int = cache.iconLoadCount
+
+    /** Number of pack.mcmeta parses; test seam. */
+    fun descriptionParseCount(): Int = cache.descriptionParseCount
 
     inner class PackWidget(@JvmField val name: String, private val description: String?, texture: Identifier) {
 
@@ -206,6 +241,8 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
         fun height(): Int = if (description != null) 26 else 17
 
         fun getName(): String = name
+
+        fun description(): String? = description
 
         fun render(graphics: GuiGraphicsExtractor, x: Int, y: Int) {
             if (!iconsOnly.get()) {
@@ -224,5 +261,12 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     companion object {
         @JvmField
         val ID: Identifier = Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "packdisplayhud")
+
+        // Precompiled once for the whole class instead of per update()/pack.
+        @JvmField
+        val FABRIC_MOD_PACK_REGEX: Regex = Regex("pack\\.name\\.fabricMods?")
+
+        @JvmField
+        val EXTENSION_STRIP_REGEX: Regex = Regex("(?i)\\.(zip|mcpack)$")
     }
 }

@@ -38,7 +38,7 @@ import net.minecraft.resources.Identifier
  * entities (`ClientLevel.getEntityCount()`) and the render-culled subset
  * (`entitiesForRendering()`). Counting happens once per tick, never per frame.</p>
  */
-class EntityCountHud : SimpleTextHudEntry(true) {
+class EntityCountHud : SimpleTextHudEntry() {
 
     /** Alpine display_total_count: show all loaded entities instead of the render subset. */
     @JvmField

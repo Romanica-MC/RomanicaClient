@@ -40,7 +40,7 @@ import org.apache.commons.lang3.mutable.MutableInt
  */
 
 // TODO: figure out how to implement this logic without exposing everything to bridge
-class PingHud : SimpleTextHudEntry(true) {
+class PingHud : SimpleTextHudEntry() {
     private val refreshDelay = IntegerOption("refreshTime", 4, 1, 15)
     private val hideInSingleplayer = BooleanOption("pinghud.hide_in_singleplayer", true)
     private val currentServerPing = MutableInt()
