@@ -44,6 +44,7 @@ import io.github.axolotlclient.imperium.account.AccountScreen
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.social.SocialScreen
 import io.github.axolotlclient.imperium.legion.LegionScreen
+import io.github.axolotlclient.imperium.macros.MacrosScreen
 import io.github.axolotlclient.imperium.mods.ModsScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
@@ -831,6 +832,23 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	fun cardGearCenter(index: Int): IntArray =
 		intArrayOf(actionX(cardX(index), 2) + 5, actionY(cardY(index)) + 5)
 
+	/** Index of the visible card with the given entry id, or -1. */
+	@VisibleForTesting
+	fun indexOfEntryId(id: String): Int = visible.indexOfFirst { it.id() == id }
+
+	/** Opens settings for the entry with [id] (resets to ALL if filtered out). */
+	@VisibleForTesting
+	fun openEntrySettingsById(id: String): Boolean {
+		var index = visible.indexOfFirst { it.id() == id }
+		if (index < 0) {
+			selectCategory(MenuCategory.ALL)
+			index = visible.indexOfFirst { it.id() == id }
+		}
+		if (index < 0) return false
+		openSettings(index)
+		return true
+	}
+
 	/** Centre of the card's power glyph, in GUI coordinates. */
 	@VisibleForTesting
 	fun cardPowerCenter(index: Int): IntArray =
@@ -992,6 +1010,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	fun openSettings(visibleIndex: Int) {
 		if (visibleIndex < 0 || visibleIndex >= visible.size) return
 		val entry = visible[visibleIndex]
+		if (entry.id() == "macros") {
+			// Macros has a dedicated screen (issue #137) rather than the generic settings panel.
+			AxolotlClientCommon.getInstance().saveConfig()
+			minecraft!!.gui.setScreen(MacrosScreen(this))
+			return
+		}
 		if (profilesPageOpen) {
 			closeProfilesPage()
 		}
