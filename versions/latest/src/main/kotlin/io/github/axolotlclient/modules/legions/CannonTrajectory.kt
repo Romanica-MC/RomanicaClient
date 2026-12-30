@@ -33,6 +33,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.FloatOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
+import io.github.axolotlclient.imperium.toasts.ModuleToggleToast
 import io.github.axolotlclient.modules.AbstractModule
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
@@ -127,7 +128,7 @@ class CannonTrajectory private constructor() : AbstractModule() {
         category.add(enabled, launchPower, maxTicks, predictLiveTnt, range, showLandingBox, arcColor, landingColor, lineWidth)
         AxolotlClientCommon.getInstance().getConfig().addCategory(category)
         toggleKey.`br$registerOnConsumeClick` {
-            enabled.toggle()
+            ModuleToggleToast.show(ModuleToggleToast.toggle("cannontrajectory", enabled))
             AxolotlClientCommon.getInstance().saveConfig()
         }
 
