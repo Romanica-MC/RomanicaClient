@@ -147,6 +147,16 @@ tasks.runClient {
 	jvmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions")
 }
 
+tasks.matching { it.name == "runClientGameTest" }.configureEach {
+	doFirst {
+		val options = layout.projectDirectory.file("build/run/clientGameTest/options.txt").asFile
+		options.parentFile.mkdirs()
+		val lines = if (options.exists()) options.readLines() else emptyList()
+		val muted = lines.filterNot { it.startsWith("soundCategory_master:") } + "soundCategory_master:0.0"
+		options.writeText(muted.joinToString("\n") + "\n")
+	}
+}
+
 // Configure the maven publication
 publishing {
 	publications {
