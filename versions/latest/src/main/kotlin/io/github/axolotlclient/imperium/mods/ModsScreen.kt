@@ -23,7 +23,6 @@
 package io.github.axolotlclient.imperium.mods
 
 import java.nio.file.Files
-import java.nio.file.Path
 import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.min
@@ -550,8 +549,6 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 				}
 			}
 		}
-			}
-		}
 		return super.mouseClicked(event, doubleClick)
 	}
 
@@ -605,7 +602,7 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 			val stateLabel = if (m.toggleable) "" else stateLabelFor(m)
 			val card = Card(m.name, rows, cardX(), y, cardW(), i, m.toggleable, m.targetEnabled, stateLabel, m.pendingRestart)
 			cardList.add(card)
-			y += card.height + CARD_GAP
+			y += card.height + ModsBannerLayout.CARD_GAP
 		}
 		cards = cardList
 	}
