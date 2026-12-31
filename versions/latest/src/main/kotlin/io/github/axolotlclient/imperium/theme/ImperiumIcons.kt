@@ -72,6 +72,7 @@ object ImperiumIcons {
 		MENU,
 		CHEVRON,
 		SHIELD,
+		COSMETICS,
 	}
 
 	/** On-screen size for an icon drawn at [size] (GUI pixels). */
@@ -279,6 +280,18 @@ object ImperiumIcons {
 				// chevron down
 				line(6f, 9.5f, 12f, 15.5f)
 				line(12f, 15.5f, 18f, 9.5f)
+			}
+
+			Icon.COSMETICS -> {
+				// hanger: hook arc, neck and shoulder triangle
+				arc(12f, 5.5f, 2.5f, 200f, 160f, 8)
+				line(12f, 8f, 12f, 10f)
+				line(12f, 10f, 3.5f, 16f)
+				line(3.5f, 16f, 20.5f, 16f)
+				line(20.5f, 16f, 12f, 10f)
+				line(3.5f, 16f, 3.5f, 17.5f)
+				line(20.5f, 16f, 20.5f, 17.5f)
+				line(3.5f, 17.5f, 20.5f, 17.5f)
 			}
 
 			Icon.SHIELD -> {
