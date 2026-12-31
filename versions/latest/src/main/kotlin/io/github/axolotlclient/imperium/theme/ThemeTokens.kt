@@ -38,7 +38,7 @@ object ThemeTokens {
         "imp-accent", "imp-accent-hot", "imp-accent-deep",
         "imp-accent-grad-top", "imp-accent-grad-bottom",
         // surfaces
-        "color-surface", "color-layer", "color-panel-base", "color-panel-raised-base",
+        "color-surface", "color-layer", "color-layer-hover", "color-panel-base", "color-panel-raised-base",
         "color-field-base", "color-chip-base", "color-component-base", "color-component",
         "color-component-bg", "color-track", "color-border", "color-border-strong",
         // primary / accent fills
@@ -46,6 +46,7 @@ object ThemeTokens {
         "color-accent", "color-accent-half", "color-text-accent",
         // text
         "color-text", "color-text-secondary", "color-text-tertiary", "color-text-disabled",
+        "color-text-on-accent",
         // overlay controls
         "color-overlay-text", "color-overlay-text-secondary", "color-overlay-control",
         "color-overlay-control-hover", "color-overlay-border", "color-overlay-border-hover",
@@ -70,6 +71,7 @@ object ThemeTokens {
         "imp-accent-grad-bottom" to 0xFFD9B473.toInt(),
         "color-surface" to 0xDB0B1121.toInt(),
         "color-layer" to 0x0BFFFFFF.toInt(),
+        "color-layer-hover" to 0x17FFFFFF.toInt(),
         "color-panel-base" to 0xEB10192F.toInt(),
         "color-panel-raised-base" to 0xEB1E2A46.toInt(),
         "color-field-base" to 0xA6040812.toInt(),
@@ -91,6 +93,7 @@ object ThemeTokens {
         "color-text-secondary" to 0xB8E2E8F4.toInt(),
         "color-text-tertiary" to 0x8CE2E8F4.toInt(),
         "color-text-disabled" to 0x73E2E8F4.toInt(),
+        "color-text-on-accent" to 0xFF241A08.toInt(),
         "color-overlay-text" to 0xFFFFFFFF.toInt(),
         "color-overlay-text-secondary" to 0xC7DFE5EE.toInt(),
         "color-overlay-control" to 0x6B1E2B4E.toInt(),
