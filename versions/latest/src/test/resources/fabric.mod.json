@@ -63,6 +63,7 @@
       "io.github.axolotlclient.BoostsLegionHudCollapseGameTest",
       "io.github.axolotlclient.ServerPackSkipGameTest",
       "io.github.axolotlclient.SharedTextHudFrameworkGameTest",
+      "io.github.axolotlclient.ModuleErrorIsolationGameTest",
       "io.github.axolotlclient.WaypointsScreenGameTest",
       "io.github.axolotlclient.MacrosScreenGameTest",
       "io.github.axolotlclient.ModsScreenGameTest"

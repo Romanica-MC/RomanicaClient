@@ -274,6 +274,10 @@ abstract class AbstractHudEntry(width: Int, height: Int) : HudEntry {
         enabled.set(value)
     }
 
+    override fun disableOnError() {
+        enabled.set(false)
+    }
+
     override fun getZLevel(): Int = zLevel.get()
 
     override fun isHidden(): Boolean =

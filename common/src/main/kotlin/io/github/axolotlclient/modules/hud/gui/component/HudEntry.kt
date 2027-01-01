@@ -42,6 +42,11 @@ interface HudEntry : Identifiable, Configurable, Positionable {
 
     fun setEnabled(value: Boolean)
 
+    /** Disables this entry after a fatal error (issue #314). */
+    fun disableOnError() {
+        setEnabled(false)
+    }
+
     fun tickable(): Boolean = false
 
     /**

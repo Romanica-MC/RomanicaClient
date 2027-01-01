@@ -32,6 +32,7 @@ import io.github.axolotlclient.AxolotlClientConfigCommon
 import io.github.axolotlclient.api.Request
 import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.modules.AbstractCommonModule
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.hypixel.bedwars.BedwarsMod
 
 class HypixelMods : AbstractCommonModule() {
@@ -74,7 +75,7 @@ class HypixelMods : AbstractCommonModule() {
     override fun tick() {
         subModules.forEach { abstractHypixelMod ->
             if (abstractHypixelMod.tickable()) {
-                abstractHypixelMod.tick()
+                ModuleErrorGuard.run(abstractHypixelMod, abstractHypixelMod.javaClass.simpleName, "tick") { abstractHypixelMod.tick() }
             }
         }
     }

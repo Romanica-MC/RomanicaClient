@@ -38,6 +38,7 @@ import io.github.axolotlclient.config.migration.ConfigMigration
 import io.github.axolotlclient.config.profiles.ProfileAware
 import io.github.axolotlclient.config.profiles.Profiles
 import io.github.axolotlclient.modules.Module
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.freelook.Freelook
 import io.github.axolotlclient.modules.hud.ClickInputTracker
 import io.github.axolotlclient.modules.hypixel.HypixelAbstractionLayer
@@ -156,7 +157,9 @@ abstract class AxolotlClientCommon {
 
         Events.TICK.register(Runnable {
             AxoProfiler.get().`br$push`("ImperiumClient")
-            modules.forEach(Module::tick)
+            for (module in modules) {
+                ModuleErrorGuard.run(module, module.moduleName(), "tick") { module.tick() }
+            }
             AxoProfiler.get().`br$pop`()
         })
 

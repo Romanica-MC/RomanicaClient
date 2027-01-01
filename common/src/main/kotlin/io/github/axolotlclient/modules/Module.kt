@@ -40,4 +40,11 @@ interface Module {
 
     fun tick() {
     }
+
+    /** Human-readable name used in logs/toasts when this module fails (issue #314). */
+    fun moduleName(): String = javaClass.simpleName
+
+    /** Disables this module after a fatal error (issue #314). No-op by default. */
+    fun disableOnError() {
+    }
 }

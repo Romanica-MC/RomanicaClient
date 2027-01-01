@@ -25,6 +25,7 @@ package io.github.axolotlclient.util
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.mixin.GuiGraphicsExtractorAccessor
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import io.github.axolotlclient.modules.hud.util.Rectangle
 import net.minecraft.client.Minecraft
@@ -194,8 +195,11 @@ object HudFrameCache {
             if (!hud.isEnabled() || hud.isHidden()) {
                 continue
             }
+            if (ModuleErrorGuard.isFailed(hud)) {
+                continue
+            }
             if (hud.dynamicContent()) {
-                hud.render(context, delta)
+                ModuleErrorGuard.run(hud, hud.javaClass.simpleName, "render") { hud.render(context, delta) }
                 continue
             }
             val bucket = buckets[hud.getId()]
@@ -213,7 +217,7 @@ object HudFrameCache {
                 continue
             }
             if (recording == null || hud.dynamicContent()) {
-                hud.render(context, delta)
+                ModuleErrorGuard.run(hud, hud.javaClass.simpleName, "render") { hud.render(context, delta) }
                 continue
             }
             // Cacheable entry during a record frame: arm the capture around exactly this
@@ -222,13 +226,19 @@ object HudFrameCache {
             capturing = true
             captureTarget = recording
             try {
-                hud.render(context, delta)
+                ModuleErrorGuard.run(hud, hud.javaClass.simpleName, "render") { hud.render(context, delta) }
             } finally {
                 capturing = false
                 captureTarget = null
             }
+            if (ModuleErrorGuard.isFailed(hud)) {
+                buckets.remove(hud.getId())
+                continue
+            }
             if (currentBucket.isNotEmpty()) {
                 buckets[hud.getId()] = ArrayList(currentBucket)
+            } else {
+                buckets.remove(hud.getId())
             }
         }
     }

@@ -29,6 +29,7 @@ import io.github.axolotlclient.AxolotlClientConfigCommon
 import io.github.axolotlclient.imperium.menu.ImperiumMenuScreen
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.modules.hud.HudEditScreen
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.hud.HudManager
 import io.github.axolotlclient.modules.hud.HudManagerCommon
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
@@ -736,7 +737,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 		entry.setPos(bounds.x() + dx + entry.offsetTrueWidth(), bounds.y() + dy + entry.offsetTrueHeight())
 		history.push(entry, before, HudEditorHistory.Snapshot.capture(entry), HudEditorHistory.Kind.NUDGE)
 		if (entry.tickable()) {
-			entry.tick()
+			ModuleErrorGuard.run(entry, entry.javaClass.simpleName, "tick") { entry.tick() }
 		}
 		saveEntry(entry)
 	}

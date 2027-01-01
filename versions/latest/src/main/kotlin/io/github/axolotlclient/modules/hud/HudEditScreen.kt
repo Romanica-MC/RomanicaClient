@@ -30,6 +30,7 @@ import io.github.axolotlclient.AxolotlClientConfig.api.AxolotlClientConfig
 import io.github.axolotlclient.AxolotlClientConfig.impl.util.ConfigStyles
 import io.github.axolotlclient.AxolotlClientConfigCommon
 import io.github.axolotlclient.imperium.menu.CarvedTheme
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import io.github.axolotlclient.modules.hud.gui.component.Positionable
 import io.github.axolotlclient.modules.hud.snapping.SnappingHelper
@@ -439,7 +440,7 @@ open class HudEditScreen protected constructor(protected val parent: Screen?) : 
                 }
             }
             if (current!!.tickable()) {
-                current!!.tick()
+                ModuleErrorGuard.run(current!!, current!!.javaClass.simpleName, "tick") { current!!.tick() }
             }
             return true
         }

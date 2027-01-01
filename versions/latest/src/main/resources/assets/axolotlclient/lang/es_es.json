@@ -476,5 +476,7 @@
 	"imperium.mods.filter.disabled": "Disabled",
 	"imperium.mods.filter.incompatible": "Incompatible",
 	"imperium.mods.search": "Search mods",
-	"imperium.mods.restart_required": "Restart required"
+	"imperium.mods.restart_required": "Restart required",
+	"imperium.toast.module_error": "Error de módulo",
+	"imperium.toast.module_error.desc": "%s tuvo un error y se desactivó"
 }

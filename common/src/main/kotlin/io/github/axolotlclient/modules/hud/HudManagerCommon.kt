@@ -49,6 +49,7 @@ import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.bridge.util.AxoProfiler
 import io.github.axolotlclient.config.profiles.ProfileAware
 import io.github.axolotlclient.modules.AbstractCommonModule
+import io.github.axolotlclient.modules.ModuleErrorGuard
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import io.github.axolotlclient.modules.hud.gui.component.Positionable
 import io.github.axolotlclient.modules.hud.gui.entry.AbstractHudEntry
@@ -356,7 +357,7 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
             if (hudEntry.isEnabled() && hudEntry.tickable()) {
                 AxoProfiler.get().`br$push`(hudEntry.getNameKey())
                 AxoProfiler.get().`br$push`("tick")
-                hudEntry.tick()
+                ModuleErrorGuard.run(hudEntry, hudEntry.javaClass.simpleName, "tick") { hudEntry.tick() }
                 AxoProfiler.get().`br$pop`()
                 AxoProfiler.get().`br$pop`()
             }
@@ -482,7 +483,7 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
         val ordered = sortedRenderOrder()
         for (hud in ordered) {
             if (hud.isEnabled() && !hud.isHidden()) {
-                hud.render(context, delta)
+                ModuleErrorGuard.run(hud, hud.javaClass.simpleName, "render") { hud.render(context, delta) }
             }
         }
     }
