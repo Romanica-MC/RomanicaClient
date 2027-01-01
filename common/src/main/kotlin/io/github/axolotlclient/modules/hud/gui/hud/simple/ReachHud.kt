@@ -22,11 +22,10 @@
 
 package io.github.axolotlclient.modules.hud.gui.hud.simple
 
-import java.math.RoundingMode
-import java.text.DecimalFormat
 import java.util.function.BiConsumer
 
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.Platform
 import io.github.axolotlclient.bridge.entity.AxoEntity
@@ -38,25 +37,17 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
 
 // https://github.com/AxolotlClient/AxolotlClient-mod/blob/4ae2678bfe9e0908be1a7a34e61e689c8005ae0a/src/main/java/io/github/axolotlclient/modules/hud/gui/hud/ReachDisplayHud.java
 // https://github.com/DarkKronicle/KronHUD/blob/703b87a7c938ba25da9105d731b70d3bc66efd1e/src/main/java/io/github/darkkronicle/kronhud/gui/hud/simple/ReachHud.java
-class ReachHud : SimpleTextHudEntry() {
-    private val decimalPlaces = IntegerOption("decimalplaces", 0, 0, 15)
+class ReachHud : SimpleTextHudEntry(true) {
+    private val decimalPlaces = IntegerOption("decimalplaces", 2, 0, 15)
+    private val hideWhenNoHit = BooleanOption("hide_when_no_hit", false)
 
-    private var currentDist: String? = null
+    private var currentDist: Double? = null
     private var lastTime = 0L
 
     override fun init() {
         Events.PLAYER_ATTACK.register(
             BiConsumer { attacking, receiving ->
-                val distance = getAttackDistance(attacking, receiving)
-
-                val format = StringBuilder("0")
-                if (decimalPlaces.get() > 0) {
-                    format.append(".")
-                    format.append("0".repeat(Math.max(0, decimalPlaces.get())))
-                }
-                val formatter = DecimalFormat(format.toString())
-                formatter.setRoundingMode(RoundingMode.HALF_UP)
-                currentDist = formatter.format(distance)
+                currentDist = getAttackDistance(attacking, receiving)
                 lastTime = Platform.getMeasuringTimeMs()
             }
         )
@@ -67,20 +58,33 @@ class ReachHud : SimpleTextHudEntry() {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(decimalPlaces)
+        options.add(hideWhenNoHit)
         return options
     }
 
-    override fun getValue(): String {
-        if (currentDist == null) {
-            return "0"
-        } else if (lastTime + DISPLAY_DURATION_MS < Platform.getMeasuringTimeMs()) {
-            currentDist = null
-            return "0"
-        }
-        return currentDist!!
+    override fun isHidden(): Boolean {
+        return super.isHidden() || (hideWhenNoHit.get() && !hasRecentHit())
     }
 
-    override fun getPlaceholderValue(): String = "3.45"
+    private fun hasRecentHit(): Boolean {
+        val dist = currentDist ?: return false
+        if (lastTime + DISPLAY_DURATION_MS < Platform.getMeasuringTimeMs()) {
+            currentDist = null
+            return false
+        }
+        return true
+    }
+
+    override fun getValue(): String {
+        val dist = currentDist
+        if (dist == null || lastTime + DISPLAY_DURATION_MS < Platform.getMeasuringTimeMs()) {
+            currentDist = null
+            return ReachFormat.formatDistance(0.0, decimalPlaces.get())
+        }
+        return ReachFormat.formatDistance(dist, decimalPlaces.get())
+    }
+
+    override fun getPlaceholderValue(): String = ReachFormat.formatDistance(3.02, decimalPlaces.get())
 
     override fun getLabel(): String = AxoI18n.translate("blocks")
 
@@ -88,8 +92,10 @@ class ReachHud : SimpleTextHudEntry() {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "reachhud")
 
-        /** Spec #5: keep the last hit reach visible for 3 seconds. */
-        private const val DISPLAY_DURATION_MS = 3000L
+        const val DISPLAY_DURATION_MS = 3000L
+
+        @JvmStatic
+        fun formatDistance(distance: Double, decimalPlaces: Int): String = ReachFormat.formatDistance(distance, decimalPlaces)
 
         private fun getAttackDistance(attacking: AxoEntity, receiving: AxoEntity): Double {
             val recHitboxRadii = receiving.`br$getBoundingBoxHalfDimensions`()
@@ -100,6 +106,7 @@ class ReachHud : SimpleTextHudEntry() {
 
         // The distance to a box defined by its radii (half side length). Also known as the distance field. Remember?
         // See https://iquilezles.org/articles/distfunctions/
+        @JvmStatic
         fun distToBox(pos: Vec3, boxRadii: Vec3): Double {
             val q = pos.abs().sub(boxRadii)
             return q.max(0.0).len() + Math.min(Math.max(q.x, Math.max(q.y, q.z)), 0.0)
