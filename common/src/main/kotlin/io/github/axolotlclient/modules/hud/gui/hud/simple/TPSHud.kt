@@ -50,6 +50,7 @@ class TPSHud : SimpleTextHudEntry() {
     // first sample is still pending) the module's regular text colour option applies.
     // The tier thresholds follow the Alpine profile's four colour settings (M6).
     private val adaptiveColor = BooleanOption("adaptivecolor", true)
+    private val showInSingleplayer = BooleanOption("tpshud.show_in_singleplayer", false)
     private val highTpsColor = ColorOption("high_tps_color", Color(53, 219, 103).immutable())
     private val mediumTpsColor = ColorOption("medium_tps_color", Color(232, 197, 99).immutable())
     private val lowTpsColor = ColorOption("low_tps_color", Color(234, 164, 100).immutable())
@@ -69,10 +70,9 @@ class TPSHud : SimpleTextHudEntry() {
                 // Or 1000000 in a millisecond
                 val elapsedMilli = (time - lastUpdate) / 1000000.0
                 val passedTicks = (ticks - lastTick).toInt()
-                if (passedTicks > 0) {
-                    val mspt = elapsedMilli / passedTicks
-
-                    tps = Math.min(1000 / mspt, 20.0)
+                val estimate = estimateTps(elapsedMilli, passedTicks)
+                if (estimate >= 0) {
+                    tps = estimate
                 }
 
                 lastTick = ticks
@@ -85,7 +85,7 @@ class TPSHud : SimpleTextHudEntry() {
 
     override fun getValue(): String {
         if (tps < 0) {
-            return "NaN"
+            return "--"
         }
         return FORMATTER.format(tps)
     }
@@ -93,6 +93,13 @@ class TPSHud : SimpleTextHudEntry() {
     override fun getPlaceholderValue(): String = "20.00"
 
     override fun getLabel(): String = "TPS"
+
+    override fun render(ctx: io.github.axolotlclient.bridge.render.AxoRenderContext, delta: Float) {
+        if (!showInSingleplayer.get() && client.`br$isLocalServer`()) {
+            return
+        }
+        super.render(ctx, delta)
+    }
 
     override fun getTextColor(): Color {
         if (!adaptiveColor.get() || tps < 0) {
@@ -113,6 +120,7 @@ class TPSHud : SimpleTextHudEntry() {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(adaptiveColor)
+        options.add(showInSingleplayer)
         options.add(highTpsColor)
         options.add(mediumTpsColor)
         options.add(lowTpsColor)
@@ -124,5 +132,13 @@ class TPSHud : SimpleTextHudEntry() {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "tpshud")
         private val FORMATTER: NumberFormat = DecimalFormat("#0.00")
+
+        /** Pure TPS estimate from a world-time packet window (spec #5): 20 * deltaTicks / deltaSeconds, clamped to [0, 20]. */
+        @JvmStatic
+        fun estimateTps(elapsedMilli: Double, passedTicks: Int): Double {
+            if (passedTicks <= 0 || elapsedMilli <= 0.0) return -1.0
+            val mspt = elapsedMilli / passedTicks
+            return Math.min(1000.0 / mspt, 20.0)
+        }
     }
 }

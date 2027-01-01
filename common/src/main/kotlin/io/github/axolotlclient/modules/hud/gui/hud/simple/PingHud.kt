@@ -64,6 +64,7 @@ class PingHud : SimpleTextHudEntry() {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(refreshDelay)
+        options.add(hideInSingleplayer)
         return options
     }
 

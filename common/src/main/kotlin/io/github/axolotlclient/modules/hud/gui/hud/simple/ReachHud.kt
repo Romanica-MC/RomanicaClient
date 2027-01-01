@@ -73,7 +73,7 @@ class ReachHud : SimpleTextHudEntry() {
     override fun getValue(): String {
         if (currentDist == null) {
             return "0"
-        } else if (lastTime + 2000 < Platform.getMeasuringTimeMs()) {
+        } else if (lastTime + DISPLAY_DURATION_MS < Platform.getMeasuringTimeMs()) {
             currentDist = null
             return "0"
         }
@@ -88,6 +88,9 @@ class ReachHud : SimpleTextHudEntry() {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "reachhud")
 
+        /** Spec #5: keep the last hit reach visible for 3 seconds. */
+        private const val DISPLAY_DURATION_MS = 3000L
+
         private fun getAttackDistance(attacking: AxoEntity, receiving: AxoEntity): Double {
             val recHitboxRadii = receiving.`br$getBoundingBoxHalfDimensions`()
             val attPos = attacking.`br$getEyePos`(1.0f)
@@ -97,7 +100,7 @@ class ReachHud : SimpleTextHudEntry() {
 
         // The distance to a box defined by its radii (half side length). Also known as the distance field. Remember?
         // See https://iquilezles.org/articles/distfunctions/
-        private fun distToBox(pos: Vec3, boxRadii: Vec3): Double {
+        fun distToBox(pos: Vec3, boxRadii: Vec3): Double {
             val q = pos.abs().sub(boxRadii)
             return q.max(0.0).len() + Math.min(Math.max(q.x, Math.max(q.y, q.z)), 0.0)
         }

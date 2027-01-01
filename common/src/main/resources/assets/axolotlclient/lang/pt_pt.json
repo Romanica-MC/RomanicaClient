@@ -410,6 +410,7 @@
 	"topbackgroundcolor": "Backgroundcolor (Top)",
 	"toppadding": "Top Padding",
 	"tpshud": "TPS HUD",
+	"tpshud.show_in_singleplayer": "Mostrar em Singleplayer",
 	"uploadAction": "[Upload]",
 	"upload_image": "Upload this image.",
 	"useShadows": "Force Shadows",
