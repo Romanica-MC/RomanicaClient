@@ -62,6 +62,9 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private var stateEnabled = ""
 	private var stateDisabled = ""
 	private var stateCore = ""
+	private var stateRendering = ""
+	private var stateUtility = ""
+	private var stateYourOwn = ""
 	private var stateBuiltin = ""
 	private var stateRestart = ""
 	private var backBounds = IntArray(4)
@@ -78,6 +81,7 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private var problems: List<ModProblem> = emptyList()
 	private var lastToastTitle: String? = null
 	private var lastToastDesc: String? = null
+	private var problemsOverlayOpen: Boolean = false
 
 	override fun init() {
 		super.init()
@@ -86,6 +90,9 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		stateEnabled = Component.translatable("imperium.mods.state.enabled").string
 		stateDisabled = Component.translatable("imperium.mods.state.disabled").string
 		stateCore = Component.translatable("imperium.mods.state.core").string
+		stateRendering = Component.translatable("imperium.mods.tag.rendering").string
+		stateUtility = Component.translatable("imperium.mods.tag.utility").string
+		stateYourOwn = Component.translatable("imperium.mods.tag.your_own_mod").string
 		stateBuiltin = Component.translatable("imperium.mods.state.builtin").string
 		stateRestart = Component.translatable("imperium.mods.state.restart_required").string
 		bannerTitle = Component.translatable(ModsBannerText.TITLE).string
@@ -126,6 +133,7 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 			drawCard(graphics, card, y, mouseX, mouseY)
 		}
 		graphics.disableScissor()
+		if (problemsOverlayOpen) drawProblemsOverlay(graphics, mouseX, mouseY)
 		drawScrollbar(graphics, top, bottom)
 	}
 
@@ -264,6 +272,22 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		Theme.roundRect(graphics, knobX, y + 2, knob, knob, if (on) Theme.OVERLAY_TEXT else Theme.TEXT_SECONDARY, knob / 2f)
 	}
 
+	private fun drawProblemsOverlay(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		val w = min(420, width - 40)
+		val h = min(260, height - 80)
+		val x = (width - w) / 2
+		val y = (height - h) / 2
+		Theme.roundRect(graphics, x, y, w, h, Theme.CARD_BG, 8f)
+		Theme.roundOutline(graphics, x, y, w, h, Theme.CARD_BORDER, 8f)
+		var yy = y + 8
+		for (p in problems) {
+			val line = p.file + " - " + p.kind.name + (p.missingId?.let { " ($it)" } ?: "")
+			graphics.text(font, ImperiumFonts.label(line), x + 8, yy, Theme.OVERLAY_TEXT, false)
+			yy += 12
+			if (yy > y + h - 12) break
+		}
+	}
+
 	private fun drawScrollbar(graphics: GuiGraphicsExtractor, top: Int, bottom: Int) {
 		val max = maxScroll()
 		if (max <= 0.0) return
@@ -348,9 +372,10 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		val cardList = ArrayList<Card>(loadedMods.size)
 		var y = banner.cardStartY
 		for ((index, mod) in loadedMods.withIndex()) {
-			val rows = ArrayList<Row>(2)
+			val rows = ArrayList<Row>(3)
 			rows.add(Row("Version: " + mod.version, null, Theme.OVERLAY_TEXT, 0, false))
 			rows.add(Row(mod.authors, null, Theme.TEXT_SECONDARY, 0, false))
+			rows.add(Row(modTagsLabel(mod), null, Theme.TEXT_SECONDARY, 0, false))
 			val stateLabel = if (mod.toggleable) "" else stateLabelFor(mod)
 			val card = Card(mod.name, rows, cardX(), y, cardW(), index, mod.toggleable, mod.targetEnabled, stateLabel, mod.pendingRestart)
 			cardList.add(card)
@@ -358,6 +383,20 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		}
 		cards = cardList
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+	}
+
+	private fun modTagsLabel(mod: ModInfo): String {
+		val entry = ModCatalogEntry(mod.id, mod.name)
+		val catalog = ModsCatalog(listOf(entry), isEnabled = { mod.targetEnabled })
+		return catalog.tags(entry).joinToString(", ") { localizedTag(it) }
+	}
+
+	private fun localizedTag(tag: StateTag): String = when (tag) {
+		StateTag.CORE -> stateCore
+		StateTag.RENDERING -> stateRendering
+		StateTag.UTILITY -> stateUtility
+		StateTag.DISABLED -> stateDisabled
+		StateTag.YOUR_OWN_MOD -> stateYourOwn
 	}
 
 	private fun stateLabelFor(mod: ModInfo): String {
@@ -549,6 +588,18 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 				}
 			}
 		}
+		// Clicking the problem count opens/closes the problem detail overlay (#235).
+		val banner = bannerLayout
+		if (banner != null && problems.isNotEmpty()) {
+			val px = banner.problemX
+			val py = banner.problemY - scroll.toInt()
+			val pw = ImperiumFonts.width(font, problemText, ImperiumFonts.BARLOW)
+			val ph = 12
+			if (mx >= px && mx < px + pw && my >= py && my < py + ph) {
+				problemsOverlayOpen = !problemsOverlayOpen
+				return true
+			}
+		}
 		return super.mouseClicked(event, doubleClick)
 	}
 
@@ -596,9 +647,10 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		val cardList = ArrayList<Card>(loadedMods.size)
 		var y = HEADER_H + 4 + CONTENT_GAP
 		for ((i, m) in loadedMods.withIndex()) {
-			val rows = ArrayList<Row>(2)
+			val rows = ArrayList<Row>(3)
 			rows.add(Row("Version: " + m.version, null, Theme.OVERLAY_TEXT, 0, false))
 			rows.add(Row(m.authors, null, Theme.TEXT_SECONDARY, 0, false))
+			rows.add(Row(modTagsLabel(m), null, Theme.TEXT_SECONDARY, 0, false))
 			val stateLabel = if (m.toggleable) "" else stateLabelFor(m)
 			val card = Card(m.name, rows, cardX(), y, cardW(), i, m.toggleable, m.targetEnabled, stateLabel, m.pendingRestart)
 			cardList.add(card)
@@ -607,8 +659,64 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		cards = cardList
 	}
 
+	override fun onFilesDrop(files: List<Path>) {
+		if (files.isEmpty()) return
+		val dir = modsDirectory()
+		try { Files.createDirectories(dir) } catch (_: Throwable) { }
+		val loadedIds = loadedModIds()
+		val existingIds = try {
+			Files.list(dir).use { stream ->
+				stream.filter { Files.isRegularFile(it) }
+					.map { it.fileName.toString() }
+					.toList()
+				.toSet()
+			}
+		} catch (_: Throwable) { emptySet() }
+		var copiedAny = false
+		val updated = ArrayList(problems)
+		for (file in files) {
+			val name = file.fileName?.toString()?.lowercase() ?: continue
+			if (!name.endsWith(".jar")) continue
+			val problem = ModProblemScanner.validateDrop(file, loadedIds, loadedIds)
+			if (problem != null) {
+				updated.add(problem)
+				continue
+			}
+			try {
+				val target = dir.resolve(file.fileName.toString())
+				Files.copy(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+				copiedAny = true
+			} catch (_: Throwable) {
+				// Copy failure is non-fatal; leave the screen intact.
+			}
+		}
+		problems = updated.sortedWith(compareBy({ it.file }, { it.kind.ordinal }, { it.missingId ?: "" }))
+		problemText = problemSummary(problems.size)
+		layoutContent()
+		if (copiedAny) {
+			try {
+				Notifications.getInstance().addStatus(
+					"imperium.mods.restart_required",
+					"imperium.mods.restart_required",
+				)
+			} catch (_: Throwable) { }
+		}
+	}
+
+	private fun loadedModIds(): HashSet<String> {
+		val ids = HashSet<String>()
+		try {
+			for (container in FabricLoader.getInstance().getAllMods()) {
+				ids.add(container.metadata.id)
+				ids.addAll(container.metadata.provides)
+			}
+		} catch (_: Throwable) { }
+		return ids
+	}
+
 	override fun keyPressed(event: KeyEvent): Boolean {
 		if (event.isEscape) {
+			if (problemsOverlayOpen) { problemsOverlayOpen = false; return true }
 			onClose()
 			return true
 		}

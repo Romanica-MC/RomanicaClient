@@ -462,5 +462,15 @@
 	"imperium.theme.reset": "Restaurar padrões",
 	"imperium.theme.active": "Ativo",
 	"imperium.toast.enabled": "Ativado",
-	"imperium.toast.disabled": "Desativado"
+	"imperium.toast.disabled": "Desativado",
+	"imperium.mods.tag.core": "Core",
+	"imperium.mods.tag.rendering": "Rendering",
+	"imperium.mods.tag.utility": "Utility",
+	"imperium.mods.tag.your_own_mod": "Your own mod",
+	"imperium.mods.filter.all": "All",
+	"imperium.mods.filter.enabled": "Enabled",
+	"imperium.mods.filter.disabled": "Disabled",
+	"imperium.mods.filter.incompatible": "Incompatible",
+	"imperium.mods.search": "Search mods",
+	"imperium.mods.restart_required": "Restart required"
 }
