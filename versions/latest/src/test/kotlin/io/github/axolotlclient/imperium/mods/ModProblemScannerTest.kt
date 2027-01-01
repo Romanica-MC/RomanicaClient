@@ -27,6 +27,7 @@ import java.nio.file.Path
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -132,6 +133,56 @@ class ModProblemScannerTest {
 		Files.createDirectories(modsDir.resolve("folder.jar"))
 		Files.writeString(modsDir.resolve("notes.txt"), "not a jar")
 		assertTrue(ModProblemScanner.scan(modsDir, emptySet(), emptySet()).isEmpty())
+	}
+
+	@Test
+	fun validateDropAcceptsValidFabricJarWithSatisfiedDependencies() {
+		val jar = modsDir.resolve("addon.jar")
+		writeJar(
+			jar,
+			mapOf(
+				"fabric.mod.json" to fabricJson(
+					"addon",
+					depends = """{"minecraft":"*","fabricloader":"*","loadeddep":"*","siblingdep":"*"}""",
+				),
+			),
+		)
+
+		assertNull(ModProblemScanner.validateDrop(jar, setOf("loadeddep"), setOf("siblingdep")))
+	}
+
+	@Test
+	fun validateDropReportsWrongLoaderJar() {
+		val jar = modsDir.resolve("neoforge.jar")
+		writeJar(jar, mapOf("META-INF/neoforge.mods.toml" to "modLoader=\"javafml\""))
+
+		assertEquals(
+			ModProblem(ModProblem.Kind.WRONG_LOADER, "neoforge.jar"),
+			ModProblemScanner.validateDrop(jar, emptySet(), emptySet()),
+		)
+	}
+
+	@Test
+	fun validateDropReportsMissingDependency() {
+		val jar = modsDir.resolve("needsdep.jar")
+		writeJar(jar, mapOf("fabric.mod.json" to fabricJson("needsdep", depends = """{"missingdep":"*"}""")))
+
+		assertEquals(
+			ModProblem(ModProblem.Kind.MISSING_DEPENDENCY, "needsdep.jar", modId = "needsdep", missingId = "missingdep"),
+			ModProblemScanner.validateDrop(jar, emptySet(), emptySet()),
+		)
+	}
+
+	@Test
+	fun validateDropReportsInvalidJar() {
+		val jar = modsDir.resolve("broken.jar")
+		Files.createDirectories(modsDir)
+		Files.write(jar, byteArrayOf(1, 2, 3, 4))
+
+		assertEquals(
+			ModProblem(ModProblem.Kind.INVALID, "broken.jar"),
+			ModProblemScanner.validateDrop(jar, emptySet(), emptySet()),
+		)
 	}
 
 	private fun fabricJson(id: String, depends: String = "{}", provides: String = "[]") =
