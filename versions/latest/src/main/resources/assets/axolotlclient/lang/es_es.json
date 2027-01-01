@@ -467,6 +467,7 @@
 	"imperium.theme.active": "Activo",
 	"imperium.toast.enabled": "Activado",
 	"imperium.toast.disabled": "Desactivado",
+	"imperium.module.error.disabled": "Tuvo un error y se desactivó",
 	"imperium.mods.tag.core": "Core",
 	"imperium.mods.tag.rendering": "Rendering",
 	"imperium.mods.tag.utility": "Utility",

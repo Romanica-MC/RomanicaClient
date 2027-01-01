@@ -48,6 +48,7 @@ import io.github.axolotlclient.modules.tnttime.TntTime
 import io.github.axolotlclient.modules.zoom.Zoom
 import io.github.axolotlclient.util.FeatureDisablerCommon
 import io.github.axolotlclient.util.Logger
+import io.github.axolotlclient.util.ModuleErrorGuard
 import io.github.axolotlclient.util.OSUtil
 import io.github.axolotlclient.util.compat.BetterTabCompat
 import io.github.axolotlclient.util.notifications.NotificationProvider
@@ -156,7 +157,15 @@ abstract class AxolotlClientCommon {
 
         Events.TICK.register(Runnable {
             AxoProfiler.get().`br$push`("ImperiumClient")
-            modules.forEach(Module::tick)
+            for (module in modules) {
+                ModuleErrorGuard.runGuarded(
+                    "module/" + module.getErrorKey(),
+                    module.getErrorName(),
+                    { module.disableOnError() },
+                    { name -> notificationProvider.addStatus(name, "imperium.module.error.disabled") },
+                    { msg, t -> logger.warn(msg, t) },
+                ) { module.tick() }
+            }
             AxoProfiler.get().`br$pop`()
         })
 
