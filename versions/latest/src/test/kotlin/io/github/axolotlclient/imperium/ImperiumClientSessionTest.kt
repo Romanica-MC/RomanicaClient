@@ -107,6 +107,30 @@ class ImperiumClientSessionTest {
 	}
 
 	@Test
+	fun typedPerksPayloadUpdatesRankWithoutTouchingGrants() {
+		grantBaseline()
+		session.applyFeatures("{\"type\":\"perks\",\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"theme_marble\"]}")
+		assertBaselineIntact("an explicitly typed perks packet")
+		assertEquals("EQUES", session.getRank(), "a typed perks packet must update the rank")
+		assertTrue(session.hasPerk("theme_marble"), "a typed perks packet must unlock its perks")
+	}
+
+	@Test
+	fun unknownPayloadsAreNoOpsAndNeverWipeGrants() {
+		grantBaseline()
+		val unknown = listOf(
+			"{\"type\":\"announcement\",\"message\":\"hello\"}" to "unknown payload type",
+			"{\"type\":\"perks\"}" to "perks type without a rank",
+			"{\"unknown\":true}" to "payload with no type and no grant fields",
+			"{\"version\":1}" to "payload with only a version"
+		)
+		for ((payload, what) in unknown) {
+			session.applyFeatures(payload)
+			assertBaselineIntact(what)
+		}
+	}
+
+	@Test
 	fun resetClearsRankAndPerks() {
 		session.applyFeatures("{\"version\":1,\"rank\":\"EQUES\",\"perks\":[\"waypoints_extra\"]}")
 		session.reset()
