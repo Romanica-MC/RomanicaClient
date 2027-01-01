@@ -25,7 +25,7 @@ If you couldn't verify something, write **"Not verified: <what and why>"** in th
 
 ## Where the work is
 
-- Current priorities, in order: **RomanicaClient#12** (latest comment). Read it before starting anything new.
+- Current priorities, in order: **plugin/server, backend and frontend work** before anything else (client, launcher, resource pack, growth and Discord come after). Owner, 2026-12-31.
 - Deploy and release only from the default branch (`main`/`master`). Branches that drift from it ship without its fixes.
 
 ## Finish the job
