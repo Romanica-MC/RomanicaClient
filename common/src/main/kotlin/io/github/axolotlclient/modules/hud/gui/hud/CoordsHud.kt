@@ -37,6 +37,7 @@ import io.github.axolotlclient.bridge.util.AxoI18n
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.hud.gui.layout.AnchorPoint
+import io.github.axolotlclient.modules.hud.util.DimensionCoordinates
 import io.github.axolotlclient.modules.hud.util.DrawPosition
 import io.github.axolotlclient.util.ClientColors
 
@@ -129,19 +130,20 @@ class CoordsHud : TextHudEntry(79, 31, true) {
             if (showNetherConversions.get() && (isNether || isOverworld)) {
                 val name = AxoI18n.translate(if (isNether) "coordshud.dimension.overworld" else "coordshud.dimension.nether")
                 val factor = if (isNether) 8f else 1 / 8f
+                val converted = DimensionCoordinates.convert(playerPos, factor)
                 currPos = xStart
                 currPos = context.`br$drawString`(name + del, currPos, pos.y() + 2, firstColor.get(), shadow.get())
                 if (displayAxis.get()) {
                     currPos = context.`br$drawString`("XYZ" + del, currPos, pos.y() + 2, firstColor.get(), shadow.get())
                 }
                 currPos = context.`br$drawString`(
-                    format.format(playerPos.x * factor), currPos, pos.y() + 2, secondColor.get(), shadow.get()
+                    format.format(converted.x), currPos, pos.y() + 2, secondColor.get(), shadow.get()
                 )
                 currPos = context.`br$drawString`(
-                    format.format(playerPos.y * factor), currPos, pos.y() + 2, secondColor.get(), shadow.get()
+                    format.format(converted.y), currPos, pos.y() + 2, secondColor.get(), shadow.get()
                 )
                 currPos = context.`br$drawString`(
-                    format.format(playerPos.z * factor), currPos, pos.y() + 2, secondColor.get(), shadow.get()
+                    format.format(converted.z), currPos, pos.y() + 2, secondColor.get(), shadow.get()
                 )
                 width = maxOf(width, currPos - pos.x() + 2)
                 height += 10
@@ -179,24 +181,25 @@ class CoordsHud : TextHudEntry(79, 31, true) {
                 val name = AxoI18n.translate(if (isNether) "coordshud.dimension.overworld" else "coordshud.dimension.nether")
                 val offset = context.`br$getFont`().`br$getWidth`(name + del)
                 val factor = if (isNether) 8f else 1 / 8f
+                val converted = DimensionCoordinates.convert(playerPos, factor)
                 nextX = context.`br$drawString`(name + del + "X" + del, xStart, yEnd, firstColor.get(), shadow.get())
                 xEnd = maxOf(
                     xEnd,
-                    context.`br$drawString`(format.format(playerPos.x * factor), nextX, yEnd, secondColor.get(), shadow.get()) + 4
+                    context.`br$drawString`(format.format(converted.x), nextX, yEnd, secondColor.get(), shadow.get()) + 4
                 )
                 yEnd += 10
 
                 nextX = context.`br$drawString`("Y" + del, xStart + offset, yEnd, firstColor.get(), shadow.get())
                 xEnd = maxOf(
                     xEnd,
-                    context.`br$drawString`(format.format(playerPos.y * factor), nextX, yEnd, secondColor.get(), shadow.get()) + 4
+                    context.`br$drawString`(format.format(converted.y), nextX, yEnd, secondColor.get(), shadow.get()) + 4
                 )
                 yEnd += 10
 
                 nextX = context.`br$drawString`("Z" + del, xStart + offset, yEnd, firstColor.get(), shadow.get())
                 xEnd = maxOf(
                     xEnd,
-                    context.`br$drawString`(format.format(playerPos.z * factor), nextX, yEnd, secondColor.get(), shadow.get()) + 4
+                    context.`br$drawString`(format.format(converted.z), nextX, yEnd, secondColor.get(), shadow.get()) + 4
                 )
                 yEnd += 10
             }

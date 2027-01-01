@@ -82,4 +82,25 @@ object ClearWater {
         }
         return Mth.clamp(AxolotlClient.config().waterOverlayTransparency.get() / 100.0f, 0.0f, 1.0f)
     }
+
+    /**
+     * clear_water/disable_lava_fog: when clear_water is on and this option is set, the
+     * lava fog is pushed out towards the render distance like the underwater fog
+     * (FogData currently carries a single environmental fog, so both liquids share
+     * it; wiring the lava-specific fog is left to the owner-PC render test).
+     */
+    @JvmStatic
+    fun shouldDisableLavaFog(): Boolean =
+        AxolotlClient.config().clearWater.get() && AxolotlClient.config().clearWaterDisableLavaFog.get()
+
+    /**
+     * clear_water/lava_overlay_transparency: alpha of the lava screen overlay quad.
+     */
+    @JvmStatic
+    fun lavaOverlayAlpha(vanillaAlpha: Float): Float {
+        if (!AxolotlClient.config().clearWater.get()) {
+            return vanillaAlpha
+        }
+        return Mth.clamp(AxolotlClient.config().lavaOverlayTransparency.get() / 100.0f, 0.0f, 1.0f)
+    }
 }

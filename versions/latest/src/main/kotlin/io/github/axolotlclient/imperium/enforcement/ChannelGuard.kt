@@ -105,6 +105,158 @@ object ChannelGuard {
 		return kept
 	}
 
+	/**
+	 * True for the raw vanilla register/unregister announcement ids. Vanilla 26.x carries no
+	 * typed payload class for these — a mod speaking the old plugin-messaging protocol sends a
+	 * custom payload on `minecraft:register` whose body is the NUL-separated channel list.
+	 * The `minecraft` namespace is allowlisted (brand etc.), so without this check such a
+	 * payload would announce third-party channels unfiltered.
+	 */
+	@JvmStatic
+	fun isRawRegisterChannel(channel: String?): Boolean {
+		if (channel == null) {
+			return false
+		}
+		val normalized = channel.lowercase(Locale.ROOT)
+		return normalized == "minecraft:register" || normalized == "minecraft:unregister"
+	}
+
+	/**
+	 * Filters a raw register/unregister body (UTF-8 channel names, each NUL-terminated — the
+	 * vanilla/Bukkit plugin-messaging format) to the channels [keep] accepts.
+	 *
+	 * @return the same array when nothing needed filtering (or nothing parseable was found —
+	 *         fail-open); a rebuilt body with the refused names removed; `null` when every
+	 *         announced channel was refused (suppress the whole announcement).
+	 */
+	@JvmStatic
+	@JvmOverloads
+	fun filterRawRegisterBytes(bytes: ByteArray, keep: (String) -> Boolean = ::isChannelAllowed): ByteArray? {
+		if (bytes.isEmpty()) {
+			return bytes
+		}
+		val names = String(bytes, Charsets.UTF_8).split('\u0000').filter { it.isNotBlank() }
+		if (names.isEmpty()) {
+			return bytes
+		}
+		val kept = names.filter { keep(it) }
+		if (kept.size == names.size) {
+			return bytes
+		}
+		if (kept.isEmpty()) {
+			return null
+		}
+		val rebuilt = StringBuilder()
+		for (name in kept) {
+			rebuilt.append(name)
+			rebuilt.append('\u0000')
+		}
+		return rebuilt.toString().toByteArray(Charsets.UTF_8)
+	}
+
+	/** Zero-arg accessors a raw-bytes payload may expose its body through, tried in order. */
+	private val RAW_BYTES_ACCESSORS = listOf("data", "bytes", "raw", "contents", "payload")
+
+	/**
+	 * Filters a raw register/unregister payload (any payload class on a
+	 * [isRawRegisterChannel] id that exposes its body as a `ByteArray`) to the channels
+	 * [keep] accepts, rebuilding the payload with the filtered body.
+	 *
+	 * @return the same instance when nothing needed filtering or when the reflective rebuild
+	 *         is unavailable (fail-open: a payload shape we cannot read narrows nothing, and
+	 *         the failure is reported once via [isRegisterRebuildBroken]); a rebuilt payload
+	 *         when some channels were removed; `null` when the filtered set is empty.
+	 */
+	@JvmStatic
+	@JvmOverloads
+	fun filterRawRegisterPayload(payload: Any, keep: (String) -> Boolean = ::isChannelAllowed): Any? {
+		try {
+			val payloadClass = payload.javaClass
+			var accessor: java.lang.reflect.Method? = null
+			for (name in RAW_BYTES_ACCESSORS) {
+				try {
+					val candidate = payloadClass.getMethod(name)
+					if (candidate.returnType == ByteArray::class.java) {
+						accessor = candidate
+						break
+					}
+				} catch (ignored: NoSuchMethodException) {
+					// Try the next documented accessor shape.
+				}
+			}
+			if (accessor == null) {
+				registerRebuildBroken = true
+				return payload
+			}
+			val bytes = accessor.invoke(payload) as ByteArray
+			val filtered = filterRawRegisterBytes(bytes, keep) ?: return null
+			if (filtered === bytes) {
+				return payload
+			}
+			return rebuildRawPayload(payload, payloadClass, filtered) ?: payload
+		} catch (failure: ReflectiveOperationException) {
+			registerRebuildBroken = true
+			return payload
+		} catch (failure: LinkageError) {
+			registerRebuildBroken = true
+			return payload
+		} catch (failure: ClassCastException) {
+			registerRebuildBroken = true
+			return payload
+		}
+	}
+
+	/**
+	 * Rebuilds a raw-bytes payload around [filtered]: tries each constructor whose parameters
+	 * are drawn from (byte[], Identifier, String, int) — the shapes a register payload may
+	 * carry (type id, protocol string, version) — filling non-body parameters from the
+	 * payload's own `type().id()` / `protocol()` / `version()` accessors when present.
+	 * Returns null (and marks the rebuild broken) when no constructor can be satisfied.
+	 */
+	private fun rebuildRawPayload(payload: Any, payloadClass: Class<*>, filtered: ByteArray): Any? {
+		for (constructor in payloadClass.constructors) {
+			val params = constructor.parameterTypes
+			if (params.count { it == ByteArray::class.java } != 1) {
+				continue
+			}
+			try {
+				val args = arrayOfNulls<Any?>(params.size)
+				var satisfiable = true
+				for (i in params.indices) {
+					val param = params[i]
+					args[i] = when {
+						param == ByteArray::class.java -> filtered
+						param == String::class.java -> invokeOrNull(payload, "protocol") ?: ""
+						param == Int::class.javaPrimitiveType -> invokeOrNull(payload, "version") ?: 1
+						else -> typeIdOrNull(payload) ?: run { satisfiable = false; null }
+					}
+					if (!satisfiable) break
+				}
+				if (satisfiable) {
+					return constructor.newInstance(*args)
+				}
+			} catch (failure: ReflectiveOperationException) {
+				// Try the next constructor shape.
+			} catch (failure: LinkageError) {
+				// Try the next constructor shape.
+			}
+		}
+		registerRebuildBroken = true
+		return null
+	}
+
+	private fun invokeOrNull(target: Any, method: String): Any? =
+		try {
+			target.javaClass.getMethod(method).invoke(target)
+		} catch (failure: ReflectiveOperationException) {
+			null
+		}
+
+	private fun typeIdOrNull(payload: Any): Any? {
+		val type = invokeOrNull(payload, "type") ?: return null
+		return invokeOrNull(type, "id")
+	}
+
 	/** True when the reflective Fabric register rebuild has failed at least once (test hook). */
 	@JvmStatic
 	fun isRegisterRebuildBroken(): Boolean = registerRebuildBroken

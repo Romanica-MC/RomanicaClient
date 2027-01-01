@@ -29,6 +29,11 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.ToastManager;
+
+import java.util.Deque;
+import java.util.List;
 
 /**
  * Wave 5 hitboxes: the keybind toggle flips the module in-game, and with a mob plus a dropped
@@ -59,10 +64,16 @@ public class HitboxesGameTest implements FabricClientGameTest {
 				KeyMapping.resetMapping();
 			});
 			context.waitTicks(2);
+			int toastsBefore = context.computeOnClient(HitboxesGameTest::toastCount);
 			context.getInput().pressKey(InputConstants.KEY_H);
 			context.waitTicks(5);
 			check(context.computeOnClient(mc -> Hitboxes.getInstance().enabled.get()),
 				"the hitboxes keybind must toggle the module on");
+
+			// The toggle must also surface a status toast (issue #157 / ModuleToggleToast).
+			int toastsAfterOn = context.computeOnClient(HitboxesGameTest::toastCount);
+			check(toastsAfterOn > toastsBefore,
+				"toggling hitboxes on must show a status toast");
 
 			// Frames with the boxes in view; F3 is not involved anywhere.
 			context.takeScreenshot("hitboxes-first-person");
@@ -81,6 +92,9 @@ public class HitboxesGameTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			check(!context.computeOnClient(mc -> Hitboxes.getInstance().enabled.get()),
 				"the hitboxes keybind must toggle the module off");
+			int toastsAfterOff = context.computeOnClient(HitboxesGameTest::toastCount);
+			check(toastsAfterOff > toastsAfterOn,
+				"toggling hitboxes off must show a status toast");
 			context.takeScreenshot("hitboxes-off");
 		} finally {
 			context.runOnClient(mc -> Hitboxes.getInstance().enabled.set(false));
@@ -91,5 +105,29 @@ public class HitboxesGameTest implements FabricClientGameTest {
 		if (!condition) {
 			throw new AssertionError(message);
 		}
+	}
+
+	private static int toastCount(Minecraft mc) {
+		// Count queued/visible toast entries. The toggle handler enqueues a status toast
+		// (issue #157); an increase proves the toast was surfaced.
+		ToastManager manager = mc.gui.toastManager();
+		int count = 0;
+		for (var field : ToastManager.class.getDeclaredFields()) {
+			if (!List.class.isAssignableFrom(field.getType()) && !Deque.class.isAssignableFrom(field.getType())) {
+				continue;
+			}
+			try {
+				field.setAccessible(true);
+				Object value = field.get(manager);
+				if (value instanceof List<?> list) {
+					count += list.size();
+				} else if (value instanceof Deque<?> deque) {
+					count += deque.size();
+				}
+			} catch (ReflectiveOperationException ignored) {
+				// Skip inaccessible fields.
+			}
+		}
+		return count;
 	}
 }

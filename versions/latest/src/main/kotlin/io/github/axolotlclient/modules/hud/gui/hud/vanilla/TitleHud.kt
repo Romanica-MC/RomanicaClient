@@ -140,6 +140,13 @@ class TitleHud : TextHudEntry(200, 31, false) {
         val hasSubtitle = subtitleText.string.isNotEmpty()
         val color = colorWithAlpha(alpha)
 
+        if (renderBackgroundOption.get() && (hasTitle || hasSubtitle)) {
+            graphics.`br$fillRect`(
+                contentPos.x().toInt(), contentPos.y().toInt(), getContentWidth(), getHeight(),
+                BACKGROUND_COLOR
+            )
+        }
+
         // Scaled draws go through the context matrix stack: scale, draw centered at the
         // anchor, restore. Each line wraps at contentWidth/scale so the scaled result stays
         // inside the entry; the subtitle renders at half the title's scale below it.
@@ -257,6 +264,12 @@ class TitleHud : TextHudEntry(200, 31, false) {
     }
 
     override fun renderPlaceholderComponent(graphics: AxoRenderContext, delta: Float) {
+        if (renderBackgroundOption.get()) {
+            graphics.`br$fillRect`(
+                contentPos.x().toInt(), contentPos.y().toInt(), getContentWidth(), getHeight(),
+                BACKGROUND_COLOR
+            )
+        }
         val baseX = (contentPos.x() + (getContentWidth() / 2f).roundToInt()).toInt()
         val y = contentPos.y().toInt()
         graphics.`br$drawString`(PLACEHOLDER_TITLE, baseX - mc.font.width(PLACEHOLDER_TITLE) / 2, y, -1, false)
@@ -289,5 +302,9 @@ class TitleHud : TextHudEntry(200, 31, false) {
         val ID: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "titlehud")
         private const val PLACEHOLDER_TITLE = "Title"
         private const val PLACEHOLDER_SUBTITLE = "Subtitle"
+
+        // BoxHudEntry's default background tint; this entry opts out of the base
+        // background machinery (backgroundAllowed = false), keeping its own toggle.
+        private const val BACKGROUND_COLOR = 0x64000000
     }
 }

@@ -149,7 +149,7 @@ class EmoteWheelScreen(private val keybind: KeyMapping, emotes: List<Emote>) :
 			graphics.fill(x + 3, y + 3, x + 5, y + 5, emote.color())
 			graphics.fill(x + 3, y + 3, x + 5, y + 4, 0x55FFFFFF) // catch-light on the pip's top edge
 			// engraved initial of the emote name
-			val initial = emote.name().substring(0, 1).uppercase(Locale.ROOT)
+			val initial = Emotes.displayNameFor(emote).substring(0, 1).uppercase(Locale.ROOT)
 			CarvedTheme.engravedText(
 				graphics, font, initial,
 				x + SLOT_SIZE / 2 - font.width(initial) / 2, y + SLOT_SIZE / 2 - 4,
@@ -161,7 +161,7 @@ class EmoteWheelScreen(private val keybind: KeyMapping, emotes: List<Emote>) :
 		val hx = centerX() - HUB_SIZE / 2
 		val hy = centerY() - HUB_SIZE / 2
 		CarvedTheme.carvedPanel(graphics, hx, hy, HUB_SIZE, HUB_SIZE)
-		val label = if (selected >= 0) emotes[selected].name().uppercase(Locale.ROOT)
+		val label = if (selected >= 0) Emotes.displayNameFor(emotes[selected]).uppercase(Locale.ROOT)
 		else Component.translatable("imperiumclient.emotes.title").string.uppercase(Locale.ROOT)
 		val maxW = HUB_SIZE - 12
 		val fitted = fitCaps(label, maxW)

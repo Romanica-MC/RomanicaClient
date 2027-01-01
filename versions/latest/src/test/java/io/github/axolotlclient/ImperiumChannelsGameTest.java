@@ -28,6 +28,8 @@ import io.github.axolotlclient.imperium.BoostRegistry;
 import io.github.axolotlclient.imperium.ImperiumChannels;
 import io.github.axolotlclient.imperium.LegionStateRegistry;
 import io.github.axolotlclient.imperium.ServerCooldownsRegistry;
+import io.github.axolotlclient.imperium.emotes.EmoteDispatch;
+import io.github.axolotlclient.imperium.emotes.LocalEmoteDispatcher;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -55,6 +57,27 @@ public class ImperiumChannelsGameTest implements FabricClientGameTest {
 		boostsReplaceSemantics();
 		cooldownsExpiryAnchors();
 		malformedPacketsAreDropped();
+		disconnectResetsSessionState();
+	}
+
+	private void disconnectResetsSessionState() {
+		try {
+			ImperiumChannels.applyLegion(new String(LEGION_FULL, StandardCharsets.UTF_8));
+			EmoteDispatch.set(emote -> {
+			});
+			check(LegionStateRegistry.get() != null, "precondition: legion state present before disconnect");
+			check(!(EmoteDispatch.get() instanceof LocalEmoteDispatcher),
+				"precondition: a foreign emote dispatcher is installed");
+
+			ImperiumChannels.handleDisconnect();
+
+			check(LegionStateRegistry.get() == null, "disconnect clears the legion state");
+			check(EmoteDispatch.get() instanceof LocalEmoteDispatcher,
+				"disconnect resets the emote dispatcher to the local one");
+		} finally {
+			EmoteDispatch.reset();
+			LegionStateRegistry.clear();
+		}
 	}
 
 	private void codecDecodesBareUtf8PerChannel() {

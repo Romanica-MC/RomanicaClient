@@ -67,8 +67,11 @@ class MediaStatus(
 	/** True when this status would draw pixels: a track name and a non-negative length. */
 	fun playable(): Boolean = track.isNotEmpty() && lengthMs > 0
 
+	/** Precomputed at construction: the HUD asks every frame and this snapshot never changes. */
+	private val computedTitleLine: String = if (this.artist.isEmpty()) this.track else "${this.track} — ${this.artist}"
+
 	/** "track — artist" (em dash), or just the track when the artist is unknown. */
-	fun titleLine(): String = if (artist.isEmpty()) track else "$track — $artist"
+	fun titleLine(): String = computedTitleLine
 
 	/**
 	 * The playback position at `nowMs`: advanced from the fetch-time position while

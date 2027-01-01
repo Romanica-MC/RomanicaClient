@@ -9,9 +9,9 @@ markers). What ships here:
 | Piece | Where | Status |
 |---|---|---|
 | Legion status HUD | `LegionHud` (`imperiumclient:legionhud`) | shell — fed by `LegionStateRegistry`, invisible until the server channel exists |
-| Breadcrumbs | `BreadcrumbsHud` (`imperiumclient:breadcrumbshud`) + `BreadcrumbManager` | done — keybind drop/clear, per-dimension persistence, age labels, auto-expire |
+| Breadcrumbs | `BreadcrumbsHud` (`imperiumclient:breadcrumbshud`) + `BreadcrumbManager` | done — keybind drop/clear, per-server/world + per-dimension persistence, age labels, auto-expire |
 | Explosion boxes | `ExplosionBoxes` + `ExplosionBoxRendererMixin` | done — translucent blast-radius cube for the TNT fuse duration |
-| Cannon playback/view | — | **out of scope this pass**: needs physics prediction (see below) |
+| Cannon playback/view | `CannonTrajectory` + `TntTrajectory` + `TntFlightRecorder` | done — predicted TNT arc while holding TNT and for live primed TNT, with a blast box at the predicted landing site; frame-stepped playback wired (keybinds start/stop, next/previous, reset; selected frame renders as ghost markers; cached HUD line) |
 | Patchcrumbs (siege markers) | — | not built; when sieges exist server-side they can ride the breadcrumb mechanism |
 
 ## Legion status HUD (the shell)
@@ -35,8 +35,10 @@ record LegionState(String name, int onlineMembers, int totalMembers, long power,
   at your feet; `key.legions.breadcrumbs_clear` (unbound by default) clears all.
 - Persistence reuses the WaypointManager serialization pattern in a **separate** blob: a
   `breadcrumbs_data` `StringOption` inside the module config holds a JSON array of
-  `{"name","x","y","z","dimension","droppedAt"}` — per-dimension, profile-aware for free,
-  and waypoints files are untouched.
+  `{"name","x","y","z","dimension","droppedAt","scope"}` — keyed by server address
+  (`server:<ip>`) or singleplayer world (`singleplayer:<levelId>`) plus dimension,
+  profile-aware for free, and waypoints files are untouched. Pre-scope blobs (no
+  `scope` member) are ignored on load rather than attributed to a server.
 - HUD rows are WaypointsHud-style distance labels with age: `1 42m 5m ago`, plus the same
   rotating direction arrow.
 - Auto-expire: never / 5 / 15 / 60 minutes (default 15). Expiry is enforced lazily by the
@@ -88,13 +90,15 @@ change — populating the registry is the entire integration.
 ## Next steps
 
 - **Cannon playback/view (TNT trajectory preview): built** (`CannonTrajectory` +
-  `TntTrajectory`). The pure integrator runs the exact 26.3 `PrimedTnt` step order
+  `TntTrajectory` + `TntFlightRecorder`). The pure integrator runs the exact 26.3 `PrimedTnt` step order
   (gravity 0.04 before the move, air drag 0.98 after it, stop at the first solid block via
   a world indirection); while the player holds TNT the predicted arc of a launch along the
   look direction (configurable power, for cannon charge) is drawn with the gizmo line
   pipeline, and live primed TNT within range gets its remaining flight + a blast box at the
   predicted landing site (radius taken from `ExplosionBoxes` so the two visual systems
-  merge). Still open from Alpine's cannon_playback: frame-stepped playback of recorded
-  flights and falling-block recording.
+  merge). Frame-stepped playback is wired: start/stop, next, previous and reset keybinds,
+  the selected frame renders as distinct-colour ghost markers through the gizmo pipeline,
+  and the cached HUD line `Frame i/N - X TNT | Y falling blocks` is shown while a recording
+  exists.
 - **Patchcrumbs:** once sieges are observable on the wire, siege markers can reuse
   `BreadcrumbManager` with a dedicated flag and color instead of a parallel list.

@@ -22,9 +22,16 @@
 
 package io.github.axolotlclient;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.axolotlclient.AxolotlClientConfigCommon;
 import io.github.axolotlclient.AxolotlClientConfigCommon.WeatherOverride;
+import io.github.axolotlclient.bridge.Platform;
+import io.github.axolotlclient.bridge.events.Events;
+import io.github.axolotlclient.bridge.key.AxoKey;
 import io.github.axolotlclient.modules.hud.HudManager;
 import io.github.axolotlclient.modules.hud.gui.hud.simple.ToggleSprintHud;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -149,36 +156,123 @@ public class EnvironmentTogglesGameTest implements FabricClientGameTest {
 			hud.setEnabled(true);
 			hud.toggleSneak.set(true);
 			hud.getSneakToggled().set(false);
+			resetDoubleTap(hud);
 			// Bind sneak to J so leftover config in the run directory cannot skew the test.
 			mc.options.keyShift.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_J));
 			KeyMapping.resetMapping();
 		});
 
-		// Two quick presses within the 250 ms window toggle sneaking on.
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(2);
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(2);
-		check(context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()), "a quick double-tap of the sneak key should toggle sneaking on");
+		// Count the KEY_INPUT events the production handler receives, so a pair that only
+		// flips the state by accident (a stale first tap) still fails.
+		AtomicInteger taps = new AtomicInteger();
+		Consumer<AxoKey> tapCounter = key -> taps.incrementAndGet();
+		Events.KEY_INPUT.register(tapCounter);
+		try {
+			// Both taps of a pair happen in one client task. The handler's window is
+			// wall-clock (double_tap_window_ms), so tick-based spacing between taps can
+			// exceed it on a loaded machine (issue #72).
+			taps.set(0);
+			doubleTapSneak(context);
+			check(taps.get() == 2, "both taps of the quick double-tap must register, got " + taps.get());
+			check(waitForSneakToggled(context, true), "a quick double-tap of the sneak key should toggle sneaking on");
 
-		// Another quick double-tap toggles it back off.
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(2);
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(2);
-		check(!context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()), "a second quick double-tap should toggle sneaking off");
+			taps.set(0);
+			doubleTapSneak(context);
+			check(taps.get() == 2, "both taps of the second quick double-tap must register, got " + taps.get());
+			check(waitForSneakToggled(context, false), "a second quick double-tap should toggle sneaking off");
 
-		// Presses further apart than the window must not toggle.
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(10);
-		context.getInput().pressKey(InputConstants.KEY_J);
-		context.waitTicks(2);
-		check(!context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()), "presses outside the double-tap window must not toggle sneaking");
+			// Presses further apart than the window must not toggle: wait on the same
+			// wall clock the handler uses instead of guessing a number of ticks.
+			taps.set(0);
+			long firstTapAt = context.computeOnClient(mc -> {
+				tapSneak(mc);
+				return Platform.getMeasuringTimeMs();
+			});
+			waitPastDoubleTapWindow(context, firstTapAt);
+			tapSneak(context);
+			check(taps.get() == 2, "both slow taps must register, got " + taps.get());
+			check(!context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()), "presses outside the double-tap window must not toggle sneaking");
+		} finally {
+			Events.KEY_INPUT.unregister(tapCounter);
+			context.runOnClient(mc -> {
+				resetDoubleTap(toggleSprintHud());
+				mc.options.keyShift.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_LSHIFT));
+				KeyMapping.resetMapping();
+			});
+		}
+	}
 
+	/** Two taps in one client task, through the same {@link KeyMapping#setDown} seam production listens on. */
+	private static void doubleTapSneak(ClientGameTestContext context) {
 		context.runOnClient(mc -> {
-			mc.options.keyShift.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_LSHIFT));
-			KeyMapping.resetMapping();
+			tapSneak(mc);
+			tapSneak(mc);
 		});
+	}
+
+	private static void tapSneak(ClientGameTestContext context) {
+		context.runOnClient(mc -> tapSneak(mc));
+	}
+
+	private static void tapSneak(Minecraft mc) {
+		mc.options.keyShift.setDown(true);
+		mc.options.keyShift.setDown(false);
+	}
+
+	/** Bounded poll: true as soon as the toggle reaches the expected state, false after 10 s. */
+	private static boolean waitForSneakToggled(ClientGameTestContext context, boolean expected) {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+		while (System.nanoTime() < deadline) {
+			if (context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()) == expected) {
+				return true;
+			}
+			try {
+				Thread.sleep(20);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				return false;
+			}
+		}
+		return context.computeOnClient(mc -> toggleSprintHud().getSneakToggled().get()) == expected;
+	}
+
+	private static void waitPastDoubleTapWindow(ClientGameTestContext context, long firstTapAt) {
+		int window = context.computeOnClient(mc -> doubleTapWindowMs());
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(window + 10_000L);
+		while (Platform.getMeasuringTimeMs() - firstTapAt <= window) {
+			if (System.nanoTime() > deadline) {
+				throw new AssertionError("timed out waiting for the " + window + " ms double-tap window to pass");
+			}
+			try {
+				Thread.sleep(10);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new AssertionError("interrupted while waiting for the double-tap window to pass", e);
+			}
+		}
+	}
+
+	private static int doubleTapWindowMs() {
+		for (var option : toggleSprintHud().getConfigurationOptions()) {
+			if ("double_tap_window_ms".equals(option.getName())) {
+				return (Integer) option.get();
+			}
+		}
+		throw new AssertionError("ToggleSprintHud is missing its double_tap_window_ms option");
+	}
+
+	/**
+	 * The handler remembers the previous tap in a private field that outlives a test run;
+	 * clear it so each pair starts from a known state.
+	 */
+	private static void resetDoubleTap(ToggleSprintHud hud) {
+		try {
+			var field = ToggleSprintHud.class.getDeclaredField("lastSneakTap");
+			field.setAccessible(true);
+			field.setLong(hud, 0L);
+		} catch (ReflectiveOperationException e) {
+			throw new RuntimeException(e);
+		}
 	}
 
 	private void testFlyBoost(ClientGameTestContext context) {

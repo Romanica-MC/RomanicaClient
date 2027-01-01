@@ -25,6 +25,7 @@ package io.github.axolotlclient.imperium
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.github.axolotlclient.AxolotlClientCommon
+import io.github.axolotlclient.imperium.emotes.EmoteDispatch
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
@@ -101,13 +102,22 @@ object ImperiumChannels {
 		}
 
 		// Session state resets with the connection (same hooks ImperiumIntegration uses).
-		ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
-			LegionStateRegistry.clear()
-			BoostRegistry.clear()
-			ServerCooldownsRegistry.clear()
-		}
+		ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> handleDisconnect() }
 
 		AxolotlClientCommon.getInstance().logger.info("Romanica data channels ready (legion/boosts/cooldowns)")
+	}
+
+	/**
+	 * Everything session-scoped the channels fed falls with the connection — including
+	 * the emote dispatcher, so a cosmetics dispatcher installed by one server can
+	 * never leak wheel selections into the next (visible for tests).
+	 */
+	@JvmStatic
+	fun handleDisconnect() {
+		LegionStateRegistry.clear()
+		BoostRegistry.clear()
+		ServerCooldownsRegistry.clear()
+		EmoteDispatch.reset()
 	}
 
 	private fun id(path: String): Identifier = Identifier.fromNamespaceAndPath(NAMESPACE, path)

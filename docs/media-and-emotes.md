@@ -84,12 +84,12 @@ skip controls (the local endpoint is read-only), scrolling text.
 
 | Piece | Path |
 |---|---|
-| Emote record / built-ins / slot parsing | `imperium/emotes/Emote.java`, `Emotes.java` |
-| Dispatcher seam | `imperium/emotes/EmoteDispatcher.java`, `EmoteDispatch.java`, `LocalEmoteDispatcher.java` |
-| Wheel screen (carved radial) | `imperium/emotes/EmoteWheelScreen.java` |
-| Keybind + open tick + config | `imperium/emotes/EmoteWheel.java`, `EmoteWheelConfig.java` |
-| Status snapshot / registry | `imperium/media/MediaStatus.java`, `MediaStatusRegistry.java` |
-| Spotify local parse / poll | `imperium/media/SpotifyLocalStatus.java`, `SpotifyLocalPoller.java` |
-| Media toggle + wave-5 entrypoint | `imperium/media/MediaConfig.java`, `ImperiumMediaInit.java` |
-| HUD entry | `modules/hud/gui/hud/simple/NowPlayingHud.java` |
+| Emote record / built-ins / slot parsing | `imperium/emotes/Emote.kt`, `Emotes.kt` |
+| Dispatcher seam | `imperium/emotes/EmoteDispatcher.kt`, `EmoteDispatch.kt`, `LocalEmoteDispatcher.kt` |
+| Wheel screen (carved radial) | `imperium/emotes/EmoteWheelScreen.kt` |
+| Keybind + open tick + config | `imperium/emotes/EmoteWheel.kt`, `EmoteWheelConfig.kt` |
+| Status snapshot / registry | `imperium/media/MediaStatus.kt`, `MediaStatusRegistry.kt` |
+| Spotify local parse / poll | `imperium/media/SpotifyLocalStatus.kt`, `SpotifyLocalPoller.kt` |
+| Media toggle + wave-5 entrypoint | `imperium/media/MediaConfig.kt`, `ImperiumMediaInit.kt` |
+| HUD entry | `modules/hud/gui/hud/simple/NowPlayingHud.kt` |
 | Tests | `src/test/.../EmoteWheelGameTest.java`, `MediaStatusGameTest.java` |

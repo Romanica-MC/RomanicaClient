@@ -22,8 +22,11 @@
 
 package io.github.axolotlclient;
 
+import java.time.LocalTime;
 import java.util.List;
 
+import io.github.axolotlclient.AxolotlClientConfigCommon.ChatTimestampFormat;
+import io.github.axolotlclient.util.chat.ChatNamePing;
 import io.github.axolotlclient.util.duck.ChatHudExtension;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -34,6 +37,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
 
 /**
@@ -57,15 +61,22 @@ public class ChatGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 
 			timestampsPrefixMessages(context);
+			timestampFormatsAllFour(context);
 			emptyFilterDropsBlankMessages(context);
 			nameHighlightTintsOwnNameGold(context);
+			nameHighlightCoversEverySibling(context);
+			pingIndependentOfHighlightAndOwnMessagesSilent(context);
+			compactChatMergesDuplicates(context);
 			peekKeyExpandsChatHeight(context);
 		} finally {
 			context.runOnClient(mc -> {
 				AxolotlClient.config().chatTimestamps.set(false);
 				AxolotlClient.config().chatEmptyFilter.set(false);
 				AxolotlClient.config().chatNameHighlight.set(false);
+				AxolotlClient.config().chatNamePing.set(false);
+				AxolotlClient.config().compactChat.set(false);
 				AxolotlClient.config().chatPeek.set(false);
+				ChatNamePing.resetPingCountForTests();
 				((KeyMapping) (Object) AxolotlClient.config().peekChatKey).setDown(false);
 			});
 		}
@@ -128,6 +139,103 @@ public class ChatGameTest implements FabricClientGameTest {
 				((KeyMapping) (Object) AxolotlClient.config().peekChatKey).setDown(false);
 			}
 			check(chat.getLinesPerPage() == baseline, "releasing peek must restore unfocused height");
+		});
+	}
+
+	private void timestampFormatsAllFour(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			LocalTime fixed = LocalTime.of(13, 5, 9);
+			check(ChatTimestampFormat.HH_MM.formatter().format(fixed).equals("13:05"),
+				"HH:mm format wrong");
+			check(ChatTimestampFormat.HH_MM_SS.formatter().format(fixed).equals("13:05:09"),
+				"HH:mm:ss format wrong");
+			check(ChatTimestampFormat.HH_MM_12.formatter().format(fixed).equals("1:05 PM"),
+				"h:mm a format wrong");
+			check(ChatTimestampFormat.HH_MM_SS_12.formatter().format(fixed).equals("1:05:09 PM"),
+				"h:mm:ss a format wrong");
+		});
+	}
+
+	private void nameHighlightCoversEverySibling(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			AxolotlClient.config().chatNameHighlight.set(true);
+			AxolotlClient.config().chatNamePing.set(false);
+			String name = mc.getUser().getName();
+			MutableComponent root = Component.literal("head ");
+			root.append(Component.literal(name + " and "));
+			root.append(Component.literal("also " + name));
+			mc.gui.hud.getChat().addClientSystemMessage(root);
+			GuiMessage last = history(mc).getFirst();
+			int gold = countGoldSegments(last.content(), name);
+			check(gold == 2, "both sibling mentions must be tinted gold, got " + gold + " in: " + last.content().getString());
+			AxolotlClient.config().chatNameHighlight.set(false);
+		});
+	}
+
+	private static int countGoldSegments(Component component, String name) {
+		int count = 0;
+		if (component.getString().equals(name)
+			&& TextColor.fromLegacyFormat(ChatFormatting.GOLD).equals(component.getStyle().getColor())) {
+			count++;
+		}
+		for (Component sibling : component.getSiblings()) {
+			count += countGoldSegments(sibling, name);
+		}
+		return count;
+	}
+
+	private void pingIndependentOfHighlightAndOwnMessagesSilent(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			// Highlight OFF: the ping must still fire (issue #8 separates the two options).
+			AxolotlClient.config().chatNameHighlight.set(false);
+			AxolotlClient.config().chatNamePing.set(true);
+			ChatNamePing.resetPingCountForTests();
+			String name = mc.getUser().getName();
+			mc.gui.hud.getChat().addServerSystemMessage(Component.literal("hey " + name + " look"));
+			check(ChatNamePing.pingCountForTests == 1,
+				"a mention with highlight off must still ping, got " + ChatNamePing.pingCountForTests);
+			// Own-format message mentioning myself: never ping.
+			mc.gui.hud.getChat().addClientSystemMessage(Component.literal("<" + name + "> note to self " + name));
+			check(ChatNamePing.pingCountForTests == 1,
+				"own messages must never ping, got " + ChatNamePing.pingCountForTests);
+			// No mention: no ping.
+			mc.gui.hud.getChat().addServerSystemMessage(Component.literal("nothing here"));
+			check(ChatNamePing.pingCountForTests == 1,
+				"messages without the name must not ping, got " + ChatNamePing.pingCountForTests);
+			AxolotlClient.config().chatNamePing.set(false);
+		});
+	}
+
+	private void compactChatMergesDuplicates(ClientGameTestContext context) {
+		context.runOnClient(mc -> {
+			AxolotlClient.config().compactChat.set(true);
+			AxolotlClient.config().chatTimestamps.set(false);
+			ChatComponent chat = mc.gui.hud.getChat();
+			chat.clearMessages(true);
+			// Distinct Component instances with identical visible text must merge (spec:
+			// compare visible text, not object identity), into one line carrying (x3).
+			for (int i = 0; i < 3; i++) {
+				chat.addClientSystemMessage(Component.literal("duplicate probe"));
+			}
+			long probes = history(mc).stream()
+				.filter(m -> m.content().getString().startsWith("duplicate probe")).count();
+			check(probes == 1, "three identical messages must merge into one line, got " + probes);
+			check(history(mc).getFirst().content().getString().equals("duplicate probe (x3)"),
+				"merged line must carry the (x3) counter, got: " + history(mc).getFirst().content().getString());
+			// A different message breaks the streak.
+			chat.addClientSystemMessage(Component.literal("something else"));
+			chat.addClientSystemMessage(Component.literal("duplicate probe"));
+			check(history(mc).getFirst().content().getString().equals("duplicate probe"),
+				"after a different message the same text must start a fresh line, got: "
+					+ history(mc).getFirst().content().getString());
+			// Merging still works with timestamps on (decided on the pre-timestamp text).
+			AxolotlClient.config().chatTimestamps.set(true);
+			chat.addClientSystemMessage(Component.literal("stamped duplicate"));
+			chat.addClientSystemMessage(Component.literal("stamped duplicate"));
+			check(history(mc).getFirst().content().getString().matches("\\[\\d{2}:\\d{2}] stamped duplicate \\(x2\\)"),
+				"stamped duplicates must merge with (x2), got: " + history(mc).getFirst().content().getString());
+			AxolotlClient.config().chatTimestamps.set(false);
+			AxolotlClient.config().compactChat.set(false);
 		});
 	}
 

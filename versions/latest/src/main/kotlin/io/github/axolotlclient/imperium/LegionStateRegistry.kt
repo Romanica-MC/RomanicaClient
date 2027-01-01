@@ -86,33 +86,53 @@ object LegionStateRegistry {
 	 * cadence than the counts.
 	 */
 	@Volatile
-	private var memberNames: Set<String> = emptySet()
+	private var memberLookup: Set<String> = emptySet()
 
-	/** Test-friendly setter; also the exact entry point a future channel receiver will call. */
+	/** Known member usernames for display (original case, in the order received); empty means unknown. */
+	@Volatile
+	private var memberNames: List<String> = emptyList()
+
+	/**
+	 * Test-friendly setter; also the exact entry point a future channel receiver will call.
+	 * A blank name is a malformed push, so the last good snapshot is kept; negative
+	 * counts/power/level are clamped to zero rather than rendered verbatim.
+	 */
 	@JvmStatic
 	fun set(name: String, onlineMembers: Int, totalMembers: Int, power: Long, level: Int) {
-		state = LegionState(name, onlineMembers, totalMembers, power, level)
+		if (name.isBlank()) return
+		state = LegionState(
+			name,
+			onlineMembers.coerceAtLeast(0),
+			totalMembers.coerceAtLeast(0),
+			power.coerceAtLeast(0L),
+			level.coerceAtLeast(0)
+		)
 	}
 
 	/** Replaces the member-name set (API snapshot or a channel full push with names). */
 	@JvmStatic
 	fun setMembers(names: Collection<String>) {
-		memberNames = names.mapTo(HashSet(names.size)) { it.lowercase(Locale.ROOT) }
+		memberNames = names.toList()
+		memberLookup = names.mapTo(HashSet(names.size)) { it.lowercase(Locale.ROOT) }
 	}
 
 	/** True when [username] is a member of the current legion (case-insensitive). */
 	@JvmStatic
-	fun isMember(username: String): Boolean = memberNames.contains(username.lowercase(Locale.ROOT))
+	fun isMember(username: String): Boolean = memberLookup.contains(username.lowercase(Locale.ROOT))
 
-	/** Updates only the fields a delta push carries, keeping the rest of the snapshot. */
+	/** Known member usernames for display, in the order received; empty means unknown. */
+	@JvmStatic
+	fun members(): List<String> = memberNames
+
+	/** Updates only the fields a delta push carries, keeping the rest of the snapshot and clamping negatives. */
 	@JvmStatic
 	fun update(onlineMembers: Int?, power: Long?) {
 		val current = state ?: return // nothing to patch: wait for the next full snapshot
 		state = LegionState(
 			current.name(),
-			onlineMembers ?: current.onlineMembers(),
+			(onlineMembers ?: current.onlineMembers()).coerceAtLeast(0),
 			current.totalMembers(),
-			power ?: current.power(),
+			(power ?: current.power()).coerceAtLeast(0L),
 			current.level()
 		)
 	}
@@ -123,6 +143,7 @@ object LegionStateRegistry {
 	@JvmStatic
 	fun clear() {
 		state = null
-		memberNames = emptySet()
+		memberLookup = emptySet()
+		memberNames = emptyList()
 	}
 }

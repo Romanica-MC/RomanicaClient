@@ -91,10 +91,10 @@ abstract class Options : Module {
     val updateNotifications = BooleanOption("api.update_notifications", false)
 
     @JvmField
-    val displayNotes = BooleanOption("api.display_notes", true)
+    val displayNotes = BooleanOption("api.display_notes", false)
 
     @JvmField
-    val addShortcutButtons = BooleanOption("api.add_shortcut_buttons", true)
+    val addShortcutButtons = BooleanOption("api.add_shortcut_buttons", false)
 
     @JvmField
     val allowFriendsServerJoin = BooleanOption("api.allow_friends_server_join", false)

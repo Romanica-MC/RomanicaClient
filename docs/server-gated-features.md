@@ -9,7 +9,13 @@ anticheat. These modules ship **disabled and locked** and only unlock when the s
 1. A gated module cannot be enabled unless the current server has granted it in this session.
 2. Grants reset on disconnect. Singleplayer counts as granted.
 3. The module shows why it is locked ("This server has not enabled auto-fishing").
-4. ~~The one-time "I will not AFK" acknowledgement Alpine shows is kept, in addition to the grant.~~ **Not implemented** (verified 2026-10-24: zero AFK references in `AutoFish.kt`/`AutoClick.kt`) — Alpine-only; implement it or strike it from the spec when gating work resumes.
+4. The one-time "I will not AFK" acknowledgement is required **in addition to the grant** for
+   `auto_fish`/`auto_click`: the first enable attempt on a server opens the "Read before
+   enabling" dialog (rules text from lang keys, Accept/Cancel); accepting persists the
+   acknowledgement per server address in the client config (`automation_ack.acknowledged_servers`)
+   and enables the module, cancelling leaves it locked. Singleplayer uses a sentinel key.
+   Both modules also **turn off** (not merely pause) on disconnect, on death, and when the
+   game window loses focus — automation never resumes unattended.
 
 ## Protocol
 
@@ -45,6 +51,28 @@ Plugin channel `imperiumclient:features`, server → client, sent after join:
   budgets.
 
 The ImperiumMC plugin sends this from its config; other servers can implement the same channel.
+
+### Rank perks (same channel)
+
+After hello the server also sends the player's donor rank and the client perks it unlocks,
+**before** the features packet:
+
+```json
+{ "version": 1, "rank": "EQUES", "perks": ["waypoints_extra", "theme_marble"] }
+```
+
+- `rank`: the donor tier name. `perks`: client perk ids (convenience/cosmetic only).
+- The client dispatches by payload shape: a payload with a string `rank` updates the
+  session's rank/perks and **never** touches the module grants. It carries no
+  `allow`/`limited`/`deny`, so reading it as a feature grant would replace the grants with
+  an empty set.
+- Validation matches the features packet: rank a non-blank string, perks an array of
+  strings (absent = none), version numeric when present. A malformed rank packet leaves the
+  previous rank, perks and grants intact.
+- A payload may carry an optional string `type` (`"features"` or `"perks"`). Any other
+  type, or an object with none of the grant fields (`allow`/`limited`/`deny`/`limits`) and
+  no `rank`, is an unknown payload and is ignored as a no-op; it never wipes the grants.
+- Rank/perk state resets on disconnect like the grants.
 
 ## Gated module IDs
 

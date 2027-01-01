@@ -38,15 +38,21 @@ import io.github.axolotlclient.util.ItemUtil
  * beyond the shared HUD style block; the inventory is scanned once per tick instead
  * of per frame (ArrowHud pattern).
  */
-class ObsidianCountHud : SimpleTextHudEntry(true) {
+class ObsidianCountHud : SimpleTextHudEntry() {
     private val hideIfEmpty: BooleanOption = DefaultOptions.getHideIfEmpty()
+    private val includeCryingObsidian: BooleanOption = BooleanOption("obsidiancounthud.include_crying", false)
 
     private var count = 0
 
     override fun tickable(): Boolean = true
 
     override fun tick() {
-        count = ItemUtil.getTotal(client, AxoItems.OBSIDIAN)
+        val obsidian = ItemUtil.getTotal(client, AxoItems.OBSIDIAN)
+        count = if (includeCryingObsidian.get()) {
+            obsidian + ItemUtil.getTotal(client, AxoItems.CRYING_OBSIDIAN)
+        } else {
+            obsidian
+        }
     }
 
     override fun render(ctx: AxoRenderContext, delta: Float) {
@@ -70,6 +76,7 @@ class ObsidianCountHud : SimpleTextHudEntry(true) {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(hideIfEmpty)
+        options.add(includeCryingObsidian)
         return options
     }
 

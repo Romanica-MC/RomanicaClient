@@ -25,7 +25,7 @@ each page at 1920×1080 with headless Chrome.
 - **Account switcher:** top-left, 20 px inset, radius 30, padding 8×15. Skin head 36 px (radius 8), name 14 bold, subtitle 11, `unfold_more` chevron.
 - **Top-right buttons:** 40 px circles, 10 px gap, 1 px border, blur 8.
   - Hover scales to 1.1 and shows an uppercase 10 px label underneath.
-  - Order: Modules, Imperium Client, imperiummc.net, Store, Discord, vanilla menu.
+  - Order: Modules, Imperium Client, romanica.net, Store, Discord, vanilla menu.
 - **Centre column:** 12 px gap. Emblem 250 px, wordmark 38–40 px.
 - **Buttons:** 400×50, radius 12, 3 px border, blur 8, text 18 bold.
   - Hover: control-hover fill, 40 px glow, scale 1.033. Press: 0.966.
@@ -71,7 +71,12 @@ each page at 1920×1080 with headless Chrome.
 `--color-layer`, `--color-panel-base`, `--color-primary`, `--color-accent`, `--color-text-accent`,
 `--color-overlay-control`, `--color-overlay-border`, `--color-overlay-glow` …), so a theme is a single token
 file. Ship Romanica as the default, and keep a vanilla-neutral dark theme as the alternative. In the client,
-these become one Kotlin `ImperiumTheme` object loaded from `assets/imperiumclient/themes/*.json`.
+this is the theme token system (issue #176): `ThemeTokens` holds the canonical token ids and the default
+Imperial values, `ImperiumTheme` resolves every colour constant from the active theme's tokens, and themes
+are JSON files under `config/imperiumclient/themes/`, one file per theme (`imperial.json`, `dark.json`,
+`light.json` are materialized on first run; custom themes are created from the Imperial defaults). The
+selection is persisted next to them and applied on client init. The Themes screen (pause screen button)
+switches themes, edits any token through the colour picker and resets a theme to its defaults.
 
 | Token | Romanica value |
 |---|---|
@@ -117,7 +122,7 @@ Romanica emblem (owner decision, 2026-10-22), replacing the warm bronze-on-basal
 
 | Current | Target |
 |---|---|
-| `mixin/TitleScreenMixin` | Title screen (04), with the vanilla rotating panorama for now and an ImperiumMC panorama later |
+| `mixin/TitleScreenMixin` | Title screen (04), with full-bleed Romanica key art (`textures/gui/title/background.jpg`) and the generated navy fallback |
 | `imperium/menu/ImperiumMenuScreen` | Shell plus module cards (01) |
 | AxolotlClient config screens (`ConfigStyles.createScreen`) | Settings pages inside the shell (02); the old screens only as a hidden fallback |
 | `modules/hud/HudEditScreen` | HUD editor (03) |

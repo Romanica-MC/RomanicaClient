@@ -39,6 +39,9 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.jetbrains.annotations.VisibleForTesting
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.round
 
 /**
  * The HUD editor v2 layer (docs/design/README.md, "HUD editor"): the Imperium-theme skin over
@@ -64,7 +67,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 	constructor(parent: Screen?) : super(parent)
 
 	private var selected: HudEntry? = null
+	private var hoverChromeEntry: HudEntry? = null
 	private var helpOpen = false
+	private var pickerOpen = false
 	private var contextMenu: HudEditorContextMenu? = null
 	private val history = HudEditorHistory()
 
@@ -77,6 +82,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 		if (v2()) {
 			// A window resize invalidates the menu's cached coordinates.
 			contextMenu = null
+			pickerOpen = false
 		}
 	}
 
@@ -122,11 +128,46 @@ class ImperiumHudEditScreen : HudEditScreen {
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
 		if (!v2()) return
+		drawHover(graphics, mouseX, mouseY)
 		drawSelection(graphics, mouseX, mouseY)
+		drawTopHint(graphics)
 		drawSnapHint(graphics)
 		drawToolbar(graphics, mouseX, mouseY)
 		drawHelp(graphics, mouseX, mouseY)
 		contextMenu?.render(graphics, font, mouseX, mouseY)
+		drawPicker(graphics, mouseX, mouseY)
+	}
+
+	/**
+	 * Hover affordance for unselected entries (mockup 03): a 1px bronze outline and a name tag
+	 * above the element. The selected entry keeps the 2px outline and resize handles instead.
+	 */
+	private fun drawHover(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		hoverChromeEntry = null
+		if (isModificationActive()) return
+		val entry = HudManagerCommon.getInstance()!!.getEntryXY(mouseX, mouseY).orElse(null) ?: return
+		if (!entry.isEnabled() || entry === selected) return
+		val b = entry.getTrueBounds()
+		val x0 = b.x() - 1
+		val y0 = b.y() - 1
+		val x1 = b.xEnd() + 1
+		val y1 = b.yEnd() + 1
+		graphics.fill(x0, y0, x1, y0 + 1, Theme.ACCENT)
+		graphics.fill(x0, y1 - 1, x1, y1, Theme.ACCENT)
+		graphics.fill(x0, y0, x0 + 1, y1, Theme.ACCENT)
+		graphics.fill(x1 - 1, y0, x1, y1, Theme.ACCENT)
+
+		val label = entry.getName()
+		val tagW = font.width(label) + TAG_PAD * 2
+		val tagH = font.lineHeight + TAG_PAD_Y * 2
+		val tagX = (b.x() + b.width() / 2 - tagW / 2).coerceIn(0, (width - tagW).coerceAtLeast(0))
+		// Above the element, or below it when the element touches the top edge.
+		val above = b.y() - tagH - TAG_GAP
+		val tagY = if (above >= 0) above else b.yEnd() + TAG_GAP
+		Theme.roundRect(graphics, tagX, tagY, tagW, tagH, Theme.OVERLAY_CONTROL, tagH / 2f)
+		Theme.roundOutline(graphics, tagX, tagY, tagW, tagH, Theme.OVERLAY_BORDER, tagH / 2f)
+		graphics.text(font, label, tagX + TAG_PAD, tagY + TAG_PAD_Y, Theme.OVERLAY_TEXT, false)
+		hoverChromeEntry = entry
 	}
 
 	/** 2px bronze outline plus 10px square handles on the corners and edge midpoints. */
@@ -134,14 +175,17 @@ class ImperiumHudEditScreen : HudEditScreen {
 		val entry = selected ?: return
 		if (!entry.isEnabled()) return
 		val b = entry.getTrueBounds()
-		val x0 = b.x() - 2
-		val y0 = b.y() - 2
-		val x1 = b.xEnd() + 2
-		val y1 = b.yEnd() + 2
-		graphics.fill(x0, y0, x1, y0 + 2, Theme.ACCENT)
-		graphics.fill(x0, y1 - 2, x1, y1, Theme.ACCENT)
-		graphics.fill(x0, y0, x0 + 2, y1, Theme.ACCENT)
-		graphics.fill(x1 - 2, y0, x1, y1, Theme.ACCENT)
+		val pad = 4
+		val x0 = b.x() - pad
+		val y0 = b.y() - pad
+		val w = b.width() + pad * 2
+		val h = b.height() + pad * 2
+		val r = 14f
+		// Soft glow behind the frame.
+		Theme.roundRect(graphics, x0 - 4, y0 - 4, w + 8, h + 8, Theme.OVERLAY_GLOW, r + 4f)
+		// Rounded gold frame.
+		Theme.roundOutline(graphics, x0, y0, w, h, Theme.ACCENT, r)
+		Theme.roundOutline(graphics, x0 + 1, y0 + 1, w - 2, h - 2, Theme.ACCENT_HOT, r - 1f)
 		val midX = b.x() + b.width() / 2
 		val midY = b.y() + b.height() / 2
 		drawHandle(graphics, b.x(), b.y(), mouseX, mouseY)
@@ -158,9 +202,23 @@ class ImperiumHudEditScreen : HudEditScreen {
 	private fun drawHandle(graphics: GuiGraphicsExtractor, cx: Int, cy: Int, mouseX: Int, mouseY: Int) {
 		val x = cx - HANDLE / 2
 		val y = cy - HANDLE / 2
-		graphics.fill(x, y, x + HANDLE, y + HANDLE, Theme.FIELD)
+		val r = HANDLE / 2f
+		Theme.roundRect(graphics, x, y, HANDLE, HANDLE, Theme.FIELD, r)
 		val hovered = mouseX >= x - 1 && mouseX < x + HANDLE + 1 && mouseY >= y - 1 && mouseY < y + HANDLE + 1
-		graphics.fill(x + 1, y + 1, x + HANDLE - 1, y + HANDLE - 1, if (hovered) Theme.TEXT else Theme.ACCENT_HOT)
+		Theme.roundRect(graphics, x + 1, y + 1, HANDLE - 2, HANDLE - 2, if (hovered) Theme.TEXT else Theme.ACCENT_HOT, r - 1f)
+		Theme.roundOutline(graphics, x, y, HANDLE, HANDLE, Theme.ACCENT, r)
+	}
+
+	/** Top hint pill: "Drag to move · Right-click for options · Scroll to scale". */
+	private fun drawTopHint(graphics: GuiGraphicsExtractor) {
+		val text = "Drag to move \u00b7 Right-click for options \u00b7 Scroll to scale"
+		val w = font.width(text) + PILL_PAD * 2
+		val x = width / 2 - w / 2
+		val y = 26
+		val h = 24
+		Theme.roundRect(graphics, x, y, w, h, Theme.OVERLAY_CONTROL, h / 2f)
+		Theme.roundOutline(graphics, x, y, w, h, Theme.OVERLAY_BORDER, h / 2f)
+		graphics.text(font, text, x + PILL_PAD, y + (h - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false)
 	}
 
 	/** The snap hint pill at the top centre while dragging. */
@@ -201,33 +259,48 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	// ── toolbar ───────────────────────────────────────────────────────────────────────────────
 
-	private enum class ChipId { SNAPPING, UNDO, REDO, MODULES, DONE }
+	private enum class ChipId { ADD, SNAPPING, RESET, DONE }
+
+	private enum class ScaleAction { MINUS, PLUS }
 
 	private class Chip(val id: ChipId, val label: String, val x: Int, val y: Int, val w: Int, val enabled: Boolean)
+
+	private class Stepper(val minusX: Int, val valueX: Int, val plusX: Int, val y: Int)
+
+	private class PickerRow(val entry: HudEntry, val y: Int)
+
+	private class PickerLayout(
+		val x: Int, val y: Int, val w: Int, val h: Int,
+		val customY: Int, val rows: List<PickerRow>, val emptyY: Int
+	)
 
 	private val chipY: Int get() = height - TOOLBAR_MARGIN - CHIP_H
 
 	private fun chips(): List<Chip> {
 		var x = TOOLBAR_MARGIN
-		fun next(id: ChipId, key: String, enabled: Boolean = true, dot: Boolean = false): Chip {
-			val label = Component.translatable(key).string
+		fun next(id: ChipId, label: String, enabled: Boolean = true, dot: Boolean = false): Chip {
 			val w = CHIP_PAD * 2 + (if (dot) STATE_DOT + STATE_DOT_GAP else 0) + font.width(label)
 			val chip = Chip(id, label, x, chipY, w, enabled)
 			x += w + CHIP_GAP
 			return chip
 		}
-		return listOf(
-			next(ChipId.SNAPPING, "hud.snapping", dot = true),
-			next(ChipId.UNDO, "imperium.hud_editor.toolbar.undo", enabled = history.canUndo),
-			next(ChipId.REDO, "imperium.hud_editor.toolbar.redo", enabled = history.canRedo),
-			next(ChipId.MODULES, "imperium.hud_editor.toolbar.modules"),
-			next(ChipId.DONE, "imperium.hud_editor.toolbar.done")
-		)
+		val addLabel = "Add element"
+		val snapLabel = Component.translatable("hud.snapping").string
+		val resetLabel = Component.translatable("imperium.hud_editor.toolbar.reset").string
+		val doneLabel = Component.translatable("imperium.hud_editor.toolbar.done").string
+		val chips = mutableListOf<Chip>()
+		chips += next(ChipId.ADD, addLabel)
+		x += stepperWidth() + CHIP_GAP
+		chips += next(ChipId.SNAPPING, snapLabel, dot = true)
+		chips += next(ChipId.RESET, resetLabel)
+		chips += next(ChipId.DONE, doneLabel)
+		return chips
 	}
 
 	private fun drawToolbar(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		val snappingOn = HudManagerCommon.getInstance()!!!!.isSnappingEnabled()
-		for (chip in chips()) {
+		val chipList = chips()
+		for (chip in chipList) {
 			val hovered = chip.enabled && mouseX >= chip.x && mouseX < chip.x + chip.w &&
 				mouseY >= chip.y && mouseY < chip.y + CHIP_H
 			Theme.roundRect(
@@ -240,7 +313,6 @@ class ImperiumHudEditScreen : HudEditScreen {
 			)
 			var tx = chip.x + CHIP_PAD
 			if (chip.id == ChipId.SNAPPING) {
-				// State is never colour-alone: the dot sits inside a pill whose label stays.
 				graphics.fill(
 					tx, chip.y + (CHIP_H - STATE_DOT) / 2, tx + STATE_DOT, chip.y + (CHIP_H + STATE_DOT) / 2,
 					if (snappingOn) Theme.ACCENT_HOT else Theme.TEXT_DISABLED
@@ -252,6 +324,58 @@ class ImperiumHudEditScreen : HudEditScreen {
 				if (chip.enabled) Theme.OVERLAY_TEXT else Theme.TEXT_DISABLED, false
 			)
 		}
+		// Scale stepper.
+		val stepper = stepper()
+		val stepperEnabled = stepperEnabled()
+		val mx = mouseX.toDouble()
+		val my = mouseY.toDouble()
+		val minusHovered = stepperEnabled && over(mx, my, stepper.minusX, stepper.y, STEPPER_BTN, CHIP_H)
+		val plusHovered = stepperEnabled && over(mx, my, stepper.plusX, stepper.y, STEPPER_BTN, CHIP_H)
+		drawStepperButton(graphics, stepper.minusX, stepper.y, "\u2212", stepperEnabled, minusHovered)
+		graphics.text(
+			font, scaleLabel(), stepper.valueX, stepper.y + (CHIP_H - font.lineHeight + 1) / 2,
+			if (selected != null) Theme.OVERLAY_TEXT else Theme.TEXT_DISABLED, false
+		)
+		drawStepperButton(graphics, stepper.plusX, stepper.y, "+", stepperEnabled, plusHovered)
+	}
+
+	private fun stepperWidth(): Int = STEPPER_BTN * 2 + STEPPER_GAP + STEPPER_VALUE_W
+
+	private fun stepper(): Stepper {
+		val add = chips().first { it.id == ChipId.ADD }
+		val x = add.x + add.w + CHIP_GAP
+		return Stepper(x, x + STEPPER_BTN + STEPPER_GAP, x + STEPPER_BTN * 2 + STEPPER_GAP + STEPPER_VALUE_W, chipY)
+	}
+
+	private fun stepperEnabled(): Boolean = selected?.supportsScaling() == true
+
+	private fun drawStepperButton(
+		graphics: GuiGraphicsExtractor, x: Int, y: Int, glyph: String, enabled: Boolean, hovered: Boolean
+	) {
+		Theme.roundRect(
+			graphics, x, y, STEPPER_BTN, CHIP_H,
+			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 8f
+		)
+		graphics.text(
+			font, glyph, x + (STEPPER_BTN - font.width(glyph)) / 2,
+			y + (CHIP_H - font.lineHeight + 1) / 2,
+			if (enabled) Theme.OVERLAY_TEXT else Theme.TEXT_DISABLED, false
+		)
+	}
+
+	private fun scaleLabel(): String = formatScale(selected?.getScale() ?: 1f)
+
+	private fun formatScale(scale: Float): String = String.format(Locale.ROOT, "%.1f\u00d7", scale)
+
+	private fun over(mx: Double, my: Double, x: Int, y: Int, w: Int, h: Int): Boolean =
+		mx >= x && mx < x + w && my >= y && my < y + h
+
+	private fun stepperHit(mx: Double, my: Double): ScaleAction? {
+		if (!stepperEnabled()) return null
+		val stepper = stepper()
+		if (over(mx, my, stepper.minusX, stepper.y, STEPPER_BTN, CHIP_H)) return ScaleAction.MINUS
+		if (over(mx, my, stepper.plusX, stepper.y, STEPPER_BTN, CHIP_H)) return ScaleAction.PLUS
+		return null
 	}
 
 	private fun toolbarHit(mx: Double, my: Double): ChipId? {
@@ -265,12 +389,122 @@ class ImperiumHudEditScreen : HudEditScreen {
 
 	private fun handleChip(id: ChipId) {
 		when (id) {
+			ChipId.ADD -> {
+				helpOpen = false
+				contextMenu = null
+				pickerOpen = true
+			}
 			ChipId.SNAPPING -> HudManagerCommon.getInstance()!!.toggleSnapping()
-			ChipId.UNDO -> undo()
-			ChipId.REDO -> redo()
-			ChipId.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
+			ChipId.RESET -> selected?.let { resetEntry(it) }
 			ChipId.DONE -> onClose()
 		}
+	}
+
+	// ── add element picker ───────────────────────────────────────────────────────────────────
+
+	private fun pickerEntries(): List<HudEntry> =
+		HudManagerCommon.getInstance()!!.getEntries()
+			.filter { !it.isEnabled() && it.movable() }
+			.sortedBy { it.getName() }
+
+	private fun pickerLayout(): PickerLayout {
+		val entries = pickerEntries()
+		val rowStep = PICKER_ROW_H + PICKER_ROW_GAP
+		val fixed = PICKER_PAD * 2 + PICKER_TITLE_H + PICKER_ROW_H + PICKER_SECTION_GAP + PICKER_SECTION_H
+		val maxRows = ((height - 70 - fixed) / rowStep).coerceAtLeast(0)
+		val shown = entries.take(maxRows)
+		val rowCount = maxOf(shown.size, 1)
+		val h = fixed + rowCount * rowStep - PICKER_ROW_GAP
+		val x = (width - PICKER_W) / 2
+		val y = ((height - h) / 2).coerceAtLeast(32)
+		val customY = y + PICKER_PAD + PICKER_TITLE_H
+		var rowY = customY + PICKER_ROW_H + PICKER_SECTION_GAP + PICKER_SECTION_H
+		val rows = shown.map { entry ->
+			val row = PickerRow(entry, rowY)
+			rowY += rowStep
+			row
+		}
+		return PickerLayout(x, y, PICKER_W, h, customY, rows, rowY)
+	}
+
+	private fun pickerRowX(layout: PickerLayout): Int = layout.x + PICKER_PAD
+
+	private fun pickerRowW(layout: PickerLayout): Int = layout.w - PICKER_PAD * 2
+
+	private fun drawPicker(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		if (!pickerOpen) return
+		val layout = pickerLayout()
+		val mx = mouseX.toDouble()
+		val my = mouseY.toDouble()
+		val rowX = pickerRowX(layout)
+		val rowW = pickerRowW(layout)
+		Theme.roundRect(graphics, layout.x, layout.y, layout.w, layout.h, Theme.PANEL_BASE, PICKER_R)
+		Theme.roundOutline(graphics, layout.x, layout.y, layout.w, layout.h, Theme.OVERLAY_BORDER, PICKER_R)
+		graphics.text(
+			font, tr("imperium.hud_editor.picker.title"),
+			layout.x + PICKER_PAD, layout.y + PICKER_PAD, Theme.TEXT_ACCENT, false
+		)
+		drawPickerRow(
+			graphics, rowX, layout.customY, rowW, tr("imperium.hud_editor.picker.custom"),
+			over(mx, my, rowX, layout.customY, rowW, PICKER_ROW_H)
+		)
+		val sectionY = layout.customY + PICKER_ROW_H + PICKER_SECTION_GAP
+		graphics.text(
+			font, tr("imperium.hud_editor.picker.hidden"), rowX, sectionY, Theme.TEXT_SECONDARY, false
+		)
+		if (layout.rows.isEmpty()) {
+			graphics.text(
+				font, tr("imperium.hud_editor.picker.empty"), rowX, layout.emptyY, Theme.TEXT_DISABLED, false
+			)
+		}
+		for (row in layout.rows) {
+			drawPickerRow(
+				graphics, rowX, row.y, rowW, row.entry.getName(),
+				over(mx, my, rowX, row.y, rowW, PICKER_ROW_H)
+			)
+		}
+	}
+
+	private fun drawPickerRow(
+		graphics: GuiGraphicsExtractor, x: Int, y: Int, w: Int, label: String, hovered: Boolean
+	) {
+		Theme.roundRect(
+			graphics, x, y, w, PICKER_ROW_H,
+			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 6f
+		)
+		Theme.roundOutline(
+			graphics, x, y, w, PICKER_ROW_H,
+			if (hovered) Theme.OVERLAY_BORDER_HOVER else Theme.OVERLAY_BORDER, 6f
+		)
+		graphics.text(
+			font, font.plainSubstrByWidth(label, w - PICKER_ROW_PAD * 2),
+			x + PICKER_ROW_PAD, y + (PICKER_ROW_H - font.lineHeight + 1) / 2, Theme.OVERLAY_TEXT, false
+		)
+	}
+
+	private fun handlePickerClick(mx: Double, my: Double) {
+		val layout = pickerLayout()
+		val rowX = pickerRowX(layout)
+		val rowW = pickerRowW(layout)
+		val customRow = over(mx, my, rowX, layout.customY, rowW, PICKER_ROW_H)
+		val row = layout.rows.firstOrNull { over(mx, my, rowX, it.y, rowW, PICKER_ROW_H) }
+		pickerOpen = false
+		if (customRow) {
+			selected = HudManagerCommon.getInstance()!!.addCustomEntry()
+		} else if (row != null) {
+			showEntry(row.entry)
+		}
+	}
+
+	private fun showEntry(entry: HudEntry) {
+		if (!entry.isEnabled()) {
+			val before = HudEditorHistory.Snapshot.capture(entry)
+			entry.setEnabled(true)
+			entry.onBoundsUpdate()
+			history.push(entry, before, HudEditorHistory.Snapshot.capture(entry), HudEditorHistory.Kind.SHOW)
+			saveEntry(entry)
+		}
+		selected = entry
 	}
 
 	// ── help ──────────────────────────────────────────────────────────────────────────────────
@@ -286,6 +520,7 @@ class ImperiumHudEditScreen : HudEditScreen {
 	private fun helpRows(): List<HelpRow> = listOf(
 		HelpRow(tr("imperium.hud_editor.help.nudge.key"), tr("imperium.hud_editor.help.nudge")),
 		HelpRow(tr("imperium.hud_editor.help.nudge_big.key"), tr("imperium.hud_editor.help.nudge_big")),
+		HelpRow(tr("imperium.hud_editor.help.alt.key"), tr("imperium.hud_editor.help.alt")),
 		HelpRow(tr("imperium.hud_editor.help.undo.key"), tr("imperium.hud_editor.help.undo")),
 		HelpRow(tr("imperium.hud_editor.help.redo.key"), tr("imperium.hud_editor.help.redo")),
 		HelpRow(tr("imperium.hud_editor.help.hide.key"), tr("imperium.hud_editor.help.hide")),
@@ -346,6 +581,10 @@ class ImperiumHudEditScreen : HudEditScreen {
 		if (!v2()) return super.mouseClicked(event, doubleClick)
 		val mx = event.x()
 		val my = event.y()
+		if (pickerOpen) {
+			handlePickerClick(mx, my)
+			return true
+		}
 		contextMenu?.let { menu ->
 			when (val action = menu.hit(mx, my)) {
 				HudEditorContextMenu.Action.Settings -> openSettingsFor(menu.entry)
@@ -368,6 +607,10 @@ class ImperiumHudEditScreen : HudEditScreen {
 		}
 		toolbarHit(mx, my)?.let { id ->
 			handleChip(id)
+			return true
+		}
+		stepperHit(mx, my)?.let { action ->
+			stepScale(if (action == ScaleAction.MINUS) -SCALE_STEP else SCALE_STEP)
 			return true
 		}
 		val under = HudManagerCommon.getInstance()!!.getEntryXY(mx.toInt(), my.toInt()).orElse(null)
@@ -401,8 +644,20 @@ class ImperiumHudEditScreen : HudEditScreen {
 		return handled
 	}
 
+	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+		if (!v2()) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+		if (pickerOpen) return true
+		if (selected == null || scrollY == 0.0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+		stepScale(if (scrollY > 0) SCALE_STEP else -SCALE_STEP)
+		return true
+	}
+
 	override fun keyPressed(event: KeyEvent): Boolean {
 		if (!v2()) return super.keyPressed(event)
+		if (pickerOpen) {
+			if (event.isEscape) pickerOpen = false
+			return true
+		}
 		if (contextMenu != null) {
 			if (event.isEscape) closeContextMenu()
 			return true
@@ -483,6 +738,18 @@ class ImperiumHudEditScreen : HudEditScreen {
 		if (entry.tickable()) {
 			entry.tick()
 		}
+		saveEntry(entry)
+	}
+
+	/** Scales the selected element by [delta] in 0.1 steps with drag-resize's 0.1 minimum clamp. */
+	private fun stepScale(delta: Float) {
+		val entry = selected ?: return
+		if (!entry.supportsScaling()) return
+		val before = HudEditorHistory.Snapshot.capture(entry)
+		val stepped = round((entry.getScale() + delta) * 10f) / 10f
+		entry.setScale(max(0.1f, stepped))
+		entry.onBoundsUpdate()
+		history.push(entry, before, HudEditorHistory.Snapshot.capture(entry), HudEditorHistory.Kind.SCALE)
 		saveEntry(entry)
 	}
 
@@ -572,6 +839,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 	fun selectedEntryId(): String? = selected?.getId()?.toString()
 
 	@VisibleForTesting
+	fun hoverChromeEntryId(): String? = hoverChromeEntry?.getId()?.toString()
+
+	@VisibleForTesting
 	fun isHelpOpen(): Boolean = helpOpen
 
 	@VisibleForTesting
@@ -592,10 +862,9 @@ class ImperiumHudEditScreen : HudEditScreen {
 	@VisibleForTesting
 	fun chipCenter(id: String): IntArray? {
 		val chipId = when (id) {
+			"add" -> ChipId.ADD
 			"snapping" -> ChipId.SNAPPING
-			"undo" -> ChipId.UNDO
-			"redo" -> ChipId.REDO
-			"modules" -> ChipId.MODULES
+			"reset" -> ChipId.RESET
 			"done" -> ChipId.DONE
 			else -> return null
 		}
@@ -617,8 +886,48 @@ class ImperiumHudEditScreen : HudEditScreen {
 	@VisibleForTesting
 	fun contextMenuAnchorCenter(anchor: AnchorPoint): IntArray? = contextMenu?.anchorCenter(anchor)
 
+	@VisibleForTesting
+	fun isPickerOpen(): Boolean = pickerOpen
+
+	@VisibleForTesting
+	fun pickerCustomRowCenter(): IntArray? {
+		if (!pickerOpen) return null
+		val layout = pickerLayout()
+		return intArrayOf(layout.x + layout.w / 2, layout.customY + PICKER_ROW_H / 2)
+	}
+
+	@VisibleForTesting
+	fun pickerRowIds(): List<String> = if (pickerOpen) pickerLayout().rows.map { it.entry.getId().toString() } else emptyList()
+
+	@VisibleForTesting
+	fun pickerEntryRowCenter(id: String): IntArray? {
+		if (!pickerOpen) return null
+		val layout = pickerLayout()
+		val row = layout.rows.firstOrNull { it.entry.getId().toString() == id } ?: return null
+		return intArrayOf(layout.x + layout.w / 2, row.y + PICKER_ROW_H / 2)
+	}
+
+	@VisibleForTesting
+	fun stepperButtonCenter(button: String): IntArray? {
+		val stepper = stepper()
+		return when (button) {
+			"minus" -> intArrayOf(stepper.minusX + STEPPER_BTN / 2, stepper.y + CHIP_H / 2)
+			"plus" -> intArrayOf(stepper.plusX + STEPPER_BTN / 2, stepper.y + CHIP_H / 2)
+			else -> null
+		}
+	}
+
+	@VisibleForTesting
+	fun displayedScale(): String = scaleLabel()
+
+	@VisibleForTesting
+	fun isStepperEnabled(): Boolean = stepperEnabled()
+
 	companion object {
 		private const val HANDLE = 10
+		private const val TAG_PAD = 5
+		private const val TAG_PAD_Y = 2
+		private const val TAG_GAP = 3
 		private const val PILL_H = 16
 		private const val PILL_Y = 8
 		private const val PILL_PAD = 9
@@ -630,6 +939,20 @@ class ImperiumHudEditScreen : HudEditScreen {
 		private const val CHIP_PAD = 8
 		private const val STATE_DOT = 5
 		private const val STATE_DOT_GAP = 4
+		private const val STEPPER_BTN = 32
+		private const val STEPPER_GAP = 4
+		private const val STEPPER_VALUE_W = 44
+		private const val SCALE_STEP = 0.1f
+
+		private const val PICKER_W = 190
+		private const val PICKER_PAD = 8
+		private const val PICKER_TITLE_H = 16
+		private const val PICKER_SECTION_H = 12
+		private const val PICKER_SECTION_GAP = 6
+		private const val PICKER_ROW_H = 16
+		private const val PICKER_ROW_GAP = 2
+		private const val PICKER_ROW_PAD = 5
+		private const val PICKER_R = 10f
 
 		private const val HELP_SIZE = 48
 		private const val HELP_MARGIN = 8

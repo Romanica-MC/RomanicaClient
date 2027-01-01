@@ -54,7 +54,7 @@ enum class MenuCategory {
 			if (containsAny(n, "time", "weather", "tnt", "rain", "sky", "world")) {
 				return WORLD
 			}
-			if (containsAny(n, "zoom", "freelook", "snaplook", "blur", "beam", "particle", "outline", "nametag", "render", "fov", "fire", "shield", "hit", "bright", "crosshair")) {
+			if (containsAny(n, "zoom", "freelook", "snaplook", "blur", "beam", "particle", "outline", "nametag", "render", "fov", "fire", "shield", "hit", "bright", "crosshair", "texture")) {
 				return RENDER
 			}
 			return UTILITY

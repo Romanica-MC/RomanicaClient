@@ -32,10 +32,15 @@ import io.github.axolotlclient.modules.hud.gui.component.DynamicallyPositionable
 import io.github.axolotlclient.modules.hud.gui.entry.BoxHudEntry
 import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
 import io.github.axolotlclient.modules.hud.gui.layout.AnchorPoint
+import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.modules.hud.util.DefaultOptions
 import io.github.axolotlclient.modules.waypoints.WaypointManager
+import io.github.axolotlclient.util.keybinds.KeyBinds
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import io.github.axolotlclient.modules.waypoints.Waypoint
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.multiplayer.ClientLevel
@@ -57,9 +62,9 @@ import kotlin.math.sqrt
  * scaled blit that rotates with the camera in follow-camera mode. A second small dynamic
  * texture acts as the anti-aliased circular mask ring when the circle shape is selected.
  * Waypoints from the shared WaypointManager (read-only) are projected onto the map as
- * dots, with a label for the nearest one.
- *
- * Out of scope for this pass (follow-up): a fullscreen map view keybind.
+ * dots (clamped to the edge when offscreen), with a label for the nearest one. Other
+ * players draw only when the `minimap_players` server gate grants it (see
+ * [otherPlayersAllowed]). The fullscreen counterpart is [FullscreenMapScreen].
  */
 class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPositionable {
 
@@ -85,15 +90,30 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 	val waypointLabels = BooleanOption("minimap.waypoint_labels", true)
 	@JvmField
 	val showNorth = BooleanOption("minimap.show_north", true)
+	@JvmField
+	val indicatorSize = IntegerOption("minimap.indicator_size", 1, 1, 3)
+	@JvmField
+	val showPlayers = BooleanOption("minimap.show_players", false)
 
 	private val anchor: EnumOption<AnchorPoint> = DefaultOptions.getAnchorPoint(AnchorPoint.TOP_RIGHT, this)
 	private val mc: Minecraft = super.client as Minecraft
 	val texture: MinimapTexture = MinimapTexture()
 
 	private var maskVersion = 0
+
+	// Cached so the per-frame render path never allocates an Identifier (or its path string).
+	private var cachedMaskId: Identifier = makeMaskId(0)
 	private var maskTexture: DynamicTexture? = null
 	private var bakedMaskHash = -1
 	private var registered = false
+
+	/** Waypoint dots drawn by the most recent frame, clamped ones included (gametest evidence). */
+	var drawnWaypointDots: Int = 0
+		private set
+
+	/** Other-player dots drawn by the most recent frame (gametest evidence). */
+	var drawnOtherPlayers: Int = 0
+		private set
 
 	override fun getId(): Identifier = ID
 
@@ -103,20 +123,47 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 				texture.markChunkDirty(chunk.pos)
 			}
 		}
+		ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> onDisconnected() }
+		KeyBinds.getInstance().registerWithSimpleAction(
+			KeyMapping("key.minimap.zoom_in", InputConstants.KEY_EQUALS, KeyBinds.CATEGORY_AXOLOTLCLIENT)
+		) { adjustZoom(-1) }
+		KeyBinds.getInstance().registerWithSimpleAction(
+			KeyMapping("key.minimap.zoom_out", InputConstants.KEY_MINUS, KeyBinds.CATEGORY_AXOLOTLCLIENT)
+		) { adjustZoom(1) }
 	}
+
+	/** Steps the blocks-per-texel zoom (zoom-in shows less area in more detail). */
+	fun adjustZoom(delta: Int) {
+		zoom.set(Mth.clamp(zoom.get() + delta, zoom.min, zoom.max))
+	}
+
+	/** Drops the level retained by the sampler; registered on DISCONNECT, also called from tick. */
+	fun onDisconnected() {
+		texture.clearLevel()
+	}
+
+	/**
+	 * The other-players gate (#10 `minimap_players`, off by default), checked at the draw
+	 * site every frame — not only in config UI. Singleplayer counts as granted, mirroring
+	 * [ServerGating.tier]; on multiplayer a server grant for this session is required.
+	 */
+	fun otherPlayersAllowed(): Boolean =
+		showPlayers.get() && ServerGating.granted(ServerGating.MINIMAP_PLAYERS)
 
 	override fun tickable(): Boolean = true
 
 	override fun tick() {
 		val player: LocalPlayer? = mc.player
 		if (player == null) {
+			// No world: never keep the last ClientLevel reachable across disconnect/switch.
+			texture.clearLevel()
 			return
 		}
 		syncBounds()
 		texture.zoom = zoom.get()
 		val grid = requiredGrid()
 		if (grid != texture.gridSize) {
-			texture.rebuild(grid)
+			texture.rebuild(grid, mc.textureManager)
 			registered = false
 		}
 		texture.tick(player.level() as ClientLevel, player.x, player.z)
@@ -183,6 +230,9 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		if (showWaypoints.get()) {
 			drawWaypointDots(ctx, pxPerTexel, (fracX / pxPerTexel).toDouble(), (fracZ / pxPerTexel).toDouble())
 		}
+		if (otherPlayersAllowed()) {
+			drawOtherPlayers(ctx, pxPerTexel, (fracX / pxPerTexel).toDouble(), (fracZ / pxPerTexel).toDouble())
+		}
 		ctx.`br$popMatrix`()
 		if (scissor) {
 			ctx.`br$popScissor`()
@@ -222,13 +272,15 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 	}
 
 	private fun drawWaypointDots(ctx: AxoRenderContext, pxPerTexel: Float, fracTexelX: Double, fracTexelZ: Double) {
+		drawnWaypointDots = 0
 		val player = mc.player ?: return
 		val dimension = WaypointsHud.currentDimension(player)
 		val anchorX = texture.anchorX
 		val anchorZ = texture.anchorZ
 		val zoom = texture.zoom
 		val half = texture.gridSize / 2 - 2
-		val limit = if (shape.get() == Shape.CIRCLE) {
+		val circular = shape.get() == Shape.CIRCLE
+		val limit = if (circular) {
 			maxOf(1, ((getContentWidth() / 2f) / pxPerTexel).toInt() - 2)
 		} else {
 			half
@@ -239,16 +291,46 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 			}
 			val tx = (wp.x - anchorX) / zoom.toDouble() - fracTexelX
 			val tz = (wp.z - anchorZ) / zoom.toDouble() - fracTexelZ
+			// Offscreen waypoints clamp to the map edge instead of vanishing (#6).
+			val clamped = clampWaypoint(tx, tz, limit, circular)
+			val x = Math.round(clamped[0] * pxPerTexel).toInt()
+			val y = Math.round(clamped[1] * pxPerTexel).toInt()
+			ctx.`br$fillRect`(x, y, 3, 3, 0xFF000000.toInt())          // 1px drop shadow
+			ctx.`br$fillRect`(x - 1, y - 1, 3, 3, wp.color)
+			drawnWaypointDots++
+		}
+	}
+
+	private fun drawOtherPlayers(ctx: AxoRenderContext, pxPerTexel: Float, fracTexelX: Double, fracTexelZ: Double) {
+		drawnOtherPlayers = 0
+		val player = mc.player ?: return
+		val level = mc.level ?: return
+		val anchorX = texture.anchorX
+		val anchorZ = texture.anchorZ
+		val zoom = texture.zoom
+		val circular = shape.get() == Shape.CIRCLE
+		val limit = if (circular) {
+			maxOf(1, ((getContentWidth() / 2f) / pxPerTexel).toInt() - 2)
+		} else {
+			texture.gridSize / 2 - 2
+		}
+		for (other in level.players()) {
+			if (other.uuid == player.uuid) {
+				continue
+			}
+			val tx = (other.x - anchorX) / zoom.toDouble() - fracTexelX
+			val tz = (other.z - anchorZ) / zoom.toDouble() - fracTexelZ
 			if (abs(tx) > limit || abs(tz) > limit) {
 				continue
 			}
-			if (shape.get() == Shape.CIRCLE && tx * tx + tz * tz > limit.toDouble() * limit) {
+			if (circular && tx * tx + tz * tz > limit.toDouble() * limit) {
 				continue
 			}
 			val x = Math.round(tx * pxPerTexel).toInt()
 			val y = Math.round(tz * pxPerTexel).toInt()
 			ctx.`br$fillRect`(x, y, 3, 3, 0xFF000000.toInt())          // 1px drop shadow
-			ctx.`br$fillRect`(x - 1, y - 1, 3, 3, wp.color)
+			ctx.`br$fillRect`(x - 1, y - 1, 3, 3, 0xFFFFFFFF.toInt())
+			drawnOtherPlayers++
 		}
 	}
 
@@ -304,17 +386,18 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		val angle = if (follow) 0.0f else Math.toRadians(yawDeg.toDouble()).toFloat() + Math.PI.toFloat()
 		ctx.`br$pushMatrix`()
 		ctx.`br$rotateMatrixAround`(angle, cx + 0.5f, cy + 0.5f)
-		drawArrowShape(ctx, cx + 1, cy + 1, 0xFF1A1A1A.toInt())
-		drawArrowShape(ctx, cx, cy, 0xFFFFFFFF.toInt())
+		val scale = indicatorSize.get()
+		drawArrowShape(ctx, cx + scale, cy + scale, 0xFF1A1A1A.toInt(), scale)
+		drawArrowShape(ctx, cx, cy, 0xFFFFFFFF.toInt(), scale)
 		ctx.`br$popMatrix`()
 	}
 
-	private fun drawArrowShape(ctx: AxoRenderContext, cx: Int, cy: Int, color: Int) {
-		ctx.`br$fillRect`(cx, cy - 5, 1, 1, color)      // tip
-		ctx.`br$fillRect`(cx - 1, cy - 4, 3, 1, color)
-		ctx.`br$fillRect`(cx - 2, cy - 3, 5, 1, color)
-		ctx.`br$fillRect`(cx - 1, cy - 2, 3, 1, color)
-		ctx.`br$fillRect`(cx, cy - 1, 1, 4, color)      // shaft
+	private fun drawArrowShape(ctx: AxoRenderContext, cx: Int, cy: Int, color: Int, scale: Int) {
+		ctx.`br$fillRect`(cx, cy - 5 * scale, scale, scale, color)             // tip
+		ctx.`br$fillRect`(cx - scale, cy - 4 * scale, 3 * scale, scale, color)
+		ctx.`br$fillRect`(cx - 2 * scale, cy - 3 * scale, 5 * scale, scale, color)
+		ctx.`br$fillRect`(cx - scale, cy - 2 * scale, 3 * scale, scale, color)
+		ctx.`br$fillRect`(cx, cy - scale, scale, 4 * scale, color)             // shaft
 	}
 
 	private fun drawNorthIndicator(ctx: AxoRenderContext, cx: Int, cy: Int, size: Int, mapRot: Float) {
@@ -344,8 +427,10 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		)
 	}
 
-	private fun maskId(): Identifier =
-		Identifier.fromNamespaceAndPath("imperiumclient", "minimap/mask/v$maskVersion")
+	private fun maskId(): Identifier = cachedMaskId
+
+	private fun makeMaskId(forVersion: Int): Identifier =
+		Identifier.fromNamespaceAndPath("imperiumclient", "minimap/mask/v$forVersion")
 
 	private fun maskParamsHash(outlineOn: Boolean): Int {
 		var result = texture.gridSize
@@ -365,7 +450,12 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		val radius = getContentWidth() / 2
 		val ring = if (outlineOn) minOf(outlineWidth!!.get(), radius - 1) else 0
 		val ringColor = if (outlineOn) outlineColor!!.get().toInt() else 0xFFFFFFFF.toInt()
-		maskTexture?.close() // DynamicTexture.close() releases its NativeImage as well
+		if (maskTexture != null) {
+			// Release the superseded versioned id; the close below also runs on it, which is
+			// safe (NativeImage/AbstractTexture closes are idempotent — see MinimapTexture).
+			mc.textureManager.release(cachedMaskId)
+			maskTexture?.close() // DynamicTexture.close() releases its NativeImage as well
+		}
 		val image = NativeImage(dim, dim, false)
 		val center = dim / 2f
 		for (y in 0 until dim) {
@@ -383,9 +473,10 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 			}
 		}
 		maskVersion++
-		val mask = DynamicTexture({ maskId().toString() }, image)
+		cachedMaskId = makeMaskId(maskVersion)
+		val mask = DynamicTexture({ cachedMaskId.toString() }, image)
 		maskTexture = mask
-		mc.textureManager.register(maskId(), mask)
+		mc.textureManager.register(cachedMaskId, mask)
 		mask.upload()
 	}
 
@@ -428,6 +519,8 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		options.add(showWaypoints)
 		options.add(waypointLabels)
 		options.add(showNorth)
+		options.add(indicatorSize)
+		options.add(showPlayers)
 		options.add(anchor)
 		return options
 	}
@@ -461,5 +554,23 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 
 		/** Extra content sampled beyond the window so a rotating square map has no hollow corners. */
 		private const val ROTATION_OVERSIZE = 1.5f
+
+		/**
+		 * Clamps a waypoint's centre-relative texel offset to the visible map: per-axis for
+		 * the square shapes, radially for the circle. Inside points pass through unchanged.
+		 */
+		@JvmStatic
+		fun clampWaypoint(tx: Double, tz: Double, limit: Int, circular: Boolean): DoubleArray {
+			if (circular) {
+				val dist = sqrt(tx * tx + tz * tz)
+				if (dist > limit && dist > 0.0) {
+					val scale = limit / dist
+					return doubleArrayOf(tx * scale, tz * scale)
+				}
+				return doubleArrayOf(tx, tz)
+			}
+			val bound = limit.toDouble()
+			return doubleArrayOf(tx.coerceIn(-bound, bound), tz.coerceIn(-bound, bound))
+		}
 	}
 }

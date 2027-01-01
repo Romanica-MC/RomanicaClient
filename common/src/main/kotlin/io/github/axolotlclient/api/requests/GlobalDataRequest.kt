@@ -26,6 +26,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Semaphore
 
 import io.github.axolotlclient.api.API
+import io.github.axolotlclient.api.Constants
 import io.github.axolotlclient.api.Request
 import io.github.axolotlclient.api.types.GlobalData
 import io.github.axolotlclient.api.types.SemVer
@@ -43,7 +44,9 @@ object GlobalDataRequest {
     @JvmStatic
     fun get(forceRequest: Boolean): CompletableFuture<GlobalData> {
         return CompletableFuture.supplyAsync {
-            if (API.getInstance().apiOptions.enabled.get()) {
+            // ENABLED=false (Romanica) returns EMPTY without any network call,
+            // even for a stored config that previously opted in.
+            if (Constants.ENABLED && API.getInstance().apiOptions.enabled.get()) {
                 try {
                     lock.acquire()
                 } catch (ignored: InterruptedException) {

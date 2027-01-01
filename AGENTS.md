@@ -10,7 +10,7 @@ Every PR that fixes a bug or adds behaviour includes **evidence from a real run*
 - a screenshot of the changed UI from a CI artifact (gametest screenshots) or a website preview
 - a `curl` against the deployed or preview endpoint with its status and body
 
-**Never launch Minecraft, or the launcher's game, on the agent machine.** Only Claude, running on the owner's PC, launches Minecraft. In-game evidence comes from the GitHub Actions workflows (start them with `workflow_dispatch` when they don't run on push). If something can only be checked on a real PC, such as performance numbers, Microsoft sign-in, the installer or a GPU-specific bug, list it under "Not verified" with exact steps. Claude on the owner's PC runs those checks and reports back on the PR.
+**Never launch Minecraft, or the launcher's game, on the agent machine.** Only Claude, running on the owner's PC, launches Minecraft. GitHub Actions are turned off: run checks locally, never re-enable or trigger workflows, and list in-game checks under "Not verified". If something can only be checked on a real PC, such as performance numbers, Microsoft sign-in, the installer or a GPU-specific bug, list it under "Not verified" with exact steps. Claude on the owner's PC runs those checks and reports back on the PR.
 
 If you couldn't verify something, write **"Not verified: <what and why>"** in the PR. Never write "fixed" for something you haven't seen fixed. A wrong "fixed" costs the owner more than an honest "not verified".
 
@@ -25,7 +25,7 @@ If you couldn't verify something, write **"Not verified: <what and why>"** in th
 
 ## Where the work is
 
-- Current priorities, in order: **RomanicaClient#12** (latest comment). Read it before starting anything new.
+- Current priorities, in order: **plugin/server, backend and frontend work** before anything else (client, launcher, resource pack, growth and Discord come after). Owner, 2026-12-31.
 - Deploy and release only from the default branch (`main`/`master`). Branches that drift from it ship without its fixes.
 
 ## Finish the job
@@ -34,9 +34,26 @@ If you couldn't verify something, write **"Not verified: <what and why>"** in th
 - When a spec issue lists N items, the PR states which of the N it covers. Leftovers go in a comment on the issue, not silently dropped.
 - Don't release, tag or update the distribution index until the evidence above exists for that build.
 
+## Changelog entries for player-facing PRs
+
+Any PR that changes something a player can see, use, or feel must include a
+`## Changelog` section in its body: 1-3 short, plain-English lines about what
+players will notice. It must also carry the `player-facing` label.
+
+Rules for the section:
+- Write for players, not developers. No internal tooling, tests, CI, refactors,
+  dependency or build work.
+- No security details, auth residuals, anti-cheat evidence, token/session
+  internals.
+- No prices, economy numbers, crate odds, payouts, or any number that is not
+  live yet.
+- No unreleased plans, roadmap items, or Season Pass tables.
+- Same exclusions as romanica-backend docs/changelog/CATCHUP-2026-12.md.
+
 ## Owner rules
 
 - Never rotate, print or commit secrets.
+- Never run find / or other whole-disk searches. Search inside the repo only (rg, git ls-files).
 - Kill processes by exact PID only, never by matching a command line.
 - Don't commit Mojang assets. Don't copy files or assets from other clients.
 - Don't name other clients in commit messages, README or PRODUCT.md (`docs/` is fine).
@@ -60,5 +77,5 @@ If you couldn't verify something, write **"Not verified: <what and why>"** in th
 
 - beta.24 shipped reporting `0.1.0-alpha.1` because the version fix landed after the build. **Before uploading a release, read `fabric.mod.json` inside the built jar** (`unzip -p <jar> fabric.mod.json`) and check that the version matches the tag.
 - `common/.../auth/MSApi.kt` uses AxolotlClient upstream's Azure app ID (`938592fc…`). It isn't ours. Never copy it into our own services. Romanica's Azure app is `8b0c9e33-b6ce-40ec-ac30-c85a35dd8163`.
-- The titles fix (colour loss, clipping) was reported "done" several times and still isn't on `main`. Done means merged, released and visible in a screenshot.
+- The titles fix (colour loss, clipping) was reported "done" several times before it actually landed on `main` (`b1e35f933`: `TitleHud` draws the styled `Component` and wraps long titles, pinned by `TitlesGameTest`). Done means merged, released and visible in a screenshot.
 - The domain cutover left code on `imperiummc.net` behind "cutover" comments. Migrations finish in one pass, with a grep to prove it.

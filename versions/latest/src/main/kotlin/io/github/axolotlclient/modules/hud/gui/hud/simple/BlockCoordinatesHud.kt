@@ -44,13 +44,13 @@ import kotlin.math.roundToInt
  * row label: with `dynamic_block_type_color` it is drawn in the block's own map
  * colour (the same palette the vanilla map item uses).
  */
-class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
+class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true) {
 
     @JvmField
     val dynamicBlockTypeColor = BooleanOption("blockcoords.dynamic_block_type_color", false)
 
     @JvmField
-    val labelColor = ColorOption("blockcoords.label_color", Color(255, 255, 255).immutable())
+    val blockNameColor = ColorOption("blockcoords.label_color", Color(255, 255, 255).immutable())
 
     @JvmField
     val valueColor = ColorOption("blockcoords.value_color", Color(160, 160, 160).immutable())
@@ -62,7 +62,7 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
 
         val hit = mc.hitResult
         if (hit == null || hit.type != HitResult.Type.BLOCK || hit !is BlockHitResult) {
-            return "-"
+            return "None"
         }
 
         val pos = hit.blockPos
@@ -91,7 +91,7 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
             val end = render.`br$drawString`(parts[1], cursor, y, valueColor.get().toInt(), shadow.get())
             width = end - x
         } else {
-            val end = render.`br$drawString`(value, x, y, labelColor.get().toInt(), shadow.get())
+            val end = render.`br$drawString`(value, x, y, blockNameColor.get().toInt(), shadow.get())
             width = end - x
         }
         updateOwnBounds(width)
@@ -129,7 +129,7 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
                 }
             }
         }
-        return labelColor.get()
+        return blockNameColor.get()
     }
 
     override fun getPlaceholderValue(): String = "Stone 128 64 -256"
@@ -137,10 +137,14 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true, false) {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(dynamicBlockTypeColor)
-        options.add(labelColor)
+        options.add(blockNameColor)
         options.add(valueColor)
         return options
     }
+
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.54
 
     override fun getId(): Identifier = ID
 

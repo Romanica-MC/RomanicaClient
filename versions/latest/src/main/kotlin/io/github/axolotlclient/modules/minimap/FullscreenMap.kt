@@ -29,6 +29,7 @@ import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.modules.AbstractModule
 import io.github.axolotlclient.util.keybinds.KeyBinds
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 
@@ -67,11 +68,15 @@ class FullscreenMap private constructor() : AbstractModule() {
 	 * re-opening the map shows the previous content instantly instead of resampling from
 	 * scratch, and so no NativeImage is allocated per open.
 	 */
-	val mapTexture = MinimapTexture()
+	// Distinct id prefix from the HUD minimap: both samplers version their ids independently,
+	// so sharing "minimap/map/v" would collide in the TextureManager (register overwrite,
+	// and a rebuild-release here could unregister the HUD texture mid-session).
+	val mapTexture = MinimapTexture("minimap/fullmap/v")
 
 	override fun init() {
 		category.add(enabled, zoom, showWaypoints, waypointLabels)
 		AxolotlClientCommon.getInstance().getConfig().addCategory(category)
+		ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> mapTexture.clearLevel() }
 
 		KeyBinds.getInstance().registerWithSimpleAction(
 			KeyMapping("key.fullscreenmap.open", InputConstants.KEY_M, KeyBinds.CATEGORY_AXOLOTLCLIENT)

@@ -48,6 +48,9 @@ object ChangelogService {
 	const val LIST_URL = "https://api.romanica.net/api/v2/changelog/list?product=client"
 	const val WEBSITE_CHANGELOG_URL = "https://romanica.net/changelog"
 
+	// Reuse one client to avoid selector-thread growth on repeated opens.
+	private val HTTP_CLIENT: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(4)).build()
+
 	enum class State { IDLE, LOADING, LOADED, FAILED }
 
 	@Volatile
@@ -63,18 +66,15 @@ object ChangelogService {
 	private var fetchedOnce = false
 
 	/**
-	 * Opens a URI outside the game, anchored to the screen that asked for it (MC's own
-	 * confirm-link dialog, the same voice as the title screen's other links). Overridable
-	 * so the gametest can verify the fallback without a desktop browser on CI; production
-	 * code never reassigns it.
+	 * Opens a URI outside the game, anchored to the screen that asked for it. This is the
+	 * shared [io.github.axolotlclient.imperium.UrlOpener] seam, kept under its old name so
+	 * existing callers and the gametest's get/set still work; new code uses `UrlOpener`.
 	 */
-	@Volatile
 	@JvmStatic
-	var urlOpener: (net.minecraft.client.gui.screens.Screen?, URI) -> Unit =
-		{ screen, uri ->
-			if (screen != null) {
-				net.minecraft.client.gui.screens.ConfirmLinkScreen.confirmLinkNow(screen, uri)
-			}
+	var urlOpener: (net.minecraft.client.gui.screens.Screen?, URI) -> Unit
+		get() = io.github.axolotlclient.imperium.UrlOpener.opener
+		set(value) {
+			io.github.axolotlclient.imperium.UrlOpener.opener = value
 		}
 
 	/**
@@ -98,10 +98,7 @@ object ChangelogService {
 					.timeout(Duration.ofSeconds(4))
 					.GET()
 					.build()
-				val response = HttpClient.newBuilder()
-					.connectTimeout(Duration.ofSeconds(4))
-					.build()
-					.send(request, HttpResponse.BodyHandlers.ofString())
+				val response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString())
 				if (response.statusCode() !in 200..299) {
 					LOGGER.warn("Changelog list returned HTTP {}; falling back to the website", response.statusCode())
 					state = State.FAILED
@@ -141,7 +138,7 @@ object ChangelogService {
 
 	/** Opens the website changelog when the in-client view cannot be shown. */
 	fun openWebsiteChangelog(screen: net.minecraft.client.gui.screens.Screen?) {
-		urlOpener(screen, URI.create(WEBSITE_CHANGELOG_URL))
+		io.github.axolotlclient.imperium.UrlOpener.open(screen, URI.create(WEBSITE_CHANGELOG_URL))
 	}
 
 	/**

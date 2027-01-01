@@ -29,8 +29,10 @@ import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 import com.google.gson.JsonParser
 import io.github.axolotlclient.AxolotlClientCommon
@@ -70,6 +72,13 @@ object SpotifyLocalPoller {
 	@Volatile
 	private var httpClient: HttpClient? = null
 
+	/** The HttpClient's worker; owned by the running cycle and shut down in [stop]. */
+	@Volatile
+	private var httpWorker: ThreadPoolExecutor? = null
+
+	/** HttpClient instances ever built (evidence hook: exactly one per start cycle). */
+	private val httpClientCreations = AtomicLong()
+
 	@Volatile
 	private var scheduler: ScheduledExecutorService? = null
 
@@ -87,10 +96,13 @@ object SpotifyLocalPoller {
 			return
 		}
 		port = -1
+		val worker = pollWorker()
+		httpWorker = worker
 		httpClient = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofMillis(750))
-			.executor(pollWorker())
+			.executor(worker)
 			.build()
+		httpClientCreations.incrementAndGet()
 		scheduler = Executors.newSingleThreadScheduledExecutor { runnable ->
 			val thread = Thread(runnable, "imperium-media-poll")
 			thread.isDaemon = true
@@ -99,24 +111,54 @@ object SpotifyLocalPoller {
 		scheduler!!.scheduleWithFixedDelay(::poll, 0, POLL_INTERVAL_MS, TimeUnit.MILLISECONDS)
 	}
 
-	/** Idempotent: stops polling and hides the HUD. Called when the toggle turns off. */
+	/**
+	 * Idempotent: stops polling and hides the HUD. Called when the toggle turns off.
+	 * Shuts down everything [start] built — scheduler, the HttpClient's worker thread,
+	 * and the HttpClient itself (its selector thread) — so toggling never accumulates
+	 * threads or clients. The previous version left the worker and client orphaned per
+	 * toggle: each HttpClient carries a selector thread that only dies on close/GC.
+	 */
 	@Synchronized
 	@JvmStatic
 	fun stop() {
 		if (!running.compareAndSet(true, false)) {
 			return
 		}
-		val stopping = scheduler
+		val stoppingScheduler = scheduler
 		scheduler = null
-		stopping?.shutdownNow()
+		stoppingScheduler?.shutdownNow()
+		val stoppingWorker = httpWorker
+		httpWorker = null
+		stoppingWorker?.shutdownNow()
+		val stoppingClient = httpClient
+		httpClient = null
+		try {
+			stoppingClient?.close()
+		} catch (e: Exception) {
+			// Closing a loopback-only client must never break toggling the poller off.
+		}
 		MediaStatusRegistry.clear()
 	}
 
-	private fun pollWorker() = Executors.newSingleThreadExecutor { runnable ->
-		val thread = Thread(runnable, "imperium-media-http")
-		thread.isDaemon = true
-		thread
+	private fun pollWorker(): ThreadPoolExecutor {
+		// Constructed directly, not via Executors.newSingleThreadExecutor: that factory
+		// returns a delegating wrapper on modern JDKs, and prestart needs the real pool.
+		val worker = ThreadPoolExecutor(
+			1, 1, 0L, TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue()
+		) { runnable ->
+			val thread = Thread(runnable, "imperium-media-http")
+			thread.isDaemon = true
+			thread
+		}
+		// Deterministic lifecycle: the thread exists from start() (not lazily on first
+		// task), so stop()'s shutdownNow actually reaps a known thread.
+		worker.prestartAllCoreThreads()
+		return worker
 	}
+
+	/** HttpClient instances ever built (evidence hook: one per start, zero leaked per toggle). */
+	@JvmStatic
+	fun httpClientCreations(): Long = httpClientCreations.get()
 
 	/** One poll cycle: known port first, then a scan of the window; any failure stays silent. */
 	internal fun poll() {
@@ -172,6 +214,8 @@ object SpotifyLocalPoller {
 		} catch (e: InterruptedException) {
 			Thread.currentThread().interrupt()
 			null
+		} catch (e: IllegalStateException) {
+			null // client closed by stop() mid-flight: this cycle is simply dropped
 		}
 	}
 

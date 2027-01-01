@@ -22,9 +22,12 @@
 package io.github.axolotlclient.api
 
 object Constants {
-    // Completely disable these features and hide their existence
+    // Completely disable these features and hide their existence.
+    // Romanica hard-disables upstream's social API: API.startup(), API.request()
+    // and GlobalDataRequest all refuse to run while this is false, so no socket
+    // or HTTP traffic reaches api.axolotlclient.com regardless of stored config.
     @JvmField
-    val ENABLED = true
+    val ENABLED = false
 
     private const val DEVELOPMENT = false
 

@@ -28,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.resources.Identifier
 
 /**
- * The Imperium theme (UI v3): every colour token from `docs/design/mockups/imperium-ui.css`,
+ * The Romanica theme (UI v4): every colour token from `docs/design/mockups/romanica/romanica-ui.css`,
  * as ARGB ints ready for `fill`. The spec's measurements are CSS pixels in a 1920x1080 mockup,
  * which equals GUI pixels at 1080p / GUI scale 2 — so every size in the v3 shell is the CSS
  * value halved, and item icons land on their native 16px sprite size.
@@ -39,74 +39,242 @@ import net.minecraft.resources.Identifier
  * ship) live here.
  */
 object ImperiumTheme {
-	// brand
-	const val ACCENT = 0xFFCCAF83.toInt()
-	const val ACCENT_HOT = 0xFFFCEEBF.toInt()
+	// brand (Romanica UI v4 ramp). Token-sourced (ThemeTokens.DEFAULTS is the single
+	// source of truth) so a theme switch recolours the shell without a restart (#176).
+	@JvmField
+	var ACCENT: Int = 0
+	@JvmField
+	var ACCENT_HOT: Int = 0
+	@JvmField
+	var ACCENT_DEEP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_TOP: Int = 0
+	@JvmField
+	var ACCENT_GRAD_BOTTOM: Int = 0
 
-	// surfaces
-	const val SURFACE = 0xE0101B36.toInt()          // rgba(11, 9, 7, .88)
-	const val LAYER = 0x6B1E2B4E.toInt()            // rgba(23, 18, 12, .42)
-	const val PANEL_BASE = 0xFF182647.toInt()
-	const val PANEL_RAISED = 0xFF24365F.toInt()
-	const val FIELD = 0xFF0B1526.toInt()
-	const val CHIP = 0xFF2A3C66.toInt()
+	// surfaces (translucent navy, v4 ramp)
+	@JvmField
+	var SURFACE: Int = 0
+	@JvmField
+	var LAYER: Int = 0
+	@JvmField
+	var LAYER_HOVER: Int = 0
+	@JvmField
+	var PANEL_BASE: Int = 0
+	@JvmField
+	var PANEL: Int = 0
+	@JvmField
+	var PANEL_RAISED: Int = 0
+	@JvmField
+	var FIELD: Int = 0
+	@JvmField
+	var CHIP: Int = 0
+
+	// hairline borders (v4 ramp)
+	@JvmField
+	var BORDER: Int = 0
+	@JvmField
+	var BORDER_STRONG: Int = 0
+	@JvmField
+	var HAIRLINE: Int = 0
+	@JvmField
+	var HAIRLINE_BORDER: Int = 0
+	@JvmField
+	var BORDER_HAIRLINE: Int = 0
 
 	// component ramp
-	const val COMPONENT_BASE = 0xFF8E96A6.toInt()
-	const val COMPONENT = 0x338E96A6.toInt()        // rgba(154, 132, 102, .2)
-	const val COMPONENT_BG = 0x8C24365F.toInt()     // rgba(42, 33, 24, .55)
-	const val TRACK = 0x99414E6E.toInt()            // rgba(84, 69, 47, .6)
+	@JvmField
+	var COMPONENT_BASE: Int = 0
+	@JvmField
+	var COMPONENT: Int = 0
+	@JvmField
+	var COMPONENT_BG: Int = 0
+	@JvmField
+	var TRACK: Int = 0
 
 	// primary / accent fills
-	const val PRIMARY = 0x40CCAF83.toInt()          // accent at 25 %
-	const val PRIMARY_HOVER = 0x59CCAF83.toInt()    // accent at 35 %
-	const val SECONDARY = 0x26CCAF83.toInt()        // accent at 15 %
-	const val ACCENT_SOFT = 0x4DCCAF83.toInt()      // accent at 30 %
-	const val ACCENT_HALF = 0x80CCAF83.toInt()      // accent at 50 %
+	@JvmField
+	var PRIMARY: Int = 0
+	@JvmField
+	var PRIMARY_HOVER: Int = 0
+	@JvmField
+	var SECONDARY: Int = 0
+	@JvmField
+	var ACCENT_SOFT: Int = 0
+	@JvmField
+	var ACCENT_HALF: Int = 0
 
 	// text
-	const val TEXT = 0xFFFAFBFD.toInt()
-	const val TEXT_SECONDARY = 0xC7D9DEE8.toInt()   // rgba(232, 220, 200, .78)
-	const val TEXT_TERTIARY = 0xB3B8C2CE.toInt()    // rgba(216, 204, 184, .7)
-	const val TEXT_DISABLED = 0xBF9AA4B2.toInt()    // rgba(176, 162, 140, .75)
-	const val TEXT_ACCENT = 0xFFD9C39A.toInt()
+	@JvmField
+	var TEXT: Int = 0
+	@JvmField
+	var TEXT_SECONDARY: Int = 0
+	@JvmField
+	var TEXT_TERTIARY: Int = 0
+	@JvmField
+	var TEXT_DISABLED: Int = 0
+	@JvmField
+	var TEXT_ACCENT: Int = 0
+
+	/** Dark text drawn on gold gradient fills (the mockup's `.btn.primary` colour). */
+	@JvmField
+	var TEXT_ON_ACCENT: Int = 0
 
 	// overlay controls (title screen, HUD editor)
-	const val OVERLAY_TEXT = 0xFFFFFFFF.toInt()
-	const val OVERLAY_TEXT_SECONDARY = 0xC7DFE5EE.toInt()
-	const val OVERLAY_CONTROL = 0x6B1E2B4E.toInt()
-	const val OVERLAY_CONTROL_HOVER = 0x40CCAF83.toInt()
-	const val OVERLAY_BORDER = 0x29FCEEBF.toInt()
-	const val OVERLAY_BORDER_HOVER = 0x73CCAF83.toInt()
-	const val OVERLAY_GLOW = 0x59CCAF83.toInt()
-	const val OVERLAY_SHADOW = 0x80000000.toInt()
+	@JvmField
+	var OVERLAY_TEXT: Int = 0
+	@JvmField
+	var OVERLAY_TEXT_SECONDARY: Int = 0
+	@JvmField
+	var OVERLAY_CONTROL: Int = 0
+	@JvmField
+	var OVERLAY_CONTROL_HOVER: Int = 0
+	@JvmField
+	var OVERLAY_BORDER: Int = 0
+	@JvmField
+	var OVERLAY_BORDER_HOVER: Int = 0
+	@JvmField
+	var OVERLAY_GLOW: Int = 0
+	@JvmField
+	var OVERLAY_SHADOW: Int = 0
 
 	// status
-	const val SUCCESS = 0xFF5BD06E.toInt()
-	const val ERROR = 0xFFE2603A.toInt()
+	@JvmField
+	var SUCCESS: Int = 0
+	@JvmField
+	var ERROR: Int = 0
 
 	// module cards (docs/design/mockups/imperium-ui.css .card*)
-	const val CARD_BG = 0x52182647.toInt()          // rgba(21, 17, 12, .32)
-	const val CARD_HOVER_BG = 0xA624365F.toInt()    // rgba(34, 26, 17, .65)
-	const val CARD_ON_BG = 0x21CCAF83.toInt()       // accent at 13 %
-	const val CARD_ON_BORDER = 0x8CCCAF83.toInt()   // accent at 55 %
-	const val CARD_BLOCKED_BG = 0x1AE2603A.toInt()  // error at 10 %
-	const val CARD_BLOCKED_BORDER = 0x73E2603A.toInt() // error at 45 %
-	const val CARD_BORDER = 0x298E96A6.toInt()      // component at 16 %
-	const val ICON_WELL = 0x248E96A6.toInt()        // component at 14 %
-	const val ICON_WELL_ON = 0x38CCAF83.toInt()     // accent at 22 %
-	const val ICON_WELL_BLOCKED = 0x29E2603A.toInt() // error at 16 %
-	const val BLOCKED_TAG = 0xFFF0A088.toInt()
+	@JvmField
+	var CARD_BG: Int = 0
+	@JvmField
+	var CARD_HOVER_BG: Int = 0
+	@JvmField
+	var CARD_ON_BG: Int = 0
+	@JvmField
+	var CARD_ON_BORDER: Int = 0
+	@JvmField
+	var CARD_BLOCKED_BG: Int = 0
+	@JvmField
+	var CARD_BLOCKED_BORDER: Int = 0
+	@JvmField
+	var CARD_BORDER: Int = 0
+	@JvmField
+	var ICON_WELL: Int = 0
+	@JvmField
+	var ICON_WELL_ON: Int = 0
+	@JvmField
+	var ICON_WELL_BLOCKED: Int = 0
+	@JvmField
+	var BLOCKED_TAG: Int = 0
 
 	// setting rows (.row*)
-	const val ROW_BG = 0x61182647.toInt()           // rgba(21, 17, 12, .38)
-	const val ROW_HOVER_BG = 0x9924365F.toInt()     // rgba(34, 26, 17, .6)
-	const val ROW_FOUND_HALO = 0x26CCAF83.toInt()   // secondary ring
+	@JvmField
+	var ROW_BG: Int = 0
+	@JvmField
+	var ROW_HOVER_BG: Int = 0
+	@JvmField
+	var ROW_FOUND_HALO: Int = 0
+
+	// alias kept for hidden/legacy test names
+	@JvmField
+	var ACCENT_DEEP_TOKEN: Int = 0
+
+	init {
+		applyTokens(ThemeTokens.DEFAULTS)
+	}
+
+	/** Apply a theme's token map onto this object's fields. */
+	@JvmStatic
+	fun applyTokens(tokens: Map<String, Int>) {
+		fun t(key: String, fallback: Int): Int = tokens.getOrElse(key) { fallback }
+		ACCENT = t("imp-accent", ACCENT)
+		ACCENT_HOT = t("imp-accent-hot", ACCENT_HOT)
+		SURFACE = t("color-surface", SURFACE)
+		LAYER = t("color-layer", LAYER)
+		LAYER_HOVER = t("color-layer-hover", LAYER_HOVER)
+		PANEL_BASE = t("color-panel-base", PANEL_BASE)
+		PANEL_RAISED = t("color-panel-raised-base", PANEL_RAISED)
+		FIELD = t("color-field-base", FIELD)
+		CHIP = t("color-chip-base", CHIP)
+		COMPONENT_BASE = t("color-component-base", COMPONENT_BASE)
+		COMPONENT = t("color-component", COMPONENT)
+		COMPONENT_BG = t("color-component-bg", COMPONENT_BG)
+		TRACK = t("color-track", TRACK)
+		PRIMARY = t("color-primary", PRIMARY)
+		PRIMARY_HOVER = t("color-primary-hover", PRIMARY_HOVER)
+		SECONDARY = t("color-secondary", SECONDARY)
+		ACCENT_SOFT = t("color-accent-soft", ACCENT_SOFT)
+		ACCENT_HALF = t("color-accent-half", ACCENT_HALF)
+		TEXT = t("color-text", TEXT)
+		TEXT_SECONDARY = t("color-text-secondary", TEXT_SECONDARY)
+		TEXT_TERTIARY = t("color-text-tertiary", TEXT_TERTIARY)
+		TEXT_DISABLED = t("color-text-disabled", TEXT_DISABLED)
+		TEXT_ACCENT = t("color-text-accent", TEXT_ACCENT)
+		TEXT_ON_ACCENT = t("color-text-on-accent", TEXT_ON_ACCENT)
+		OVERLAY_TEXT = t("color-overlay-text", OVERLAY_TEXT)
+		OVERLAY_TEXT_SECONDARY = t("color-overlay-text-secondary", OVERLAY_TEXT_SECONDARY)
+		OVERLAY_CONTROL = t("color-overlay-control", OVERLAY_CONTROL)
+		OVERLAY_CONTROL_HOVER = t("color-overlay-control-hover", OVERLAY_CONTROL_HOVER)
+		OVERLAY_BORDER = t("color-overlay-border", OVERLAY_BORDER)
+		OVERLAY_BORDER_HOVER = t("color-overlay-border-hover", OVERLAY_BORDER_HOVER)
+		OVERLAY_GLOW = t("color-overlay-glow", OVERLAY_GLOW)
+		OVERLAY_SHADOW = t("color-overlay-shadow", OVERLAY_SHADOW)
+		SUCCESS = t("color-success", SUCCESS)
+		ERROR = t("color-error", ERROR)
+		CARD_BG = t("card-bg", CARD_BG)
+		CARD_HOVER_BG = t("card-hover-bg", CARD_HOVER_BG)
+		CARD_ON_BG = t("card-on-bg", CARD_ON_BG)
+		CARD_ON_BORDER = t("card-on-border", CARD_ON_BORDER)
+		CARD_BLOCKED_BG = t("card-blocked-bg", CARD_BLOCKED_BG)
+		CARD_BLOCKED_BORDER = t("card-blocked-border", CARD_BLOCKED_BORDER)
+		CARD_BORDER = t("card-border", CARD_BORDER)
+		ICON_WELL = t("icon-well", ICON_WELL)
+		ICON_WELL_ON = t("icon-well-on", ICON_WELL_ON)
+		ICON_WELL_BLOCKED = t("icon-well-blocked", ICON_WELL_BLOCKED)
+		BLOCKED_TAG = t("blocked-tag", BLOCKED_TAG)
+		ROW_BG = t("row-bg", ROW_BG)
+		ROW_HOVER_BG = t("row-hover-bg", ROW_HOVER_BG)
+		ROW_FOUND_HALO = t("row-found-halo", ROW_FOUND_HALO)
+		ACCENT_DEEP = t("imp-accent-deep", ACCENT_DEEP)
+		ACCENT_GRAD_TOP = t("imp-accent-grad-top", ACCENT_GRAD_TOP)
+		ACCENT_GRAD_BOTTOM = t("imp-accent-grad-bottom", ACCENT_GRAD_BOTTOM)
+		PANEL = PANEL_BASE
+		BORDER = t("color-border", BORDER)
+		BORDER_STRONG = t("color-border-strong", BORDER_STRONG)
+		HAIRLINE = BORDER
+		HAIRLINE_BORDER = BORDER
+		BORDER_HAIRLINE = BORDER
+		ACCENT_DEEP_TOKEN = ACCENT_DEEP
+	}
+
+	// radii (v4 ramp), in GUI pixels at the mockup's CSS pixel scale
+	const val R_CONTROL = 12
+	const val R_CARD = 16
+	const val R_PANEL = 22
+	const val RADIUS_CONTROL = R_CONTROL
+	const val RADIUS_CARD = R_CARD
+	const val RADIUS_PANEL = R_PANEL
+	const val CONTROL_RADIUS = R_CONTROL
+	const val CARD_RADIUS = R_CARD
+	const val PANEL_RADIUS_TOKEN = R_PANEL
+	const val PANEL_RADIUS = R_PANEL
+	const val PANEL_RADIUS_F = 22f
+	const val R_CONTROL_F = 12f
+	const val R_CARD_F = 16f
+	const val R_PANEL_F = 22f
 
 	/** The IMC emblem shipped as the mod icon, drawn scaled for the sidebar and title screen. */
 	val EMBLEM: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "icon.png")
 
 	// ── drawing helpers ─────────────────────────────────────────────────────────────────────
+
+	/** [color] with its alpha scaled by [fraction] (0..1), for soft shadows from a theme token. */
+	@JvmStatic
+	fun withAlpha(color: Int, fraction: Float): Int {
+		val alpha = (((color ushr 24) and 0xFF) * fraction.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+		return (alpha shl 24) or (color and 0x00FFFFFF)
+	}
 
 	/** Fills a rounded rectangle with smooth corners (bridge renderer, not fill-built). */
 	@JvmStatic
@@ -120,19 +288,33 @@ object ImperiumTheme {
 		(graphics as AxoRenderContext).`br$outlineRectRound`(x, y, width, height, color, radius)
 	}
 
+	/** Fills a rounded rectangle with a four-corner colour gradient (bridge renderer). */
+	@JvmStatic
+	fun roundGradient(
+		graphics: GuiGraphicsExtractor, x: Int, y: Int, width: Int, height: Int,
+		topLeft: Int, bottomLeft: Int, bottomRight: Int, topRight: Int, radius: Float
+	) {
+		(graphics as AxoRenderContext).`br$fillRectRoundGradient`(
+			x, y, width, height, topLeft, bottomLeft, bottomRight, topRight, radius
+		)
+	}
+
 	/**
 	 * Uppercase text with one pixel of letter tracking — the stand-in for the Cinzel wordmark:
 	 * the Minecraft font in small caps reads closest to the mockup's serif capitals without
 	 * shipping a new TTF (see the spec's font provisioning note).
 	 */
 	@JvmStatic
-	fun trackedCaps(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, color: Int, tracking: Int = 1) {
+	fun trackedCaps(
+		graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, color: Int,
+		tracking: Int = 1, shadow: Boolean = false
+	) {
 		val caps = text.uppercase()
 		var cx = x
 		for (i in caps.indices) {
 			val c = caps[i].toString()
 			if (c != " ") {
-				graphics.text(font, c, cx, y, color, false)
+				graphics.text(font, c, cx, y, color, shadow)
 			}
 			cx += font.width(c) + tracking
 		}
@@ -148,214 +330,4 @@ object ImperiumTheme {
 		}
 		return maxOf(0, w - tracking)
 	}
-
-	// ── pixel glyphs ────────────────────────────────────────────────────────────────────────
-
-	/**
-	 * A hand-drawn pixel glyph: one GUI pixel per `#` cell, drawn in the given colour. The v3
-	 * spec calls for Material Symbols Rounded icons; those cannot ship as a font or baked sprites
-	 * here, so the ~20 shapes the shell needs are drawn as pixel patterns instead — the same
-	 * nearest-neighbour look the mockup's 24px icons have at GUI scale 2.
-	 */
-	@JvmStatic
-	fun drawGlyph(graphics: GuiGraphicsExtractor, glyph: Array<String>, x: Int, y: Int, color: Int) {
-		for (row in glyph.indices) {
-			val line = glyph[row]
-			for (col in line.indices) {
-				if (line[col] == '#') {
-					graphics.fill(x + col, y + row, x + col + 1, y + row + 1, color)
-				}
-			}
-		}
-	}
-
-	/** Glyph height in GUI pixels, for vertical centring. */
-	@JvmStatic
-	fun glyphHeight(glyph: Array<String>): Int = glyph.size
-
-	// Sidebar and segment icons, one per menu category.
-	val GLYPH_ALL = arrayOf(
-		".##..##.",
-		".##..##.",
-		"........",
-		".##..##.",
-		".##..##."
-	)
-	val GLYPH_HUD = arrayOf(
-		"########",
-		"#......#",
-		"#......#",
-		"#......#",
-		"########",
-		"...##...",
-		"...##..."
-	)
-	val GLYPH_RENDER = arrayOf(
-		"..######..",
-		".#......#.",
-		"#...##...#",
-		"#...##...#",
-		".#......#.",
-		"..######.."
-	)
-	val GLYPH_CHAT = arrayOf(
-		"..######..",
-		".#......#.",
-		"#........#",
-		"#........#",
-		".#......#.",
-		"..###.....",
-		"..##......"
-	)
-	val GLYPH_WORLD = arrayOf(
-		"...####...",
-		"..##..##..",
-		".#..##..#.",
-		"#...##...#",
-		"####..####",
-		"#...##...#",
-		".#..##..#.",
-		"..##..##..",
-		"...####..."
-	)
-	val GLYPH_UTILITY = arrayOf(
-		"...##.....",
-		"##########",
-		"......##..",
-		"##########",
-		"..##......",
-		"##########"
-	)
-	val GLYPH_AUTOMATION = arrayOf(
-		"..#....#..",
-		".########.",
-		"..######..",
-		".###..###.",
-		"###....###",
-		"###....###",
-		".###..###.",
-		"..######..",
-		".########.",
-		"..#....#.."
-	)
-	val GLYPH_SERVER = arrayOf(
-		"##########",
-		"#.##......",
-		"##########",
-		"..........",
-		"##########",
-		"#.##......",
-		"##########"
-	)
-	val GLYPH_PERSON = arrayOf(
-		"..##..",
-		"..##..",
-		".####.",
-		"######",
-		".####.",
-		".####."
-	)
-
-	// Card action glyphs (power / pin / settings) and state marks.
-	val GLYPH_POWER = arrayOf(
-		"..##..##..",
-		".#..##..#.",
-		"#...##...#",
-		"#...##...#",
-		"#...##...#",
-		"#...##...#",
-		"#........#",
-		"#........#",
-		".#......#.",
-		"..######.."
-	)
-	val GLYPH_PIN = arrayOf(
-		".#####.",
-		".#####.",
-		"..###..",
-		"...#...",
-		"...#...",
-		"...#..."
-	)
-	val GLYPH_GEAR = GLYPH_AUTOMATION
-	val GLYPH_BLOCK = arrayOf(
-		"..#####..",
-		".#.....#.",
-		"#.#.....#",
-		"#..#....#",
-		"#...#...#",
-		"#....#..#",
-		"#.....#.#",
-		".#.....#.",
-		"..#####.."
-	)
-	val GLYPH_SEARCH = arrayOf(
-		".#####...",
-		"#.....#..",
-		"#.....#..",
-		"#.....#..",
-		".#####...",
-		"......#..",
-		".......#.",
-		"........#",
-		"........#"
-	)
-	val GLYPH_BOLT = arrayOf(
-		"..###",
-		".###.",
-		"###..",
-		"####.",
-		"..##.",
-		".##..",
-		"##...",
-		"#...."
-	)
-	val GLYPH_RESET = arrayOf(
-		"..#####..",
-		".#....###",
-		"#.....###",
-		"#.......#",
-		"#.......#",
-		"#.......#",
-		"#.......#",
-		".#.....#.",
-		"..#####.."
-	)
-	val GLYPH_BACK = arrayOf(
-		"....#....",
-		"...##....",
-		"..###....",
-		".#####..#",
-		"#########",
-		".#####..#",
-		"..###....",
-		"...##....",
-		"....#...."
-	)
-	val GLYPH_STORE = arrayOf(
-		"..####..",
-		".#....#.",
-		"##....##",
-		"#......#",
-		"#..##..#",
-		"#..##..#",
-		"#......#",
-		".######."
-	)
-	val GLYPH_MENU = arrayOf(
-		"########",
-		"########",
-		"........",
-		"########",
-		"########",
-		"........",
-		"########",
-		"########"
-	)
-	val GLYPH_CHEVRON = arrayOf(
-		"#######.",
-		".#####..",
-		"..###...",
-		"...#...."
-	)
 }

@@ -2,17 +2,18 @@
 
 Milestones run in order; each ends with a build that works in game.
 
-## Current status (2026-10-18)
+## Current status (0.2.0-beta.27)
 
-| Milestone | State |
-|---|---|
-| M0 fork baseline | Done |
-| M1 menu + HUD style | Done — menu shell, search, toggles, HUD style options, inline settings panel, background blur |
-| M2 user's modules | Done — all priority modules shipped across waves 2-5 (see [alpine-parity.md](alpine-parity.md)) |
-| M3 performance | Done except the chunk-level items: frame limiter slice, `hud_frame_limit` (record/replay HUD cache), `text_render_distance`, `disable_tnt_expansion`, `optimize_spawners`, `disable_enchant_table_books`, each measured by `PerformanceBenchmarkGameTest` (see M3 below). Open: hopper *block* hiding + lazy chunk loading (chunk-mesh work), chest simplification (no honest win) |
-| M4 remaining modules | Done — the parity sheet shows zero real gaps (2026-10-18) |
-| M5 ImperiumMC integration | Done on the client; the server half lives on the plugin's `kotlin-migration-collab` branch (plugin **master** has zero `imperiumclient` code — which jar is deployed to play.romanica.net is an owner question recorded 2026-10-24). M6 note: launcher master is at v0.2.7 (Electron 44), not v0.1.0: client enforcement layer and plugin `ImperiumClientIntegrationService` (v2 tier table + rank perks) |
-| M6 launcher | Done — [ImperiumLauncher](https://github.com/Imperium-MC/ImperiumLauncher) v0.1.0 released: Microsoft login approved, signed Windows installer, auto-updater feed |
+The authoritative backlog and current priorities are the work order in
+[issue #12](https://github.com/Romanica-MC/RomanicaClient/issues/12) (latest comment). Read it
+before starting anything new. The milestone table that used to live here went stale on
+2026-10-18 and is replaced by that pointer; the milestone sections below are kept as history.
+
+- Client version: `0.2.0-beta.27` (`gradle.properties`).
+- GitHub Actions were disabled by the owner on 2026-10-30. The local gate is now
+  `scripts/local-check.sh` (build, DPAPI token-storage tests, client gametest suite).
+- Module completeness is tracked in [alpine-parity.md](alpine-parity.md), regenerated from
+  the real module registry with `python scripts/gen-parity.py`.
 
 History note: PR #1 (titles HUD + handshake) landed on `main` together with its two review fixes
 (NBT-codec handshake that would disconnect players, and the clipped titles HUD); branch
@@ -20,24 +21,10 @@ History note: PR #1 (titles HUD + handshake) landed on `main` together with its 
 
 ## Next tasks
 
-The authoritative backlog is the work order in [issue #12](https://github.com/Imperium-MC/ImperiumClient/issues/12);
-work strictly in its order. Status as of 2026-10-20 (wave 6 shipped the inline settings panel, HUD background
-blur, the gizmo-window fix, and the first M3 performance slice — see the milestone table above):
-
-1. **Launcher blockers, all in flight for release 0.1.2:** the launch crash (ImperiumLauncher#4),
-   the renderer hardening (private advisory, neutral commits), download verification
-   (ImperiumLauncher#6), and the crash screen (ImperiumLauncher#5 part 3).
-2. **This repo's CI** (#11): build plus gametest on every PR; PR-gated merges from then on.
-3. **Review fixes** (#15): titles colour/wrap fix, enforcement toggle removed from player settings,
-   interceptor replace-policy doc — then the Kotlin toolchain and the `imperium/` package port (#2),
-   with Fabric Language Kotlin added to the launcher pack.
-4. **Plugin CI + anticheat** (ImperiumMC-Plugin#12 step 0, #13).
-5. **UI v3** per the design spec now merged at `docs/design/` (#4): title screen, shell and module
-   cards, settings pages, HUD editor — in Kotlin.
-6. Everything else in #12, top to bottom: the M3 remainder is down to the chunk-level items
-   (hopper *block* hiding belongs with lazy chunk loading; chests have no honest win — see M3),
-   cosmetics channel design (owner input wanted), real-server enforcement spot-check,
-   parity-sheet regeneration, translations.
+Work strictly in the order given in [issue #12](https://github.com/Romanica-MC/RomanicaClient/issues/12).
+That issue is the single authoritative backlog; do not maintain a second task list here, where
+it goes stale. The numbered list that used to live here (status as of 2026-10-20) is removed
+for that reason.
 
 
 ## M0: Fork baseline
@@ -84,7 +71,7 @@ frames of 0.4-1.6 ms), not CI truth: at these frame rates run-to-run variance of
 ±0.3 ms dominates anything small. The ON-phase asserts on per-feature counters prove each toggle
 actually fires, and every phase asserts the expected frames arrived (rendering alive).
 
-- HUD rendered at a capped rate (`hud_frame_limit`, 0-120, default 0 = off). **Shipped** as a
+- HUD rendered at a capped rate (`hud_frame_limit`, 20-240 FPS, default 60, 0 = unlimited; issue #189). **Shipped** as a
   record/replay cache (`HudFrameCache`) rather than an offscreen texture: the GUI elements the
   HUD submits are immutable render-state snapshots, so cacheable entries re-RECORD into the
   `GuiRenderState` at most N times per second (frame-count pacing off the game's own frame-time
@@ -94,8 +81,9 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   nothing dynamic can visibly freeze; the cacheable set is the event-driven item HUDs (armor,
   inventory, IP, icon). Measured (those four cached + FPS/CPS live, limit 30): avg frame
   0.835 -> 0.861 ms, i.e. **within noise on this machine**; across six runs the delta ranged
-  -0.06..+0.37 ms with no consistent direction. Shipped anyway because it is default-off,
-  measures as cost-neutral, and the one clearly positive run (-24% frame time) came from a
+  -0.06..+0.37 ms with no consistent direction. The default was later raised to 60 FPS
+  (issue #189); crosshair, hotbar, titles and open screens/editors always render live, and
+  the option is still clamped to 20-240 FPS with 0 = unlimited. The -24% run came from a
   slower-clock pass of the same scene — the honest verdict is "no measurable gain locally".
 - Frame limiter: none / minimised / unfocused / AFK, with background, AFK and long-AFK FPS caps.
   Replaces Dynamic FPS, which conflicts with a second limiter. **Shipped** as the `performance`
@@ -103,6 +91,20 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   Hooks vanilla's `FramerateLimitTracker` (the same seam a limiter mod uses) so vanilla does the
   frame pacing; ours only ever lowers the limit, deferring to vanilla's inactivity throttle or the
   user's max FPS whenever that is stricter, and never applies during world loading or gametest runs.
+  Issue #188 added the `AFK` mode (AFK tiers apply to a focused window too), `menu_fps`, and the
+  minimized-window companions `skip_rendering_when_minimized`, `mute_sound_when_minimized` and
+  `gc_when_minimized`; regaining window focus counts as activity.
+- Mod detection and option ownership (issue #187, foundation): at client init the client
+  snapshots whether Sodium, Lithium, EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra,
+  Iris and Dynamic FPS are loaded (mods cannot load mid-session) and maps each performance
+  option to `Owned` or `HandledBy(mod)` from a declarative table of *genuine* duplicates only —
+  complementary mechanisms (EntityCulling's occlusion culling vs the distance-based
+  `hide_distant_entities`, ImmediatelyFast's draw batching vs `hud_frame_limit`'s re-record
+  cache) stay owned. Today's only genuine duplicate is the frame limiter family vs Dynamic
+  FPS: with it loaded, `limiter` reads OFF (force-off with a handled-by tooltip reason, chosen
+  value kept) so the two limiters never fight — the fix for the two-limiter note below — and
+  the FPS caps stay inert; Iris exposes `isIrisLoaded` plus a queryable `shadersActive` flag
+  (default false) for dependent options.
 - Cheap render-hide toggles. **Shipped:** `disable_tnt_flash` (primed TNT stays visible, only the
   white blink goes), `hide_lightning_bolts`, `hide_hoppers` (dropped hopper items + hopper
   minecarts — placed hopper blocks are chunk-meshed in 26.3 with no per-frame renderer, so the
@@ -133,15 +135,23 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   spawners — the per-spawner extraction is too cheap to see locally); enchanting books avg frame
   0.945 -> 0.847 ms (-10%; an earlier run measured -24%), a real but noisy win for book-heavy
   scenes.
-- Chest simplification. **Not shipped:** in 26.3 the entire chest is a per-frame BER model
-  submit (no static chest mesh exists), so the only client-side "simplification" is freezing
-  the lid — which still runs the BER and saves nothing — or skipping the BER, which makes chests
-  invisible. There is no honest per-frame win short of a hide toggle, so `optimize_chests` was
-  skipped rather than shipped as a no-op.
-- Hopper *block* hiding and lazy chunk loading. **Open:** both are chunk-mesh work — 26.3 exposes
-  no per-block visibility predicate or render-layer hook that avoids forcing chunk rebuilds, and
-  a resource-pack model swap remeshes every loaded chunk on toggle. The `hide_hoppers` tooltip
-  already documents that placed blocks are not covered.
+- Chest simplification. **Shipped as a visual approximation (issue #191):** in 26.3 the entire
+  chest is a per-frame BER model submit (no static chest mesh exists), so `optimize_chests`
+  forces the lid shut pose until the chest is fully open (normal, trapped and ender chests). It
+  still runs the BER and saves no measurable frame time; the tooltip says so.
+- Entity optimizations (issue #190): `hide_holograms`, `hologram_render_distance`,
+  `optimize_holograms`, `hide_mobs`, `mob_render_distance`, `hide_mob_nametags`,
+  `disable_upside_down_checks`, `optimize_display_name` (formatted name-tag cache) and
+  `optimize_entity_collisions` (client-side entity-vs-entity collision skip).
+- Block and block-entity optimizations (issue #191): `hide_sign_text`,
+  `hide_off_screen_sign_text`, `disable_sign_text_glow`, `disable_sign_text_outline`,
+  `sign_render_distance`, `optimize_chests`, `hide_water`, `hide_lava`, and placed hopper
+  blocks through `hide_hoppers` (chunk-compiled; toggling water/lava re-meshes, hopper blocks
+  leave on the next chunk rebuild).
+- TNT/falling-block minimal rendering (issue #192): `hide_tnt`, `hide_sand` (all falling
+  blocks) and `minimal` (a plain flat-coloured cube via custom geometry; visual only).
+- Lazy chunk loading. **Open:** chunk-mesh work — 26.3 exposes no per-block visibility
+  predicate that avoids forcing chunk rebuilds.
 
 Each item gets a before/after FPS measurement on the same scene before it's merged.
 

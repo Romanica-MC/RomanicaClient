@@ -160,6 +160,11 @@ public abstract class AxoItemsMixin {
 	@Final
 	public static AxoItem OBSIDIAN;
 
+	@Mutable
+	@Shadow
+	@Final
+	public static AxoItem CRYING_OBSIDIAN;
+
 	@Shadow
 	@Mutable
 	@Final
@@ -202,6 +207,7 @@ public abstract class AxoItemsMixin {
 		GLOWSTONE_DUST = Items.GLOWSTONE_DUST;
 		ENDER_EYE = Items.ENDER_EYE;
 		OBSIDIAN = Items.OBSIDIAN;
+		CRYING_OBSIDIAN = Items.CRYING_OBSIDIAN;
 		DIAMOND_PICKAXE = Items.DIAMOND_PICKAXE;
 		GOLD_PICKAXE = Items.GOLDEN_PICKAXE;
 		IRON_PICKAXE = Items.IRON_PICKAXE;

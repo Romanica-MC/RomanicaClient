@@ -59,6 +59,18 @@ class LocaleCompletenessTest {
 	}
 
 	@Test
+	fun noKeyHasDifferentValuesAcrossDirectories() {
+		val common = load(File(commonLangDir, "en_us.json"))
+		val problems = mutableListOf<String>()
+		for (key in english.keySet().intersect(common.keySet())) {
+			if (english.get(key).asString != common.get(key).asString) {
+				problems += "$key: latest='${english.get(key).asString}' common='${common.get(key).asString}'"
+			}
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	@Test
 	fun noLocaleKeyIsUnknownToEnglish() {
 		// The game merges this module's lang files with common's, so a key may come from either.
 		val known = english.keySet() + load(File(commonLangDir, "en_us.json")).keySet()
@@ -67,6 +79,46 @@ class LocaleCompletenessTest {
 			if (stale.isEmpty()) null else "${file.name} has keys no en_us.json defines (they render as raw keys): $stale"
 		}
 		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	/**
+	 * The settings search card's strings: the search field, its empty state, and the card tags
+	 * for blocked, pinned and matched-setting entries. A locale that translates only some of
+	 * them shows a half-English card, so every supported locale must have all of them. fr_fr
+	 * ships only from common, the other locales from this module.
+	 */
+	@Test
+	fun settingsSearchCardIsTranslatedInEverySupportedLocale() {
+		val problems = SUPPORTED_LOCALES.mapNotNull { locale ->
+			val keys = mergedKeys(locale)
+			val missing = SETTINGS_SEARCH_KEYS.filter { it !in keys }
+			if (missing.isEmpty()) null else "$locale.json is missing the settings search card keys: $missing"
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	/**
+	 * The pause screen's themed entry-point buttons (issue #143). They show on every server,
+	 * so every supported locale must translate them.
+	 */
+	@Test
+	fun pauseButtonsAreTranslatedInEverySupportedLocale() {
+		val problems = SUPPORTED_LOCALES.mapNotNull { locale ->
+			val keys = mergedKeys(locale)
+			val missing = PAUSE_BUTTON_KEYS.filter { it !in keys }
+			if (missing.isEmpty()) null else "$locale.json is missing the pause button keys: $missing"
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	/** A locale's keys across both lang directories, the way the game merges them. */
+	private fun mergedKeys(locale: String): Set<String> {
+		val keys = mutableSetOf<String>()
+		for (dir in listOf(langDir, commonLangDir)) {
+			val file = File(dir, "$locale.json")
+			if (file.isFile) keys += load(file).keySet()
+		}
+		return keys
 	}
 
 	@Test
@@ -89,6 +141,24 @@ class LocaleCompletenessTest {
 
 	private companion object {
 		val TOKEN = Regex("""%(\d+\$)?[sd]|<br>""")
+
+		// The locales the client ships as supported (the set TranslationsParityGameTest checks).
+		val SUPPORTED_LOCALES = listOf("de_de", "es_es", "pt_br", "fr_fr")
+
+		val SETTINGS_SEARCH_KEYS = listOf(
+			"imperium.menu.search",
+			"imperium.menu.no_results",
+			"imperium.menu.blocked",
+			"imperium.menu.pin",
+			"imperium.menu.setting_match",
+		)
+
+		/** The pause screen's shell entry points (issue #143). */
+		val PAUSE_BUTTON_KEYS = listOf(
+			"imperium.pause.client",
+			"imperium.pause.hud_editor",
+			"imperium.pause.themes",
+		)
 
 		fun dir(property: String): File {
 			val path = System.getProperty(property) ?: error("$property is not set; run through Gradle")

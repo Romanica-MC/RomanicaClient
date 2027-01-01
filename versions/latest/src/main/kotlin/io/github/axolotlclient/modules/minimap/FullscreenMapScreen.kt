@@ -25,7 +25,9 @@ package io.github.axolotlclient.modules.minimap
 import com.mojang.blaze3d.platform.InputConstants
 import io.github.axolotlclient.imperium.menu.CarvedTheme
 import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
+import io.github.axolotlclient.modules.waypoints.Waypoint
 import io.github.axolotlclient.modules.waypoints.WaypointManager
+import io.github.axolotlclient.util.Util
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -35,6 +37,7 @@ import net.minecraft.client.player.LocalPlayer
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.texture.DynamicTexture
 import net.minecraft.network.chat.Component
+import net.minecraft.resources.Identifier
 import net.minecraft.util.Mth
 import org.jetbrains.annotations.VisibleForTesting
 import kotlin.math.ceil
@@ -70,7 +73,33 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 	var viewCenterZ: Double = 0.0
 		private set
 
-	private var registeredTextureId = ""
+	private var registeredTextureId: Identifier? = null
+
+	// Last rendered frame's grid→screen mapping, reused by cursor info and right-click
+	// waypoint creation (mouse events arrive between frames).
+	private var lastBlitX = 0
+	private var lastBlitY = 0
+	private var lastScale = 1.0
+	private var lastAnchorX = 0L
+	private var lastAnchorZ = 0L
+	private var lastZoom = 1.0
+	private var hasFrameParams = false
+
+	/** Block/chunk under the cursor from the most recent frame (gametest evidence). */
+	var cursorBlockX: Int = 0
+		private set
+	var cursorBlockZ: Int = 0
+		private set
+	var cursorChunkX: Int = 0
+		private set
+	var cursorChunkZ: Int = 0
+		private set
+	var cursorValid: Boolean = false
+		private set
+
+	/** Waypoints created by right-click in this screen instance (gametest evidence). */
+	var waypointsCreated: Int = 0
+		private set
 
 	/** Waypoint dots drawn by the most recent frame (gametest evidence). */
 	var drawnWaypoints: Int = 0
@@ -88,15 +117,19 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 	}
 
 	override fun init() {
-		mapTexture.rebuild(GRID_SIZE)
+		mapTexture.rebuild(GRID_SIZE, Minecraft.getInstance().textureManager)
 	}
 
 	override fun tick() {
 		val client = Minecraft.getInstance()
-		val level = client.level ?: return
+		val level = client.level
+		if (level == null) {
+			mapTexture.clearLevel()
+			return
+		}
 		mapTexture.zoom = FullscreenMap.getInstance().zoom.get()
 		if (mapTexture.gridSize != GRID_SIZE) {
-			mapTexture.rebuild(GRID_SIZE)
+			mapTexture.rebuild(GRID_SIZE, client.textureManager)
 		}
 		// The view centre plays the player's role for the sampler: the grid recentres on it.
 		mapTexture.tick(level, viewCenterX, viewCenterZ)
@@ -128,6 +161,18 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 		// and fractional anchor-vs-view-centre offset is absorbed here so panning is smooth.
 		val blitX = floor(width / 2.0 - (grid / 2.0 + (viewCenterX - anchorX) / zoom) * scale).toInt()
 		val blitY = floor(height / 2.0 - (grid / 2.0 + (viewCenterZ - anchorZ) / zoom) * scale).toInt()
+		lastBlitX = blitX
+		lastBlitY = blitY
+		lastScale = scale
+		lastAnchorX = anchorX
+		lastAnchorZ = anchorZ
+		lastZoom = zoom
+		hasFrameParams = true
+		cursorBlockX = floor(screenToWorldX(mouseX, anchorX, zoom, scale, blitX)).toInt()
+		cursorBlockZ = floor(screenToWorldZ(mouseY, anchorZ, zoom, scale, blitY)).toInt()
+		cursorChunkX = Math.floorDiv(cursorBlockX, 16)
+		cursorChunkZ = Math.floorDiv(cursorBlockZ, 16)
+		cursorValid = true
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED, mapTexture.textureId(), blitX, blitY,
 			0.0f, 0.0f, drawSize, drawSize, grid, grid, grid, grid, -1
@@ -145,7 +190,32 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 			dragging = true
 			return true
 		}
+		if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT && !dragging && hasFrameParams) {
+			val player = Minecraft.getInstance().player ?: return super.mouseClicked(event, doubleClick)
+			val worldX = screenToWorldX(Math.round(event.x()).toInt(), lastAnchorX, lastZoom, lastScale, lastBlitX)
+			val worldZ = screenToWorldZ(Math.round(event.y()).toInt(), lastAnchorZ, lastZoom, lastScale, lastBlitY)
+			createWaypointAt(player, worldX, worldZ)
+			return true
+		}
 		return super.mouseClicked(event, doubleClick)
+	}
+
+	/** Right-click creates a numbered waypoint at the clicked world position (#6). */
+	private fun createWaypointAt(player: LocalPlayer, worldX: Double, worldZ: Double) {
+		val manager = WaypointManager.getInstance()
+		var suffix = manager.waypoints.count { it.name.startsWith(WAYPOINT_PREFIX) } + 1
+		var name = "$WAYPOINT_PREFIX $suffix"
+		while (manager.waypoints.any { it.name == name }) {
+			suffix++
+			name = "$WAYPOINT_PREFIX $suffix"
+		}
+		val waypoint = Waypoint(
+			name, worldX, player.y, worldZ, WaypointsHud.currentDimension(player),
+			manager.nextColor(), true, false
+		)
+		manager.add(waypoint)
+		waypointsCreated++
+		Util.addMessageToChatHud(Component.translatable("waypoints.added", name))
 	}
 
 	override fun mouseReleased(event: MouseButtonEvent): Boolean {
@@ -194,9 +264,9 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 	override fun isPauseScreen(): Boolean = false
 
 	private fun ensureRegistered(client: Minecraft, registered: DynamicTexture) {
-		val id = mapTexture.textureId().toString()
+		val id = mapTexture.textureId()
 		if (id != registeredTextureId) {
-			client.textureManager.register(mapTexture.textureId(), registered)
+			client.textureManager.register(id, registered)
 			registeredTextureId = id
 		}
 		if (mapTexture.isUploadPending()) {
@@ -261,7 +331,7 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 
 	private fun drawInfoPanel(graphics: GuiGraphicsExtractor, player: LocalPlayer) {
 		val panelW = 170
-		val panelH = 52
+		val panelH = 66
 		CarvedTheme.carvedPanel(graphics, 8, 8, panelW, panelH)
 		CarvedTheme.engravedCaps(graphics, font, title.getString(), 18, 16, CarvedTheme.BRONZE_LIGHT)
 		val coords = floor(viewCenterX).toInt().toString() + " / " + floor(player.y).toInt() + " / " +
@@ -272,6 +342,16 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 			Component.translatable("imperiumclient.fullscreenmap.hint", FullscreenMap.getInstance().zoom.get()),
 			18, 40, CarvedTheme.MUTED, false
 		)
+		if (cursorValid) {
+			graphics.text(
+				font,
+				Component.translatable(
+					"imperiumclient.fullscreenmap.cursor",
+					cursorBlockX, cursorBlockZ, cursorChunkX, cursorChunkZ
+				),
+				18, 52, CarvedTheme.MARBLE, false
+			)
+		}
 	}
 
 	/** Screen x of a world x, in the current frame's grid/scale parameters. */
@@ -284,8 +364,21 @@ class FullscreenMapScreen : Screen(Component.translatable("imperiumclient.fullsc
 	internal fun worldToScreenZ(worldZ: Double, anchorZ: Long, zoom: Double, scale: Double, blitY: Int): Int =
 		Math.round(blitY + ((worldZ - anchorZ) / zoom + mapTexture.gridSize / 2.0) * scale).toInt()
 
+	/** World x of a screen x; the exact inverse of [worldToScreenX] (minus its rounding). */
+	@VisibleForTesting
+	internal fun screenToWorldX(screenX: Int, anchorX: Long, zoom: Double, scale: Double, blitX: Int): Double =
+		anchorX + zoom * ((screenX - blitX) / scale - mapTexture.gridSize / 2.0)
+
+	/** World z of a screen y; the exact inverse of [worldToScreenZ] (minus its rounding). */
+	@VisibleForTesting
+	internal fun screenToWorldZ(screenY: Int, anchorZ: Long, zoom: Double, scale: Double, blitY: Int): Double =
+		anchorZ + zoom * ((screenY - blitY) / scale - mapTexture.gridSize / 2.0)
+
 	companion object {
 		/** Sampler grid side in texels; 256x256 fills within the per-tick sampling budget. */
 		private const val GRID_SIZE = 256
+
+		/** Name prefix for right-click-created waypoints ("Waypoint 3" and so on). */
+		const val WAYPOINT_PREFIX = "Waypoint"
 	}
 }

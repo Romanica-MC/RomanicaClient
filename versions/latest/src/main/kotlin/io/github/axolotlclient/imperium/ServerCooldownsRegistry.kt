@@ -70,12 +70,20 @@ object ServerCooldownsRegistry {
 	@Volatile
 	private var entries: List<ServerCooldown> = emptyList()
 
-	/** Replace-semantics snapshot from a channel packet; [receivedAtMs] anchors the deadlines. */
+	/**
+	 * Replace-semantics snapshot from a channel packet; [receivedAtMs] anchors the deadlines.
+	 * Blank ids/names are malformed and dropped, and duplicate ids collapse to the last entry
+	 * (a packet with a stale duplicate must not render the cooldown twice).
+	 */
 	@JvmStatic
 	fun put(entries: List<Entry>, receivedAtMs: Long) {
-		this.entries = entries.map {
-			ServerCooldown(it.id, it.name, it.totalMs.coerceAtLeast(0), receivedAtMs + it.remainingMs.coerceAtLeast(0))
-		}
+		this.entries = entries
+			.filter { it.id.isNotBlank() && it.name.isNotBlank() }
+			.associateBy { it.id }
+			.values
+			.map {
+				ServerCooldown(it.id, it.name, it.totalMs.coerceAtLeast(0), receivedAtMs + it.remainingMs.coerceAtLeast(0))
+			}
 	}
 
 	/** Wire shape of one cooldown from the `imperiumclient:cooldowns` packet. */

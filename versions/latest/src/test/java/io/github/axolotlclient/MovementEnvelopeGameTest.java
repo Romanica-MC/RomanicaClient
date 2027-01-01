@@ -53,6 +53,7 @@ public class MovementEnvelopeGameTest implements FabricClientGameTest {
 		cheatSpeedsClampToTheServerEdge();
 		verticalModel();
 		exemptStates();
+		riptideFirstTickUsesLiveFlags();
 		graceWindowDefers();
 		clampPreservesDirection();
 		legacyTierReferencesSitBelowTheCeiling();
@@ -144,6 +145,39 @@ public class MovementEnvelopeGameTest implements FabricClientGameTest {
 		// But protocol-breaking speeds still clamp in exempt states.
 		check(clamp(30.0, 0.0, 0.0, gliding()).clampedHorizontal(), "30/t elytra teleport must clamp");
 		check(clamp(30.0, 0.0, 0.0, vehicle()).clampedHorizontal(), "30/t vehicle teleport must clamp");
+	}
+
+	/**
+	 * The snapshot is taken at the previous tick's end; a riptide launch sends its first flight
+	 * packet mid-tick, before any re-snapshot. Refreshing the two volatile flags live
+	 * ({@code withLiveFlags}) must exempt that first packet, and a live {@code false} must
+	 * likewise override a stale {@code true} (the player stopped spinning/gliding mid-tick).
+	 */
+	private void riptideFirstTickUsesLiveFlags() {
+		// Stale snapshot: previous tick grounded, not riptiding/gliding. A first riptide packet
+		// (1.5/t horizontal, 0.9/t up) against the stale state clamps on both axes...
+		State staleGrounded = grounded(false, 0);
+		check(clamp(1.5, 0.9, 0.0, staleGrounded).clampedHorizontal(),
+			"stale grounded snapshot clamps a riptide-speed first tick (the bug)");
+		check(clamp(1.5, 0.9, 0.0, staleGrounded).clampedVertical(),
+			"stale grounded snapshot clamps the riptide ascent");
+		// ...but with the live flags refreshed it is exempt-state flight and passes untouched.
+		State liveRiptide = staleGrounded.withLiveFlags(false, true);
+		check(!clamp(1.5, 0.9, 0.0, liveRiptide).clampedHorizontal(),
+			"first riptide tick must not clamp once the live spin flag is read");
+		check(!clamp(1.5, 0.9, 0.0, liveRiptide).clampedVertical(),
+			"first riptide ascent must not clamp once the live spin flag is read");
+		State liveGliding = staleGrounded.withLiveFlags(true, false);
+		check(!clamp(1.7, 0.3, 0.0, liveGliding).clampedHorizontal(),
+			"first elytra tick must not clamp once the live glide flag is read");
+		// Live false overrides stale true: spin/glide ended mid-tick, grounded envelope applies.
+		State staleRiptide = staleGrounded.withLiveFlags(false, true);
+		State landed = staleRiptide.withLiveFlags(false, false);
+		check(clamp(1.5, 0.0, 0.0, landed).clampedHorizontal(),
+			"live false must override a stale riptiding=true");
+		// Unchanged flags return the same state (no alloc on the hot path).
+		check(staleGrounded.withLiveFlags(false, false) == staleGrounded,
+			"withLiveFlags with unchanged flags returns this");
 	}
 
 	private void graceWindowDefers() {

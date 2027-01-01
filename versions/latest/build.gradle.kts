@@ -5,7 +5,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
 	id("net.fabricmc.fabric-loom")
 	id("org.jetbrains.kotlin.jvm")
-	id("org.jetbrains.kotlin.plugin.lombok")
 }
 
 // Must match the Kotlin version of fabric-language-kotlin (see the modImplementation
@@ -36,6 +35,9 @@ loom {
 			configName = "Client Game Test"
 			vmArg("-Dfabric.client.gametest")
 			vmArg("-Dfabric.client.gametest.disableNetworkSynchronizer=true")
+			// Keep a failing gametest in the log instead of an AWT "Minecraft has crashed!"
+			// dialog: headless mode makes the JVM exit non-zero without blocking on a window.
+			vmArg("-Djava.awt.headless=true")
 			// Cap the test client's heap: gametest worlds are small, and on shared build
 			// machines an uncapped client has caused native OOM kills mid-suite.
 			vmArg("-Xmx1600m")
@@ -143,6 +145,16 @@ kotlin {
 tasks.runClient {
 	classpath(sourceSets.getByName("test").runtimeClasspath)
 	jvmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions")
+}
+
+tasks.matching { it.name == "runClientGameTest" }.configureEach {
+	doFirst {
+		val options = layout.projectDirectory.file("build/run/clientGameTest/options.txt").asFile
+		options.parentFile.mkdirs()
+		val lines = if (options.exists()) options.readLines() else emptyList()
+		val muted = lines.filterNot { it.startsWith("soundCategory_master:") } + "soundCategory_master:0.0"
+		options.writeText(muted.joinToString("\n") + "\n")
+	}
 }
 
 // Configure the maven publication

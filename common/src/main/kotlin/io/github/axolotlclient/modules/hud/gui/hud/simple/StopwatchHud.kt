@@ -22,8 +22,6 @@
 
 package io.github.axolotlclient.modules.hud.gui.hud.simple
 
-import io.github.axolotlclient.bridge.Platform
-import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
 import io.github.axolotlclient.bridge.util.AxoI18n
@@ -31,47 +29,47 @@ import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
 
 /**
- * Stopwatch (Alpine "stopwatch" module, parity spec M4): a simple HH:MM:SS stopwatch
- * with two unbound-by-default keybinds — start/stop toggle and reset — mirroring
- * Alpine's `start_stop` and `reset` bindings. Leaving a world resets it,
- * so a stale timer never carries into the next session.
+ * Stopwatch (Alpine "stopwatch" module, parity spec M4): a simple stopwatch with two
+ * unbound-by-default keybinds — start/stop toggle and reset.
+ *
+ * <p>Shows `mm:ss.SS` while under an hour, `h:mm:ss` after. It keeps running across
+ * world changes and is driven by `System.nanoTime`, not ticks.</p>
  */
-class StopwatchHud : SimpleTextHudEntry(true) {
-    /** Wall-clock start of the current run; negative when the stopwatch is stopped.  */
-    private var startMs = -1L
+class StopwatchHud : SimpleTextHudEntry() {
+    /** Monotonic start of the current run; negative when the stopwatch is stopped. */
+    private var startNanos = -1L
 
-    /** Time accumulated over previous runs of this session, kept when merely stopped.  */
-    private var accumulatedMs = 0L
+    /** Time accumulated over previous runs, kept when merely stopped. */
+    private var accumulatedNanos = 0L
 
     override fun init() {
         AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "toggle_stopwatch").`br$registerOnConsumeClick`(Runnable { toggle() })
         AxoKeybinding.create(AxoKeys.KEY_UNKNOWN, "reset_stopwatch").`br$registerOnConsumeClick`(Runnable { reset() })
-        Events.DISCONNECT.register(Runnable { reset() })
+        // Intentionally no disconnect/world reset: the stopwatch keeps running across world changes.
     }
 
     private fun toggle() {
-        val now = Platform.getMeasuringTimeMs()
-        if (startMs < 0) {
-            startMs = now
+        val now = System.nanoTime()
+        if (startNanos < 0) {
+            startNanos = now
         } else {
-            accumulatedMs += Math.max(0, now - startMs)
-            startMs = -1
+            accumulatedNanos += (now - startNanos).coerceAtLeast(0)
+            startNanos = -1
         }
     }
 
     private fun reset() {
-        startMs = -1
-        accumulatedMs = 0
+        startNanos = -1
+        accumulatedNanos = 0
     }
 
-    private fun elapsed(): Long {
-        val now = Platform.getMeasuringTimeMs()
-        return if (startMs < 0) accumulatedMs else accumulatedMs + Math.max(0, now - startMs)
+    internal fun elapsedNanos(now: Long = System.nanoTime()): Long {
+        return if (startNanos < 0) accumulatedNanos else accumulatedNanos + (now - startNanos).coerceAtLeast(0)
     }
 
-    override fun getValue(): String = PlaytimeHud.TimeFormat.HH_MM_SS.formatted(elapsed())
+    override fun getValue(): String = StopwatchFormat.formatElapsedNanos(elapsedNanos())
 
-    override fun getPlaceholderValue(): String = PlaytimeHud.TimeFormat.HH_MM_SS.placeholder()
+    override fun getPlaceholderValue(): String = "01:23.45"
 
     override fun getLabel(): String = AxoI18n.translate("stopwatchhud.stopwatch")
 
@@ -80,5 +78,8 @@ class StopwatchHud : SimpleTextHudEntry(true) {
     companion object {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("imperiumclient", "stopwatchhud")
+
+        @JvmStatic
+        fun formatElapsedNanos(nanos: Long): String = StopwatchFormat.formatElapsedNanos(nanos)
     }
 }

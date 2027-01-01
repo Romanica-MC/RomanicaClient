@@ -39,7 +39,8 @@ import io.github.axolotlclient.bridge.util.AxoI18n
  */
 object MenuEntries {
 	// "hud" is covered by HUD entries; "storedOptions" holds internal state, not user settings.
-	private val SKIPPED_ROOTS = setOf("hud", "storedOptions", "enforcement")
+	// "automation_ack" is the per-server AFK acknowledgement store — internal state, no card.
+	private val SKIPPED_ROOTS = setOf("hud", "storedOptions", "enforcement", "automation_ack")
 
 	// Config categories that are not modules (account/session management) stay out of the module
 	// grid — they have no toggle and read as broken cards. They remain under All Settings.

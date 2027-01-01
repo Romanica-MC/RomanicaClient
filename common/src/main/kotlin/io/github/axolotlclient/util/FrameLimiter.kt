@@ -32,6 +32,10 @@ import io.github.axolotlclient.AxolotlClientConfigCommon.FrameLimiterMode
  *  - [FrameLimiterMode.OFF] disables every cap — nothing of ours touches the framerate.
  *  - [FrameLimiterMode.MINIMIZED] only ever caps while the window is minimized;
  *    [FrameLimiterMode.UNFOCUSED] caps while the window is minimized or unfocused.
+ *  - [FrameLimiterMode.AFK] applies the AFK tiers even to a focused window: the background
+ *    cap still applies while minimized/unfocused, and the AFK/long-AFK caps apply as soon as
+ *    the idle threshold is reached whichever window state holds. Leaving AFK (any input)
+ *    resets idle to zero, so the next frame is uncapped again.
  *  - While the mode's window condition holds, the applicable cap is the *strictest* of:
  *    the background cap (always applicable), the AFK cap (idle >= `afkDelay` seconds) and the
  *    long-AFK cap (idle >= `longAfkDelay` seconds). Idle time accumulates without input,
@@ -108,18 +112,49 @@ object FrameLimiter {
         longAfkFps: Int,
         longAfkDelaySeconds: Int
     ): Int {
-        if (mode == null || !mode.applies(minimized, focused)) {
+        if (mode == null || mode == FrameLimiterMode.OFF) {
             return NO_CAP
         }
-        // The background cap is the baseline; the AFK tiers only ever tighten it further.
-        var cap = atLeastOne(backgroundFps)
-        if (idleMillis >= secondsToMillis(afkDelaySeconds)) {
-            cap = minOf(cap, atLeastOne(afkFps))
-        }
-        if (idleMillis >= secondsToMillis(longAfkDelaySeconds)) {
-            cap = minOf(cap, atLeastOne(longAfkFps))
+        // The background cap is the baseline while the mode's window condition holds; the
+        // AFK tiers apply while the window condition holds or, in AFK mode, always.
+        var cap = if (mode.applies(minimized, focused)) atLeastOne(backgroundFps) else NO_CAP
+        if (mode.afkApplies(minimized, focused)) {
+            if (idleMillis >= secondsToMillis(afkDelaySeconds)) {
+                cap = strictest(cap, atLeastOne(afkFps))
+            }
+            if (idleMillis >= secondsToMillis(longAfkDelaySeconds)) {
+                cap = strictest(cap, atLeastOne(longAfkFps))
+            }
         }
         return cap
+    }
+
+    /**
+     * Menu framerate cap: when a screen is open and `menuFps` is positive, the cap is
+     * `menuFps`; otherwise [NO_CAP]. The caller combines it with any window/AFK cap through
+     * [strictest] so a stricter limit always wins.
+     */
+    @JvmStatic
+    fun menuCap(screenOpen: Boolean, menuFps: Int): Int {
+        if (!screenOpen || menuFps <= 0) {
+            return NO_CAP
+        }
+        return menuFps
+    }
+
+    /**
+     * The stricter of two caps, where [NO_CAP] means "no cap applies" and loses to any real
+     * cap. Both real caps are clamped to at least 1 FPS.
+     */
+    @JvmStatic
+    fun strictest(first: Int, second: Int): Int {
+        if (first <= NO_CAP) {
+            return if (second <= NO_CAP) NO_CAP else atLeastOne(second)
+        }
+        if (second <= NO_CAP) {
+            return atLeastOne(first)
+        }
+        return minOf(atLeastOne(first), atLeastOne(second))
     }
 
     /**

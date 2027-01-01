@@ -32,6 +32,7 @@ import io.github.axolotlclient.bridge.key.AxoKeybinding
 import io.github.axolotlclient.bridge.key.AxoKeys
 import io.github.axolotlclient.imperium.ImperiumClientSession
 import io.github.axolotlclient.imperium.ServerGating
+import io.github.axolotlclient.imperium.toasts.ModuleToggleToast
 import io.github.axolotlclient.modules.AbstractModule
 import io.github.axolotlclient.util.FeatureDisablerCommon
 import io.github.axolotlclient.util.options.ForceableBooleanOption
@@ -58,6 +59,7 @@ class AutoWalk : AbstractModule() {
         WALK_KEY.`br$registerOnConsumeClick`(Runnable {
             if (mode.get() == Mode.TOGGLE && enabled.get()) {
                 toggleWalking()
+                ModuleToggleToast.show(ModuleToggleToast.keys("autowalk", walking))
             }
         })
         Events.DISCONNECT.register(Runnable { this.stopWalking() })

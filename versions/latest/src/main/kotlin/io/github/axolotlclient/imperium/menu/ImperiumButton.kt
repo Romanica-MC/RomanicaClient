@@ -36,8 +36,8 @@ import net.minecraft.network.chat.Component
 /**
  * A button in the theme's control materials (docs/design/README.md): a stone-toned fill under a
  * 1px component hairline, the spec's radius, hover brightening the fill and accenting the border,
- * and the spec's button motion - scale 1.033 on hover, 0.966 while pressed, eased over 200/100 ms
- * (200 ms colour), all disabled by the "Reduce motion" setting.
+ * and the spec's button motion - scale 1.033 on hover, 0.966 while pressed, eased over 150/100 ms
+ * (150 ms colour), all disabled by the "Reduce motion" setting.
  *
  * It is a real widget (an [AbstractWidget]), so keyboard focus traversal, ENTER/SPACE activation
  * and narration keep working; it just draws itself instead of the vanilla grey sprites.
@@ -48,7 +48,7 @@ class ImperiumButton(
 	private val onPress: (ImperiumButton) -> Unit
 ) : AbstractWidget(x, y, width, height, message) {
 
-	// the spec's 12 px control radius halved (v3 sizes are the mockup's CSS values halved)
+	// the spec's 12 px control radius halved (v4 sizes are the mockup's CSS values halved)
 	private val radius: Float = 6f.coerceAtMost(height / 2f)
 
 	private var hoverT = 0f
@@ -99,11 +99,37 @@ class ImperiumButton(
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
 
-		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), radius)
-		Theme.roundOutline(
-			graphics, x, y, w, h,
-			if (isFocused) Theme.ACCENT_HALF else lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), radius
+		val palette = ButtonVisualState.Palette(
+			fill = Theme.LAYER,
+			fillHover = Theme.PRIMARY_HOVER,
+			fillPressed = Theme.PANEL_RAISED,
+			border = Theme.BORDER,
+			borderHover = Theme.BORDER_STRONG,
+			borderFocus = Theme.ACCENT_HOT,
+			text = Theme.TEXT,
+			textSecondary = Theme.TEXT_SECONDARY,
+			textDisabled = Theme.TEXT_DISABLED,
 		)
+		val state = ButtonVisualState.of(
+			palette,
+			focused = isFocused,
+			hovered = hovered,
+			pressed = pressed,
+			disabled = !isActive,
+			hoverT = t,
+		)
+
+		// soft v4 shadow behind the control
+		Theme.roundRect(graphics, x, y + 1, w, h, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), radius)
+		Theme.roundRect(graphics, x, y, w, h, state.fill, radius)
+		Theme.roundOutline(graphics, x, y, w, h, state.border, radius)
+		if (state.ringWidth > 0) {
+			val rw = state.ringWidth
+			graphics.`br$outlineRectRoundVarying`(
+				x - rw, y - rw, w + rw * 2, h + rw * 2,
+				Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
+			)
+		}
 
 		val font = Minecraft.getInstance().font
 		val text = ImperiumFonts.truncate(font, message.string, w - 8, ImperiumFonts.BARLOW_SEMIBOLD)
@@ -111,7 +137,7 @@ class ImperiumButton(
 			font, ImperiumFonts.semibold(text),
 			x + w / 2 - ImperiumFonts.width(font, text, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
 			y + (h - font.lineHeight + 1) / 2,
-			if (t > 0.5f || isFocused) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			state.text, false
 		)
 		pose.popMatrix()
 	}
@@ -134,23 +160,8 @@ class ImperiumButton(
 
 	private fun easeOut(t: Float): Float = 1f - (1f - t) * (1f - t)
 
-	private fun lerpColor(from: Int, to: Int, t: Float): Int {
-		if (t <= 0f) return from
-		if (t >= 1f) return to
-		val fa = (from ushr 24) and 0xFF
-		val fr = (from ushr 16) and 0xFF
-		val fg = (from ushr 8) and 0xFF
-		val fb = from and 0xFF
-		val ta = (to ushr 24) and 0xFF
-		val tr = (to ushr 16) and 0xFF
-		val tg = (to ushr 8) and 0xFF
-		val tb = to and 0xFF
-		return ((fa + (ta - fa) * t).toInt() shl 24) or ((fr + (tr - fr) * t).toInt() shl 16) or
-			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
-	}
-
 	companion object {
-		private const val HOVER_MS = 0.2f
+		private const val HOVER_MS = 0.15f
 		private const val PRESS_MS = 0.1f
 	}
 }

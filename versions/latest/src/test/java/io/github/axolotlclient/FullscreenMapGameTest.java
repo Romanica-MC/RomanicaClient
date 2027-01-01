@@ -70,6 +70,9 @@ public class FullscreenMapGameTest implements FabricClientGameTest {
 				testWaypointsDraw(context);
 				context.takeScreenshot("fullscreen-map-open");
 
+				testCursorInfoAndRightClickWaypoint(context);
+				context.takeScreenshot("fullscreen-map-cursor");
+
 				testDragPans(context);
 				context.takeScreenshot("fullscreen-map-panned");
 
@@ -86,7 +89,8 @@ public class FullscreenMapGameTest implements FabricClientGameTest {
 						mc.gui.setScreen(null);
 					}
 					FullscreenMap.getInstance().zoom.set(4);
-					WaypointManager.getInstance().getWaypoints().removeIf(w -> w.name().equals("map-test"));
+					WaypointManager.getInstance().getWaypoints().removeIf(w -> w.name().equals("map-test")
+						|| w.name().startsWith("Waypoint "));
 					WaypointManager.getInstance().save();
 				});
 			}
@@ -113,6 +117,38 @@ public class FullscreenMapGameTest implements FabricClientGameTest {
 	private void testWaypointsDraw(ClientGameTestContext context) {
 		int drawn = context.computeOnClient(mc -> screen(mc).getDrawnWaypoints());
 		check(drawn >= 1, "the nearby test waypoint must be drawn as a dot, got " + drawn);
+	}
+
+	private void testCursorInfoAndRightClickWaypoint(ClientGameTestContext context) {
+		double guiScale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
+		int[] size = context.computeOnClient(mc -> new int[]{mc.getWindow().getWidth(), mc.getWindow().getHeight()});
+		double[] center = context.computeOnClient(mc -> new double[]{
+			screen(mc).getViewCenterX(), screen(mc).getViewCenterZ()});
+		double cx = size[0] / 2.0D, cy = size[1] / 2.0D;
+		context.getInput().setCursorPos(cx + 40 * guiScale, cy + 20 * guiScale);
+		context.waitTicks(4);
+		check(context.computeOnClient(mc -> screen(mc).getCursorValid()),
+			"cursor block/chunk info must be valid after a rendered frame over the map");
+		int[] cursor = context.computeOnClient(mc -> new int[]{
+			screen(mc).getCursorBlockX(), screen(mc).getCursorBlockZ(),
+			screen(mc).getCursorChunkX(), screen(mc).getCursorChunkZ()});
+		check(cursor[2] == Math.floorDiv(cursor[0], 16) && cursor[3] == Math.floorDiv(cursor[1], 16),
+			"cursor chunk must derive from the cursor block (block=" + cursor[0] + "," + cursor[1]
+				+ " chunk=" + cursor[2] + "," + cursor[3] + ")");
+		check(cursor[0] > center[0] && cursor[1] > center[1]
+				&& cursor[0] < center[0] + 500 && cursor[1] < center[1] + 500,
+			"cursor south-east of centre must map to blocks south-east of the view centre (cursor="
+				+ cursor[0] + "," + cursor[1] + " centre=" + center[0] + "," + center[1] + ")");
+
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_RIGHT);
+		context.waitTicks(4);
+		check(context.computeOnClient(mc -> screen(mc).getWaypointsCreated()) >= 1,
+			"right-clicking the map must create a waypoint");
+		boolean atCursor = context.computeOnClient(mc -> WaypointManager.getInstance().getWaypoints().stream()
+			.anyMatch(w -> w.name().startsWith("Waypoint ")
+				&& Math.abs(w.x() - (cursor[0] + 0.5)) <= 8 && Math.abs(w.z() - (cursor[1] + 0.5)) <= 8));
+		check(atCursor, "the right-click waypoint must sit at the cursor block (block="
+			+ cursor[0] + "," + cursor[1] + ")");
 	}
 
 	private void testDragPans(ClientGameTestContext context) {

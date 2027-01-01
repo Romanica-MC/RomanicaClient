@@ -29,13 +29,13 @@ disconnect; singleplayer restores everything.
 
 ## W4-C: Local rules enforcement (the interceptor)
 
-When connected to imperiummc.net, the official client becomes the local enforcement layer:
+When connected to romanica.net, the official client becomes the local enforcement layer:
 - Movement sanitization: illegal move deltas (fly/speed patterns matching our server-side
   checks) are corrected/dropped at the client BEFORE the socket - the packet never leaves.
   A player with a third-party cheat mod loaded simply cannot cheat here; nothing to ban.
 - Exploit refusal: known malicious outgoing payloads (oversized book, ReDoS sign text,
   duplicate-channel floods) are refused locally - matching the server's existing checks.
-- Scope: ONLY on connections to imperiummc.net. On any other server/singleplayer the client
+- Scope: ONLY on connections to romanica.net. On any other server/singleplayer the client
   does nothing to other mods' traffic.
 Framing rule for all comms/docs: this is LOCAL enforcement that PREVENTS violations - the
 official client guarantees a clean connection, which is why staff review isn't needed for it.
@@ -50,7 +50,7 @@ extend ImperiumClientIntegrationService to send rank + perks list after hello.
 ## W4-E: Launcher hardening + UX
 
 - Download progress detail per-artifact, retry-on-failure with backoff.
-- Server news panel wired to imperiummc.net RSS (already in distro root).
+- Server news panel wired to romanica.net RSS (already in distro root).
 - Self-update smoke test (dev-app-update.yml).
 - Installer config: per-platform install dir, JVM args defaults (RAM per javaOptions).
 

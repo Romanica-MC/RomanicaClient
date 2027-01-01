@@ -44,8 +44,8 @@ import net.minecraft.client.Minecraft
  * tooltip) while the gate is closed. It only clears a force-off it set itself — one applied
  * by the `block_mods` channel (ban_reason) survives a grant, as it should.
  *
- * QoL modules (auto_eat, auto_tool, auto_armor, auto_reconnect) are a different tier
- * family: they are **allowed by default** (singleplayer-style default ON, v1
+ * QoL modules (auto_eat, auto_tool, auto_armor, auto_reconnect, quick_phrases) are a
+ * different tier family: they are **allowed by default** (singleplayer-style default ON, v1
  * servers included) and only a server deny force-offs them — see [enforceQoL].
  */
 object ServerGating {
@@ -66,8 +66,21 @@ object ServerGating {
 	/** QoL tier id (W5): the quick-phrases keybind macros (chat-send path only). */
 	const val QUICK_PHRASES = "quick_phrases"
 
+	/** Every QoL id: allowed by default, blocked only on an explicit server deny. */
+	val QOL_IDS: Set<String> = setOf(AUTO_EAT, AUTO_TOOL, AUTO_ARMOR, AUTO_RECONNECT, QUICK_PHRASES)
+
+	/** Opt-in tier id (#10): other-player dots on the minimap; locked unless allowed. */
+	const val MINIMAP_PLAYERS = "minimap_players"
+
 	/** Generic rate-budget lock text for modules that do not carry their own key. */
 	const val RATE_LIMITED_KEY = "imperiumclient.gate.rate_limited"
+
+	/**
+	 * Lock text while a granted automation module awaits its AFK acknowledgement
+	 * for this server (docs/server-gated-features.md rule 4). The grant alone does
+	 * not open auto_fish/auto_click — see [AfkAcknowledgement].
+	 */
+	const val ACK_REQUIRED_KEY = "imperiumclient.gate.ack_required"
 
 	/** The three v2 tiers an id can resolve to. */
 	enum class Tier {
@@ -99,6 +112,19 @@ object ServerGating {
 	fun granted(moduleId: String): Boolean = tier(moduleId) == Tier.GRANTED
 
 	/**
+	 * Menu-card blocking state for [moduleId]. Gated ids block unless [tier] grants or
+	 * rate-limits them; QoL ids ([QOL_IDS]) block only on an explicit server deny — the same
+	 * rule [enforceQoL] applies to the modules themselves — never merely for lack of an allow.
+	 */
+	@JvmStatic
+	fun isBlockedForMenu(moduleId: String): Boolean =
+		if (moduleId in QOL_IDS) {
+			ImperiumClientSession.getInstance().isDenied(moduleId)
+		} else {
+			tier(moduleId) == Tier.LOCKED
+		}
+
+	/**
 	 * Applies the gate to a gated module's `enabled` option. Call every tick before
 	 * acting: a mid-session re-grant opens the module, a replacement packet without the
 	 * grant (or a deny) closes it again. A limited-tier id stays enabled while its rate
@@ -113,7 +139,7 @@ object ServerGating {
 	@JvmOverloads
 	fun enforce(option: ForceableBooleanOption, moduleId: String, lockReasonKey: String, rateReasonKey: String = RATE_LIMITED_KEY) {
 		val session = ImperiumClientSession.getInstance()
-		val locked: Boolean
+		var locked: Boolean
 		var reason = lockReasonKey
 		when (tier(moduleId)) {
 			Tier.GRANTED -> locked = false
@@ -125,8 +151,19 @@ object ServerGating {
 			}
 			Tier.LOCKED -> locked = true
 		}
+		// The AFK acknowledgement (rule 4) is required IN ADDITION to the grant for
+		// auto_fish/auto_click: a granted-but-unacknowledged module stays locked with
+		// the ack reason until the dialog is accepted for this server. An external
+		// force-off (block_mods ban) still wins — never overwrite its reason.
+		val oursNow = lockReasonKey == option.reason || rateReasonKey == option.reason || ACK_REQUIRED_KEY == option.reason
+		if (!locked && AfkAcknowledgement.requiresAcknowledgement(moduleId)
+			&& !AfkAcknowledgement.isAcknowledgedForCurrentServer()
+			&& !(option.isForceOff && !oursNow)) {
+			locked = true
+			reason = ACK_REQUIRED_KEY
+		}
 		// LIMITED with budget left: same clearing path as GRANTED.
-		val ours = lockReasonKey == option.reason || rateReasonKey == option.reason
+		val ours = oursNow
 		if (locked) {
 			// Also re-set when the reason changes (lock <-> rate): the option may already be
 			// force-off with our OTHER key from a previous tier.

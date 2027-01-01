@@ -16,7 +16,8 @@ Only the `common` and `latest` (26.3) projects are built. `gradle.properties` co
 - `versions/latest/`: 26.3-specific code, mixins and resources.
 - `docs/`: plans and design notes. Start with [roadmap.md](docs/roadmap.md) (status and next tasks) and
   [dev-notes.md](docs/dev-notes.md) (26.3 gotchas). Module specs are in [module-settings.md](docs/module-settings.md);
-  update [alpine-parity.md](docs/alpine-parity.md) when a module changes status.
+  update [alpine-parity.md](docs/alpine-parity.md) when a module changes status. Releases are manual —
+  GitHub Actions is off; see [release.md](docs/release.md).
 
 ## Rules
 

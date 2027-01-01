@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="romanica-ui.css">
+<style>
+	.world { position: fixed; inset: 0; }
+
+	/* HUD elements live as soft glass cards, drawn by our own renderer in-game */
+	.hud {
+		position: absolute;
+		padding: 10px 16px;
+		border-radius: 12px;
+		background: rgba(8, 12, 24, 0.55);
+		border: 1px solid rgba(255, 255, 255, 0.07);
+		backdrop-filter: blur(6px);
+		font: 600 15px var(--font);
+		color: #fff;
+	}
+	.hud small { display: block; font: 500 12px var(--font); color: rgba(255,255,255,0.72); margin-top: 2px; }
+	.hud.keys { display: flex; gap: 6px; padding: 10px; }
+	.hud.keys span {
+		width: 30px; height: 30px; border-radius: 8px;
+		background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.12);
+		display: inline-flex; align-items: center; justify-content: center;
+		font-size: 12.5px;
+	}
+	.hud.keys span.hit { background: rgba(228,193,130,0.35); border-color: rgba(228,193,130,0.6); }
+
+	/* selection chrome */
+	.selected { outline: none; }
+	.sel {
+		position: absolute;
+		border: 1.5px solid var(--accent);
+		border-radius: 14px;
+		box-shadow: 0 0 0 4px rgba(228, 193, 130, 0.18);
+	}
+	.handle {
+		position: absolute; width: 12px; height: 12px; border-radius: 50%;
+		background: #fff; border: 2px solid var(--accent);
+		box-shadow: 0 1px 4px rgba(0,0,0,.4);
+	}
+	/* snap guides */
+	.guide { position: absolute; background: rgba(228, 193, 130, 0.5); }
+	.guide.v { width: 1.5px; top: 0; bottom: 0; }
+	.guide.h { height: 1.5px; left: 0; right: 0; }
+	.snap-hint {
+		position: absolute;
+		font: 600 12px var(--font); color: #241a08;
+		background: var(--accent);
+		padding: 4px 10px; border-radius: 9px;
+	}
+
+	/* top hint */
+	.hint {
+		position: absolute; top: 26px; left: 50%; transform: translateX(-50%);
+		display: flex; align-items: center; gap: 10px;
+		height: 40px; padding: 0 18px;
+		border-radius: 20px;
+		background: rgba(13, 20, 38, 0.8);
+		border: 1px solid var(--border);
+		backdrop-filter: blur(10px);
+		font: 500 14px var(--font); color: var(--text-2);
+	}
+
+	/* context menu */
+	.menu {
+		position: absolute;
+		width: 250px;
+		padding: 8px;
+		border-radius: 14px;
+		background: rgba(15, 22, 42, 0.95);
+		border: 1px solid var(--border-strong);
+		box-shadow: var(--shadow);
+		backdrop-filter: blur(14px);
+		font: 500 14.5px var(--font);
+	}
+	.menu .item {
+		display: flex; align-items: center; gap: 12px;
+		height: 40px; padding: 0 12px; border-radius: 10px;
+		color: var(--text-2);
+	}
+	.menu .item:hover, .menu .item.on { background: rgba(255,255,255,0.08); color: var(--text); }
+	.menu .item .check { margin-left: auto; color: var(--accent); }
+	.menu .sep { height: 1px; margin: 6px 10px; background: var(--border); }
+	.menu .title { padding: 8px 12px 4px; font: 700 11px var(--font); letter-spacing: 0.18em; text-transform: uppercase; color: var(--text-3); }
+
+	/* bottom toolbar */
+	.toolbar {
+		position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%);
+		display: flex; align-items: center; gap: 8px;
+		height: 62px; padding: 0 12px;
+		border-radius: 18px;
+		background: rgba(13, 20, 38, 0.88);
+		border: 1px solid var(--border-strong);
+		box-shadow: var(--shadow);
+		backdrop-filter: blur(14px);
+	}
+	.toolbar .tbtn {
+		display: inline-flex; align-items: center; gap: 9px;
+		height: 40px; padding: 0 16px;
+		border-radius: 11px;
+		font: 600 14.5px var(--font); color: var(--text-2);
+	}
+	.toolbar .tbtn:hover, .toolbar .tbtn.on { background: rgba(255,255,255,0.09); color: var(--text); }
+	.toolbar .tbtn.on { color: var(--text-accent); }
+	.toolbar .stepper { display: flex; align-items: center; gap: 2px; }
+	.toolbar .stepper .step {
+		width: 32px; height: 32px; border-radius: 9px;
+		display: inline-flex; align-items: center; justify-content: center;
+		background: var(--layer); border: 1px solid var(--border); color: var(--text-2);
+		font: 600 16px var(--font);
+	}
+	.toolbar .stepper .val { min-width: 52px; text-align: center; font: 600 14.5px var(--font); color: var(--text); }
+	.toolbar .sep { width: 1px; height: 30px; background: var(--border-strong); margin: 0 6px; }
+</style>
+</head>
+<body>
+<div class="backdrop hills"></div>
+<div class="world">
+	<div class="hint">
+		<svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M9 11.5V5a1.6 1.6 0 0 1 3.2 0v5.5"/><path d="M12.2 10.7a1.7 1.7 0 0 1 3.3.7v1a1.7 1.7 0 0 1 3.2.9c0 3.9-2.4 7.2-6 7.2-2.7 0-4-1-5.6-3.4L4.9 14a1.5 1.5 0 0 1 2.4-1.8L9 14z"/></svg>
+		Drag to move · Right-click for options · Scroll to scale
+	</div>
+
+	<!-- HUD elements -->
+	<div class="hud" style="left:34px; top:30px;">62 FPS<small>1% low · 48</small></div>
+	<div class="hud" style="left:34px; top:118px;">ms: 34 · ping 58</div>
+	<div class="hud keys" style="left:34px; top:170px;">
+		<span>W</span><span>A</span><span class="hit">S</span><span>D</span><span style="width:66px;">LMB</span><span class="hit" style="width:66px;">RMB</span>
+	</div>
+
+	<!-- selected element with chrome -->
+	<div class="sel" style="left:330px; top:30px; width:252px; height:64px;">
+		<div class="handle" style="left:-6px; top:-6px;"></div>
+		<div class="handle" style="right:-6px; top:-6px;"></div>
+		<div class="handle" style="left:-6px; bottom:-6px;"></div>
+		<div class="handle" style="right:-6px; bottom:-6px;"></div>
+	</div>
+	<div class="hud" style="left:336px; top:34px; border-color:transparent; background:rgba(8,12,24,0.75);">
+		X 1244 · Y 64 · Z -322
+		<small>North-East · Autumn Forest</small>
+	</div>
+	<div class="guide v" style="left:330px;"></div>
+	<div class="guide h" style="top:30px;"></div>
+	<div class="snap-hint" style="left:352px; top:10px;">Snapped to top edge</div>
+
+	<div class="hud" style="right:40px; top:30px; left:auto; width:200px; height:200px; padding:0; background:rgba(8,12,24,0.35);">
+		<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:56px;">N</div>
+		<div style="position:absolute; top:8px; left:50%; transform:translateX(-50%); font-size:13px; color:rgba(255,255,255,.7);">▲</div>
+	</div>
+
+	<!-- context menu (right-click on the selected element) -->
+	<div class="menu" style="left:640px; top:120px;">
+		<div class="title">Coordinates</div>
+		<div class="item"><svg class="ic" style="width:19px;height:19px" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="M8 8l8 8M16 8l-8 8" opacity="0"/></svg>Move freely</div>
+		<div class="item on">Anchor: top-left <span class="check">✓</span></div>
+		<div class="item">Scale · 1.0×</div>
+		<div class="sep"></div>
+		<div class="item">Edit style…</div>
+		<div class="item">Hide element</div>
+	</div>
+
+	<!-- bottom toolbar -->
+	<div class="toolbar">
+		<div class="tbtn primary" style="color:var(--text-accent);"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add element</div>
+		<div class="sep"></div>
+		<div class="stepper">
+			<div class="step">−</div><div class="val">1.0×</div><div class="step">+</div>
+		</div>
+		<div class="tbtn on"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Snap</div>
+		<div class="tbtn"><svg class="ic" style="width:18px;height:18px" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 6"/><path d="M4 5v5h5"/></svg>Reset</div>
+		<div class="sep"></div>
+		<button class="btn small primary" style="height:40px;">Done</button>
+	</div>
+</div>
+</body>
+</html>

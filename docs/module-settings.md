@@ -28,7 +28,7 @@ text shadow, width/height, hide in F3, position, z-level) are listed once in
 
 ### chat_settings (ON)
 
-`smooth_chat` (boolean), `animation_duration` (number_input), `chat_algebra` (boolean), `filter_empty_messages` (boolean), `persistent_chat` (boolean), `hover_highlight` (boolean), `screenshot_chat` (keybinding), `peek_chat` (keybinding), `timestamp` (boolean), `timestamp_format` (dropdown), `highlight_ign` (boolean), `ping_ign` (boolean) **+ HUD style**
+`smooth_chat` (boolean), `animation_duration` (number_input), `chat_algebra` (boolean), `filter_empty_messages` (boolean), `persistent_chat` (boolean), `hover_highlight` (boolean), `screenshot_chat` (keybinding), `peek_chat` (keybinding), `timestamp` (boolean), `timestamp_format` (dropdown: HH:mm, HH:mm:ss, h:mm a, h:mm:ss a), `highlight_ign` (boolean), `ping_ign` (boolean), `ping_sound` (dropdown), `ping_volume` (number_input), `chat_background` (boolean), `chat_copy_menu` (boolean) **+ HUD style**
 
 ### chat_settings/compact_chat
 
@@ -36,11 +36,11 @@ text shadow, width/height, hide in F3, position, z-level) are listed once in
 
 ### chunk_borders
 
-`mode` (dropdown), `radius` (number_input), `line_thickness` (number_input), `offset` (number_input), `lock_y_value` (number_input), `lock_y` (boolean), `keybind` (keybinding), `color` (color)
+`mode` (dropdown: horizontal, vertical, both), `radius` (number_input, 1-8), `line_thickness` (number_input), `y_offset` (number_input), `lock_y` (boolean), `lock_y_value` (number_input), `see_through` (boolean), `color` (color), `regions` (boolean), `region_color` (color)
 
 ### clear_water
 
-`disable_liquid_fog` (boolean), `disable_liquid_fov` (boolean), `overlay_transparency` (number_input)
+`disable_liquid_fog` (boolean), `disable_liquid_fov` (boolean), `overlay_transparency` (number_input), `disable_lava_fog` (boolean), `lava_overlay_transparency` (number_input)
 
 ### client
 
@@ -152,7 +152,7 @@ _no own settings_ **+ HUD style**
 
 ### hurt_cam
 
-`disable_damage_tilt` (boolean), `tilt_multiplier` (number_input)
+`disable_damage_tilt` (boolean), `tilt_multiplier` (number_input), `tilt_scale` (number_input, 0-2)
 
 ### info_hud (ON)
 
@@ -288,4 +288,4 @@ _no own settings_ **+ HUD style**
 
 ### zoom
 
-`scroll_to_zoom` (boolean), `cinematic_effect` (boolean), `modify_sensitivity` (boolean), `smooth_zoom` (boolean), `activate_zoom` (keybinding), `animation_duration` (number_input), `default_multiplier` (number_input)
+`scroll_to_zoom` (boolean), `cinematic_effect` (boolean), `modify_sensitivity` (boolean), `smooth_zoom` (boolean), `activate_zoom` (keybinding), `animation_duration` (number_input), `default_multiplier` (number_input), `zoom_smooth_duration` (number_input, seconds), `zoom_hide_hand` (boolean)

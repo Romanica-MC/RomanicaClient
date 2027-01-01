@@ -71,13 +71,25 @@ class AutoClick : AbstractModule() {
         AxolotlClientCommon.getInstance().getConfig().addCategory(category)
         // Server-denyable through the block_mods channel too (FeatureDisabler pattern).
         FeatureDisablerCommon.registerDeniable(ServerGating.AUTO_CLICK, enabled)
-        Events.DISCONNECT.register(Runnable { this.stop() })
+        // Spec #10 §3: automation turns OFF on disconnect (not merely stops clicking).
+        Events.DISCONNECT.register(Runnable {
+            enabled.set(false)
+            this.stop()
+        })
     }
 
     override fun tick() {
         // The gate is re-evaluated before EVERY click: a grant revoked mid-session stops
         // the clicker on the next tick.
         ServerGating.enforce(enabled, ServerGating.AUTO_CLICK, LOCK_REASON_KEY)
+        // Spec #10 §3: automation turns OFF on death and on window focus loss — it must
+        // never resume unattended after either (the player re-enables it deliberately).
+        val alivePlayer = client.player
+        if (enabled.get() && alivePlayer != null && (alivePlayer.isDeadOrDying || !client.window.isFocused)) {
+            enabled.set(false)
+            stop()
+            return
+        }
         val holding = enabled.get() && client.player != null &&
             client.gui.screen() == null &&
             HOLD_KEY.`br$isPressed`()

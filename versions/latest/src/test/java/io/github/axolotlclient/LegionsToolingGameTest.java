@@ -78,14 +78,16 @@ public class LegionsToolingGameTest implements FabricClientGameTest {
 	}
 
 	private void breadcrumbJsonRoundTrip() {
-		Breadcrumb crumb = new Breadcrumb("7", 1.5, 64.0, -3.25, "minecraft:the_nether", 1234567890L);
+		Breadcrumb crumb = new Breadcrumb("7", 1.5, 64.0, -3.25, "minecraft:the_nether", 1234567890L,
+			"server:play.example.net");
 		JsonObject json = crumb.toJson();
 		check(json.get("name").getAsString().equals("7")
 			&& json.get("x").getAsDouble() == 1.5
 			&& json.get("y").getAsDouble() == 64.0
 			&& json.get("z").getAsDouble() == -3.25
 			&& json.get("dimension").getAsString().equals("minecraft:the_nether")
-			&& json.get("droppedAt").getAsLong() == 1234567890L,
+			&& json.get("droppedAt").getAsLong() == 1234567890L
+			&& json.get("scope").getAsString().equals("server:play.example.net"),
 			"toJson must carry every field of the persisted shape");
 
 		Breadcrumb parsed = Breadcrumb.fromJson(JsonParser.parseString(json.toString()).getAsJsonObject());
@@ -111,23 +113,55 @@ public class LegionsToolingGameTest implements FabricClientGameTest {
 
 	private void breadcrumbManagerParsesAndPrunes() {
 		BreadcrumbManager manager = BreadcrumbManager.getInstance();
-		// Feed the persisted blob through the exact option the config loads/saves.
+		long fresh = System.currentTimeMillis() - 60_000;
+		long stale = System.currentTimeMillis() - 999 * 60_000;
+		// Feed the persisted blob through the exact option the config loads/saves: two
+		// servers' overworld crumbs, one expired nether crumb, and one legacy crumb
+		// with no scope at all (pre-scope global blob).
 		manager.getDataOption().set("[{\"name\":\"1\",\"x\":10,\"y\":20,\"z\":30,"
-			+ "\"dimension\":\"minecraft:overworld\",\"droppedAt\":" + (System.currentTimeMillis() - 60_000) + "},"
+			+ "\"dimension\":\"minecraft:overworld\",\"droppedAt\":" + fresh
+			+ ",\"scope\":\"server:a.example.net\"},"
+			+ "{\"name\":\"1\",\"x\":40,\"y\":20,\"z\":30,"
+			+ "\"dimension\":\"minecraft:overworld\",\"droppedAt\":" + fresh
+			+ ",\"scope\":\"server:b.example.net\"},"
 			+ "{\"name\":\"2\",\"x\":0,\"y\":0,\"z\":0,\"dimension\":\"minecraft:the_nether\","
-			+ "\"droppedAt\":" + (System.currentTimeMillis() - 999 * 60_000) + "}]");
+			+ "\"droppedAt\":" + stale + ",\"scope\":\"server:a.example.net\"},"
+			+ "{\"name\":\"9\",\"x\":5,\"y\":5,\"z\":5,\"dimension\":\"minecraft:overworld\","
+			+ "\"droppedAt\":" + fresh + "}]");
 		manager.loadFromOption();
-		check(manager.getBreadcrumbs().size() == 2, "loadFromOption parses every entry of the blob");
+		check(manager.getBreadcrumbs().size() == 3,
+			"loadFromOption parses scoped entries and ignores the legacy unscoped one");
 
-		List<Breadcrumb> overworld = manager.getForDimension("minecraft:overworld",
+		List<Breadcrumb> aOverworld = manager.getForDimension("server:a.example.net", "minecraft:overworld",
 			BreadcrumbManager.Expiry.MINUTES_5.maxAgeMs);
-		check(overworld.size() == 1 && overworld.getFirst().name().equals("1"),
-			"dimension filter returns only that dimension's crumbs");
+		check(aOverworld.size() == 1 && aOverworld.getFirst().x() == 10,
+			"scope+dimension filter returns only that server's crumbs in that dimension");
 
-		List<Breadcrumb> nether = manager.getForDimension("minecraft:the_nether",
+		List<Breadcrumb> bOverworld = manager.getForDimension("server:b.example.net", "minecraft:overworld",
 			BreadcrumbManager.Expiry.MINUTES_5.maxAgeMs);
-		check(nether.isEmpty() && manager.getBreadcrumbs().size() == 1,
+		check(bOverworld.size() == 1 && bOverworld.getFirst().x() == 40,
+			"the other server's overworld crumbs stay behind their own scope");
+
+		List<Breadcrumb> nether = manager.getForDimension("server:a.example.net", "minecraft:the_nether",
+			BreadcrumbManager.Expiry.MINUTES_5.maxAgeMs);
+		check(nether.isEmpty() && manager.getBreadcrumbs().size() == 2,
 			"expired crumbs are pruned globally as a side effect of the read");
+
+		// Round-trip: saving and reloading the blob keeps the scopes apart.
+		manager.save();
+		String blob = manager.getDataOption().get();
+		check(blob.contains("server:a.example.net") && blob.contains("server:b.example.net"),
+			"save persists each crumb's scope");
+		manager.getBreadcrumbs().clear();
+		manager.loadFromOption();
+		check(manager.getBreadcrumbs().size() == 2
+			&& manager.getForDimension("server:b.example.net", "minecraft:overworld",
+				BreadcrumbManager.Expiry.OFF.maxAgeMs).size() == 1,
+			"reloaded crumbs keep their per-server isolation");
+
+		Breadcrumb dropped = manager.drop(1, 2, 3, "minecraft:overworld", "server:c.example.net");
+		check(dropped.scope().equals("server:c.example.net") && dropped.name().equals("1"),
+			"a fresh scope starts its own numbering instead of continuing another server's");
 	}
 
 	private static void check(boolean condition, String message) {

@@ -59,9 +59,11 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		if (ImperiumGametestSubsets.ci()) return; // headless "ci" subset: this suite is render-heavy, see ImperiumGametestSubsets
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		scopeAddressMatching();
+		refusalNoticeThrottle();
 		channelAllowlist();
 		registerListFiltering();
 		fabricRegisterPayloadFiltering();
+		rawRegisterFiltering();
 		signRules();
 		bookRules();
 
@@ -69,10 +71,17 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		try (var world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			long pulseBefore = EnforcementService.instance().hookPulse();
+			long snapshotsBefore = EnforcementService.instance().snapshotCount();
 			context.waitTicks(40);
 			long pulseAfter = EnforcementService.instance().hookPulse();
 			check(pulseAfter > pulseBefore,
 				"Connection.send hook must be applied and firing (pulse " + pulseBefore + " -> " + pulseAfter + ")");
+			// The memory connection above is out of scope, so the per-tick movement
+			// snapshot must never run here (its early-out is the whole fix): the counter
+			// stays flat across the same 40 ticks the hook fired on.
+			check(EnforcementService.instance().snapshotCount() == snapshotsBefore,
+				"movement snapshot must stay flat on an out-of-scope connection ("
+					+ snapshotsBefore + " -> " + EnforcementService.instance().snapshotCount() + ")");
 
 			Connection connection = context.computeOnClient(this::liveConnection);
 			check(connection != null, "client must be connected to the integrated server");
@@ -91,7 +100,18 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 			long actions = EnforcementService.instance().enforcedActions();
 			check(actions == 0, "enforcement must never act on an out-of-scope connection (actions=" + actions + ")");
 
+			// Live feedback hook: two back-to-back refusals claim exactly one action-bar
+			// notice (the burst collapses), on the joined world.
+			long noticesBefore = EnforcementService.instance().refusalNotices();
+			context.runOnClient(client -> {
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+				EnforcementService.instance().notifyRefusal(EnforcementService.SIGN_REFUSED_KEY);
+			});
+			check(EnforcementService.instance().refusalNotices() == noticesBefore + 1,
+				"a refusal burst must fire the feedback hook exactly once");
+
 			staleEnabledKeyCannotDisable(context);
+			legacyAllowlistConfigMigrates(context);
 		}
 	}
 
@@ -110,7 +130,9 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		} catch (NoSuchFieldException expected) {
 			// the toggle is gone entirely, not merely hidden
 		}
-		check(EnforcementConfig.serverAllowlist != null, "the allowlist option stays for deployment scoping");
+		check(EnforcementConfig.serverAllowlist != null, "the allowlist option object stays as the legacy migration target");
+		check(EnforcementConfig.category.getOptions().stream().noneMatch(o -> "server_allowlist".equals(o.getName())),
+			"the allowlist must not be an editable player switch: scope is pinned server policy (#15)");
 
 		try {
 			java.nio.file.Path file = io.github.axolotlclient.AxolotlClientCommon.getInstance().getMainConfigFile();
@@ -168,6 +190,77 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/**
+	 * A config written before the romanica.net cutover still holds one of the exact old
+	 * allowlist defaults (never rewritten: only the code default changed). On load/use those
+	 * values must migrate to the current default so enforcement scopes play.romanica.net
+	 * instead of staying silently inert, and a cleared value must not disable the layer.
+	 */
+	private void legacyAllowlistConfigMigrates(ClientGameTestContext context) {
+		// The two exact allowlist defaults shipped before the cutover (pre-#21 fixtures).
+		List<String> legacyDefaults = List.of(
+			"imperiummc.net,play.imperiummc.net",
+			"imperiummc.net,play.imperiummc.net,romanica.net,play.romanica.net");
+		java.nio.file.Path file = io.github.axolotlclient.AxolotlClientCommon.getInstance().getMainConfigFile();
+		try {
+			for (String legacy : legacyDefaults) {
+				// Fixture: a pre-#21 config file carrying the legacy saved value, via the real load path.
+				com.google.gson.JsonObject root;
+				if (java.nio.file.Files.exists(file)) {
+					root = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+				} else {
+					java.nio.file.Files.createDirectories(file.getParent());
+					root = new com.google.gson.JsonObject();
+				}
+				if (!root.has("version")) {
+					root.addProperty("version", "11.0.0");
+				}
+				com.google.gson.JsonObject config = root.has("config")
+					? root.getAsJsonObject("config") : new com.google.gson.JsonObject();
+				root.add("config", config);
+				com.google.gson.JsonObject enforcement = config.has("enforcement")
+					? config.getAsJsonObject("enforcement") : new com.google.gson.JsonObject();
+				enforcement.addProperty("server_allowlist", legacy);
+				config.add("enforcement", enforcement);
+				java.nio.file.Files.writeString(file, root.toString());
+				io.github.axolotlclient.AxolotlClientCommon.getInstance().getConfigManager().load();
+
+				// Simulate the legacy value reaching the option (older builds loaded it from
+				// the category; the pinned allowlist must rewrite it on use either way).
+				EnforcementConfig.serverAllowlist.set(legacy);
+				check(EnforcementConfig.allowlist().equals(DEFAULT),
+					"legacy saved allowlist must migrate to the romanica.net default: " + legacy);
+				check(EnforcementConfig.DEFAULT_ALLOWLIST.equals(EnforcementConfig.serverAllowlist.get()),
+					"the migrated allowlist option must hold the current default");
+				check(EnforcementService.instance().wouldBeInScope("play.romanica.net", null),
+					"enforcement must scope play.romanica.net after migrating legacy value: " + legacy);
+			}
+			// A cleared allowlist is a player switch attempt: scope stays pinned.
+			EnforcementConfig.serverAllowlist.set("");
+			check(EnforcementConfig.allowlist().equals(DEFAULT), "a cleared allowlist must not disable enforcement");
+			check(EnforcementService.instance().wouldBeInScope("play.romanica.net", null),
+				"enforcement must stay in scope after a cleared allowlist");
+		} catch (java.io.IOException failure) {
+			throw new AssertionError("writing the legacy allowlist fixture failed", failure);
+		} finally {
+			EnforcementConfig.serverAllowlist.set(EnforcementConfig.DEFAULT_ALLOWLIST);
+			try {
+				if (java.nio.file.Files.exists(file)) {
+					com.google.gson.JsonObject root = com.google.gson.JsonParser
+						.parseString(java.nio.file.Files.readString(file)).getAsJsonObject();
+					if (root.has("config") && root.getAsJsonObject("config").has("enforcement")) {
+						root.getAsJsonObject("config").getAsJsonObject("enforcement")
+							.addProperty("server_allowlist", EnforcementConfig.DEFAULT_ALLOWLIST);
+						java.nio.file.Files.writeString(file, root.toString());
+					}
+					io.github.axolotlclient.AxolotlClientCommon.getInstance().getConfigManager().load();
+				}
+			} catch (java.io.IOException ignored) {
+				// Cleanup only; must not mask the real assertions.
+			}
+		}
+	}
+
 	private void scopeAddressMatching() {
 		// Exact and dot-boundary suffix matches.
 		check(EnforcementService.isAddressAllowed("romanica.net", DEFAULT), "exact apex match");
@@ -198,6 +291,28 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 			check(!EnforcementService.instance().wouldBeInScope("example.org", "example.org"), "both sources out of scope stays out");
 		} finally {
 			EnforcementConfig.serverAllowlist.set(allowlist);
+		}
+	}
+
+	/**
+	 * Refused sign/book packets must reach the player exactly once per burst: the throttle
+	 * logic here (synthetic clock), and the live action-bar hook inside the world below
+	 * (two back-to-back {@code notifyRefusal} calls claim one notice).
+	 */
+	private void refusalNoticeThrottle() {
+		io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.reset();
+		long t0 = System.currentTimeMillis();
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0),
+			"first refusal of a burst is shown");
+		check(!io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 1_000),
+			"a repeat refusal inside the window is not shown again");
+		check(io.github.axolotlclient.imperium.enforcement.RefusalNoticeThrottle.claim(t0 + 5_000),
+			"the window edge re-arms the notice");
+		// The keys the hook sends must resolve (not render as raw keys).
+		for (String key : List.of(EnforcementService.SIGN_REFUSED_KEY, EnforcementService.SIGN_RATE_KEY,
+				EnforcementService.BOOK_REFUSED_KEY)) {
+			String text = net.minecraft.network.chat.Component.translatable(key).getString();
+			check(!key.equals(text), "refusal feedback key must have lang text: " + key);
 		}
 	}
 
@@ -269,6 +384,55 @@ public class LocalEnforcementGameTest implements FabricClientGameTest {
 		} catch (ReflectiveOperationException failure) {
 			throw new AssertionError("fabric register payload filtering failed", failure);
 		}
+	}
+
+	/** A raw-bytes payload shape (the pre-Fabric plugin-messaging register body). */
+	public static final class FakeRawRegister {
+		private final byte[] data;
+
+		public FakeRawRegister(byte[] data) {
+			this.data = data;
+		}
+
+		public byte[] data() {
+			return data;
+		}
+	}
+
+	private static byte[] registerBody(String... names) {
+		StringBuilder body = new StringBuilder();
+		for (String name : names) {
+			body.append(name).append('\0');
+		}
+		return body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * The raw {@code minecraft:register} bypass: the minecraft namespace is allowlisted, so a
+	 * raw announcement must have its channel list rebuilt too — third-party names removed,
+	 * an all-refused announcement suppressed, a clean one untouched.
+	 */
+	private void rawRegisterFiltering() {
+		check(ChannelGuard.isRawRegisterChannel("minecraft:register"), "minecraft:register is a raw register id");
+		check(ChannelGuard.isRawRegisterChannel("minecraft:unregister"), "minecraft:unregister is a raw register id");
+		check(!ChannelGuard.isRawRegisterChannel("minecraft:brand"), "minecraft:brand is not a register id");
+
+		byte[] filtered = ChannelGuard.filterRawRegisterBytes(
+			registerBody("minecraft:brand", "meteor:main", "imperiumclient:features"));
+		check(java.util.Arrays.equals(registerBody("minecraft:brand", "imperiumclient:features"), filtered),
+			"raw announcement keeps exactly the allowlisted channels");
+
+		FakeRawRegister payload = new FakeRawRegister(registerBody("fabric:networking", "sodium:options"));
+		Object rebuilt = ChannelGuard.filterRawRegisterPayload(payload);
+		check(rebuilt != null && rebuilt != payload, "raw payload rebuilt with the refused channel removed");
+		check(java.util.Arrays.equals(registerBody("fabric:networking"), ((FakeRawRegister) rebuilt).data()),
+			"rebuilt raw payload carries only the allowed channel");
+
+		check(ChannelGuard.filterRawRegisterPayload(new FakeRawRegister(registerBody("meteor:main"))) == null,
+			"all-refused raw announcement is suppressed");
+
+		FakeRawRegister clean = new FakeRawRegister(registerBody("minecraft:brand"));
+		check(ChannelGuard.filterRawRegisterPayload(clean) == clean, "clean raw payload is not rebuilt");
 	}
 
 	private void signRules() {

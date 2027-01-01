@@ -36,6 +36,7 @@ import io.github.axolotlclient.modules.enchantedmc.AutoFish
 import io.github.axolotlclient.modules.hud.HudManager
 import io.github.axolotlclient.modules.hud.gui.hud.CompassWaypointMarkers
 import io.github.axolotlclient.modules.hud.gui.hud.PackDisplayHud
+import io.github.axolotlclient.modules.hud.gui.hud.simple.RankHud
 import io.github.axolotlclient.modules.hypixel.HypixelMods
 import io.github.axolotlclient.modules.inventorySearch.InventorySearch
 import io.github.axolotlclient.modules.inventoryTweaks.InventoryTweaks
@@ -47,7 +48,9 @@ import io.github.axolotlclient.modules.autoutils.AutoEat
 import io.github.axolotlclient.modules.autoutils.AutoReconnect
 import io.github.axolotlclient.modules.autoutils.AutoTool
 import io.github.axolotlclient.modules.autoutils.AutoWalk
+import io.github.axolotlclient.imperium.macros.Macros
 import io.github.axolotlclient.modules.chat.ChatPersistence
+import io.github.axolotlclient.modules.chat.ChatScreenshot
 import io.github.axolotlclient.modules.chat.QuickPhrases
 import io.github.axolotlclient.modules.minimap.FullscreenMap
 import io.github.axolotlclient.modules.particles.Particles
@@ -67,6 +70,10 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
 
     private fun addBuiltinModules() {
         registerModule(HudManager.construct())
+        // Rank HUD joins the entry list before HudManager.init() runs (init is called from the
+        // common init below), so its options load with the rest of the HUD config. add() is the
+        // manager's public extension point - the render path itself stays untouched.
+        HudManager.getInstance().add(RankHud())
         registerModule(HypixelMods.getInstance())
         registerModule(MotionBlur.getInstance())
         registerModule(HudBlur.getInstance())
@@ -92,6 +99,7 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Wave 5 chat extras: persistent history sidecar + tiered quick phrases.
         registerModule(ChatPersistence.getInstance())
         registerModule(QuickPhrases.getInstance())
+        registerModule(Macros.getInstance())
         // Wave 5: cannon trajectory prediction + fullscreen map (large parity items).
         registerModule(CannonTrajectory.getInstance())
         registerModule(FullscreenMap.getInstance())
@@ -110,7 +118,19 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         // Feed the common CompassHud waypoint markers from the latest-side WaypointManager.
         CompassWaypointMarkers.init()
 
+        // Skip the full texture reload when a server re-pushes the pack already loaded (issue #125).
+        io.github.axolotlclient.util.ServerPackSkip.init()
+
         init(Notifications.getInstance())
+        // Performance layer foundation (issue #187): one immutable mod-detection snapshot
+        // at init (mods cannot load mid-session), then ownership applied to the config so
+        // duplicated options (the frame limiter family vs Dynamic FPS) disable with a
+        // handled-by reason instead of fighting the other mod.
+        io.github.axolotlclient.imperium.performance.PerformanceMods.init()
+        io.github.axolotlclient.imperium.performance.PerformanceMods.applyToConfig(config())
+        // ChatScreenshot's keybind reads AxolotlClient.config(), which requires the common
+        // instance init() above sets — registering it in addBuiltinModules crashed startup.
+        ChatScreenshot.initKeybind()
         API(StatusUpdateProviderImpl())
 
         Events.END_RESOURCE_RELOAD.register(Runnable {
@@ -124,10 +144,18 @@ class AxolotlClient : AxolotlClientCommon(), ClientModInitializer {
         io.github.axolotlclient.imperium.ImperiumIntegration.init()
         // Data push channels (legion/boosts/cooldowns) from the plugin.
         io.github.axolotlclient.imperium.ImperiumChannels.init()
+        // Rank-up feedback for the rank-perks packet (the HUD itself reads the session).
+        io.github.axolotlclient.imperium.rank.RankNotifications.init()
+        // First-join guidance overlay (issue #85): once per player+server on the Romanica network.
+        io.github.axolotlclient.imperium.onboarding.FirstJoinGuidance.init()
         // Local rules enforcement layer (W4-C): outgoing-packet interceptor scoped to ImperiumMC.
         io.github.axolotlclient.imperium.enforcement.EnforcementService.instance().init()
         // Light-level overlay (Photon parity): budgeted per-tick column sampler.
         LightLevelOverlay.init()
+        // "High-detail textures" toggle (issue #28): pack apply drained on the client tick.
+        io.github.axolotlclient.imperium.textures.HighDetailTextures.init()
+        // Theme token system: load themes from config/imperiumclient/themes/ and apply the active one.
+        io.github.axolotlclient.imperium.theme.ThemeManager.init()
         // chunk_borders: own per-frame gizmo window so the lines render in normal frames.
         ChunkBorders.register()
         logger.debug("Debug Output enabled, Logs will be quite verbose!")

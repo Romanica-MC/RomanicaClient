@@ -212,7 +212,9 @@ class API(statusUpdateProvider: StatusUpdateProvider) {
     }
 
     private fun request(request: Request, method: String): CompletableFuture<Response> {
-        if (!apiOptions.enabled.get()) {
+        // Compile-time gate as well as the runtime option: a stored config with
+        // enabled=true must not resurrect HTTP traffic to the upstream backend.
+        if (!Constants.ENABLED || !apiOptions.enabled.get()) {
             return CompletableFuture.completedFuture(
                 Response.builder().status(0).body("{\"description\":\"Integration disabled!\"}").build()
             )

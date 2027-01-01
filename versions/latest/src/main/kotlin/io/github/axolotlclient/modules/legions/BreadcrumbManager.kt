@@ -33,7 +33,8 @@ import kotlin.math.max
 
 /**
  * Owns the breadcrumb list and its persistence (Alpine "factions breadcrumbs" parity,
- * reimplemented for Legions).
+ * reimplemented for Legions). Crumbs are keyed by scope + dimension (see
+ * [Breadcrumb.scope]): a trail from one server/world never renders in another.
  */
 class BreadcrumbManager private constructor() {
     /** Auto-expire choices in minutes; OFF keeps crumbs until cleared manually. */
@@ -58,7 +59,13 @@ class BreadcrumbManager private constructor() {
             val array = JsonParser.parseString(data.get() ?: "[]").asJsonArray
             array.forEach { element ->
                 if (element.isJsonObject) {
-                    parsed.add(Breadcrumb.fromJson(element.asJsonObject))
+                    val crumb = Breadcrumb.fromJson(element.asJsonObject)
+                    // Pre-scope blobs are one global list keyed only by dimension;
+                    // attributing them to any server would leak trails across
+                    // servers, so they are dropped rather than migrated.
+                    if (crumb.scope.isNotBlank()) {
+                        parsed.add(crumb)
+                    }
                 }
             }
         } catch (e: IllegalStateException) {
@@ -77,18 +84,21 @@ class BreadcrumbManager private constructor() {
         AxolotlClientCommon.getInstance().saveConfig()
     }
 
-    /** Drops a sequentially-named crumb at the given position and persists the list. */
-    fun drop(x: Double, y: Double, z: Double, dimension: String): Breadcrumb {
-        val crumb = Breadcrumb(nextName(), x, y, z, dimension, System.currentTimeMillis())
+    /** Drops a sequentially-named crumb at the given position/scope and persists the list. */
+    fun drop(x: Double, y: Double, z: Double, dimension: String, scope: String): Breadcrumb {
+        val crumb = Breadcrumb(nextName(scope), x, y, z, dimension, System.currentTimeMillis(), scope)
         breadcrumbs.add(crumb)
         save()
         return crumb
     }
 
-    /** Names are the next free number, so relogging never restarts at 1. */
-    private fun nextName(): String {
+    /** Names are the next free number within the scope, so relogging never restarts at 1. */
+    private fun nextName(scope: String): String {
         var maxNum = 0
         for (crumb in breadcrumbs) {
+            if (crumb.scope != scope) {
+                continue
+            }
             try {
                 maxNum = max(maxNum, crumb.name.toInt())
             } catch (_: NumberFormatException) {
@@ -106,13 +116,13 @@ class BreadcrumbManager private constructor() {
         save()
     }
 
-    /** Unexpired crumbs of one dimension; pruning side effect. */
-    fun getForDimension(dimension: String, maxAgeMs: Long): List<Breadcrumb> {
+    /** Unexpired crumbs of one scope + dimension; pruning side effect. */
+    fun getForDimension(scope: String, dimension: String, maxAgeMs: Long): List<Breadcrumb> {
         val now = System.currentTimeMillis()
         breadcrumbs.removeIf { crumb -> crumb.isExpired(now, maxAgeMs) }
         val out: MutableList<Breadcrumb> = ArrayList()
         for (crumb in breadcrumbs) {
-            if (crumb.dimension == dimension) {
+            if (crumb.scope == scope && crumb.dimension == dimension) {
                 out.add(crumb)
             }
         }

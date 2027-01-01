@@ -5,7 +5,6 @@ import java.util.*
 plugins {
 	id("java")
 	id("org.jetbrains.kotlin.jvm")
-	id("org.jetbrains.kotlin.plugin.lombok")
 	id("com.gradleup.shadow")
 }
 
@@ -28,8 +27,9 @@ dependencies {
 	}
 	compileOnly("io.github.axolotlclient.AxolotlClient-config:AxolotlClientConfig-common:${project.property("config")}")
 
-	compileOnly("com.google.guava:guava:17.0")
-	compileOnly("org.apache.httpcomponents:httpclient:4.3.3")
+	// Minecraft provides Guava at runtime, so it is never bundled; the pin matches the
+	// version the game ships (26.3) to keep the compile classpath from using newer APIs.
+	compileOnly("com.google.guava:guava:33.6.0-jre")
 	compileOnly("com.google.code.gson:gson:2.10")
 	compileOnly("commons-io:commons-io:2.4")
 	compileOnly("org.apache.commons:commons-lang3:3.3.2")

@@ -57,11 +57,7 @@ class LegionHud : TextHudEntry(70, 13, true) {
 
     override fun renderComponent(graphics: AxoRenderContext, delta: Float) {
         val legion = LegionStateRegistry.get() ?: run {
-            if (getContentWidth() != 0 || getContentHeight() != 0) {
-                setContentWidth(0)
-                setContentHeight(0)
-                onBoundsUpdate()
-            }
+            collapseToEmpty()
             return
         }
 
@@ -92,9 +88,20 @@ class LegionHud : TextHudEntry(70, 13, true) {
 
     override fun render(context: AxoRenderContext, delta: Float) {
         if (LegionStateRegistry.get() == null) {
-            return // hidden while legion-less, even in a fixed-size layout
+            // Hidden while legion-less, even in a fixed-size layout — but collapse first,
+            // or the last measured box keeps haunting the editor and hit-testing (#62).
+            collapseToEmpty()
+            return
         }
         super.render(context, delta)
+    }
+
+    private fun collapseToEmpty() {
+        if (getContentWidth() != 0 || getContentHeight() != 0) {
+            setContentWidth(0)
+            setContentHeight(0)
+            onBoundsUpdate()
+        }
     }
 
     override fun renderPlaceholderComponent(graphics: AxoRenderContext, delta: Float) {
@@ -102,6 +109,10 @@ class LegionHud : TextHudEntry(70, 13, true) {
         val y = contentPos.y().toInt()
         graphics.`br$drawString`(PLACEHOLDER, x, y, -1, false)
     }
+
+    override fun getDefaultX(): Double = 0.0
+
+    override fun getDefaultY(): Double = 0.3
 
     override fun getId(): Identifier = ID
 
