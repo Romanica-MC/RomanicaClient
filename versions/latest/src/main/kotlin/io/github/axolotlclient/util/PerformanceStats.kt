@@ -35,6 +35,16 @@ object PerformanceStats {
     private var tntSwellSuppressed = 0
     private var spawnerEntitiesSkipped = 0
     private var enchantBooksSkipped = 0
+    private var hologramsHidden = 0
+    private var hologramsDistanceHidden = 0
+    private var hologramBodiesOptimized = 0
+    private var mobsHidden = 0
+    private var mobsDistanceHidden = 0
+    private var mobNameTagsHidden = 0
+    private var upsideDownChecksSkipped = 0
+    private var displayNameCacheHits = 0
+    private var displayNamesRecomputed = 0
+    private var entityCollisionsSkipped = 0
 
     @JvmStatic
     fun signTextSkipped() {
@@ -85,6 +95,86 @@ object PerformanceStats {
     fun enchantBooksSkippedCount(): Int = enchantBooksSkipped
 
     @JvmStatic
+    fun hologramHidden() {
+        hologramsHidden++
+    }
+
+    @JvmStatic
+    fun hologramsHiddenCount(): Int = hologramsHidden
+
+    @JvmStatic
+    fun hologramDistanceHidden() {
+        hologramsDistanceHidden++
+    }
+
+    @JvmStatic
+    fun hologramsDistanceHiddenCount(): Int = hologramsDistanceHidden
+
+    @JvmStatic
+    fun hologramBodyOptimized() {
+        hologramBodiesOptimized++
+    }
+
+    @JvmStatic
+    fun hologramBodiesOptimizedCount(): Int = hologramBodiesOptimized
+
+    @JvmStatic
+    fun mobHidden() {
+        mobsHidden++
+    }
+
+    @JvmStatic
+    fun mobsHiddenCount(): Int = mobsHidden
+
+    @JvmStatic
+    fun mobDistanceHidden() {
+        mobsDistanceHidden++
+    }
+
+    @JvmStatic
+    fun mobsDistanceHiddenCount(): Int = mobsDistanceHidden
+
+    @JvmStatic
+    fun mobNameTagHidden() {
+        mobNameTagsHidden++
+    }
+
+    @JvmStatic
+    fun mobNameTagsHiddenCount(): Int = mobNameTagsHidden
+
+    @JvmStatic
+    fun upsideDownCheckSkipped() {
+        upsideDownChecksSkipped++
+    }
+
+    @JvmStatic
+    fun upsideDownChecksSkippedCount(): Int = upsideDownChecksSkipped
+
+    @JvmStatic
+    fun displayNameCacheHit() {
+        displayNameCacheHits++
+    }
+
+    @JvmStatic
+    fun displayNameCacheHitsCount(): Int = displayNameCacheHits
+
+    @JvmStatic
+    fun displayNameRecomputed() {
+        displayNamesRecomputed++
+    }
+
+    @JvmStatic
+    fun displayNamesRecomputedCount(): Int = displayNamesRecomputed
+
+    @JvmStatic
+    fun entityCollisionSkipped() {
+        entityCollisionsSkipped++
+    }
+
+    @JvmStatic
+    fun entityCollisionsSkippedCount(): Int = entityCollisionsSkipped
+
+    @JvmStatic
     fun reset() {
         signTextSkipped = 0
         nameTagsSkipped = 0
@@ -92,5 +182,15 @@ object PerformanceStats {
         tntSwellSuppressed = 0
         spawnerEntitiesSkipped = 0
         enchantBooksSkipped = 0
+        hologramsHidden = 0
+        hologramsDistanceHidden = 0
+        hologramBodiesOptimized = 0
+        mobsHidden = 0
+        mobsDistanceHidden = 0
+        mobNameTagsHidden = 0
+        upsideDownChecksSkipped = 0
+        displayNameCacheHits = 0
+        displayNamesRecomputed = 0
+        entityCollisionsSkipped = 0
     }
 }

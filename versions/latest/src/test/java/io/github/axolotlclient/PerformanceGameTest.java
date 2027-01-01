@@ -31,6 +31,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.cow.Cow;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -69,6 +70,7 @@ public class PerformanceGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			testLimiterNeverThrottlesGameTests(context);
 			testRenderHideToggles(context, world);
+			testEntityOptimizationOptions(context, world);
 		} finally {
 			context.runOnClient(mc -> {
 				AxolotlClient.config().frameLimiter.set(FrameLimiterMode.OFF);
@@ -77,6 +79,13 @@ public class PerformanceGameTest implements FabricClientGameTest {
 				AxolotlClient.config().hideHoppers.set(false);
 				AxolotlClient.config().hideDistantEntities.set(false);
 				AxolotlClient.config().entityRenderDistance.set(64);
+				AxolotlClient.config().hideHolograms.set(false);
+				AxolotlClient.config().hideMobs.set(false);
+				AxolotlClient.config().optimizeHolograms.set(false);
+				AxolotlClient.config().hideMobNametags.set(false);
+				AxolotlClient.config().disableUpsideDownChecks.set(false);
+				AxolotlClient.config().optimizeDisplayName.set(false);
+				AxolotlClient.config().optimizeEntityCollisions.set(false);
 			});
 		}
 	}
@@ -233,6 +242,65 @@ public class PerformanceGameTest implements FabricClientGameTest {
 
 		// Let the remaining fuse burn out away from anything the later tests need.
 		context.waitTicks(60);
+	}
+
+	/**
+	 * Issue #190 entity optimizations on real summoned entities: a custom-named armour stand
+	 * hologram and a nearby cow, hidden by hide_holograms / hide_mobs, with the local player
+	 * still exempt. The other options stay enabled while frames render so their injection
+	 * points (display-name cache, mob name-tag hiding, upside-down check, hologram body,
+	 * entity collisions) are all exercised.
+	 */
+	private void testEntityOptimizationOptions(ClientGameTestContext context, TestSingleplayerContext world) {
+		world.getServer().runCommand("summon minecraft:armor_stand ~2 ~ ~2 {CustomName:'\"Hologram\"',CustomNameVisible:1b}");
+		world.getServer().runCommand("summon minecraft:cow ~3 ~ ~3");
+		context.waitTicks(20);
+
+		ArmorStand stand = context.computeOnClient(this::findArmorStand);
+		check(stand != null, "the summoned armour stand hologram should exist on the client");
+		Entity nearCow = context.computeOnClient(this::findCow);
+		check(nearCow != null, "the summoned cow should exist on the client");
+
+		context.runOnClient(mc -> {
+			AxolotlClient.config().hideHolograms.set(true);
+			AxolotlClient.config().hideMobs.set(true);
+			AxolotlClient.config().optimizeHolograms.set(true);
+			AxolotlClient.config().hideMobNametags.set(true);
+			AxolotlClient.config().disableUpsideDownChecks.set(true);
+			AxolotlClient.config().optimizeDisplayName.set(true);
+			AxolotlClient.config().optimizeEntityCollisions.set(true);
+		});
+		context.waitTicks(10);
+		check(context.computeOnClient(mc -> PerformanceHides.shouldSkipEntity(stand, cameraX(mc), cameraZ(mc))),
+			"a custom-named armour stand hologram must be skipped while hide_holograms is on");
+		check(context.computeOnClient(mc -> PerformanceHides.shouldSkipEntity(nearCow, cameraX(mc), cameraZ(mc))),
+			"a cow must be skipped while hide_mobs is on");
+		check(context.computeOnClient(mc -> !PerformanceHides.shouldSkipEntity(mc.player, cameraX(mc), cameraZ(mc))),
+			"the local player must stay visible while hide_mobs is on");
+		context.takeScreenshot("performance-entity-optimizations-on");
+
+		context.runOnClient(mc -> {
+			AxolotlClient.config().hideHolograms.set(false);
+			AxolotlClient.config().hideMobs.set(false);
+			AxolotlClient.config().optimizeHolograms.set(false);
+			AxolotlClient.config().hideMobNametags.set(false);
+			AxolotlClient.config().disableUpsideDownChecks.set(false);
+			AxolotlClient.config().optimizeDisplayName.set(false);
+			AxolotlClient.config().optimizeEntityCollisions.set(false);
+		});
+		context.waitTicks(10);
+		check(context.computeOnClient(mc -> !PerformanceHides.shouldSkipEntity(stand, cameraX(mc), cameraZ(mc))),
+			"the armour stand hologram must render again once hide_holograms is off");
+	}
+
+	private ArmorStand findArmorStand(Minecraft mc) {
+		if (mc.level == null) return null;
+		for (Entity entity : mc.level.entitiesForRendering()) {
+			if (entity instanceof ArmorStand stand && stand.getCustomName() != null) {
+				return stand;
+			}
+		}
+		return null;
 	}
 
 	private double cameraX(Minecraft mc) {
