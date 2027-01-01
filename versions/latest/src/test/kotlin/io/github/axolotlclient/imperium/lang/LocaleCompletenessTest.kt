@@ -59,6 +59,18 @@ class LocaleCompletenessTest {
 	}
 
 	@Test
+	fun noKeyHasDifferentValuesAcrossDirectories() {
+		val common = load(File(commonLangDir, "en_us.json"))
+		val problems = mutableListOf<String>()
+		for (key in english.keySet().intersect(common.keySet())) {
+			if (english.get(key).asString != common.get(key).asString) {
+				problems += "$key: latest='${english.get(key).asString}' common='${common.get(key).asString}'"
+			}
+		}
+		if (problems.isNotEmpty()) fail<Unit>(problems.joinToString("\n"))
+	}
+
+	@Test
 	fun noLocaleKeyIsUnknownToEnglish() {
 		// The game merges this module's lang files with common's, so a key may come from either.
 		val known = english.keySet() + load(File(commonLangDir, "en_us.json")).keySet()
