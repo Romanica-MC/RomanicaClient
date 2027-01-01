@@ -23,6 +23,8 @@
 package io.github.axolotlclient.modules.hud.gui.hud
 
 import io.github.axolotlclient.AxolotlClientCommon
+import java.util.Locale
+
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
@@ -33,6 +35,8 @@ import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.TextHudEntry
 import io.github.axolotlclient.modules.hud.gui.layout.Justification
 import io.github.axolotlclient.modules.hud.util.DrawPosition
+import io.github.axolotlclient.modules.hud.util.InfoHudRow
+import io.github.axolotlclient.modules.hud.util.InfoHudRowSource
 import io.github.axolotlclient.util.ClientColors
 
 /**
@@ -41,7 +45,7 @@ import io.github.axolotlclient.util.ClientColors
  *
  * <p>License: GPL-3.0</p>
  */
-class MemoryHud : TextHudEntry(150, 27, true) {
+class MemoryHud : TextHudEntry(150, 27, true), InfoHudRowSource {
     protected val justification: EnumOption<Justification> =
         EnumOption("justification", Justification::class.java, Justification.CENTER)
 
@@ -50,7 +54,13 @@ class MemoryHud : TextHudEntry(150, 27, true) {
 
         fun usage(): Float = used() / max.toFloat()
 
-        fun getMemoryLine(): String = toMiB(used()) + "/" + toMiB(max) + " (" + (usage() * 100).toInt() + "%)"
+        fun getMemoryLine(showMb: Boolean): String {
+            return if (showMb) {
+                "Mem: " + toGiB(used()) + " / " + toGiB(max)
+            } else {
+                "Mem: " + ((usage() * 100).toInt()) + "%"
+            }
+        }
 
         fun getAllocationLine(): String = AxoI18n.translate("allocated") + ": " + toMiB(total)
 
@@ -62,12 +72,17 @@ class MemoryHud : TextHudEntry(150, 27, true) {
             )
 
             val PLACEHOLDER = MemoryInfo(
-                2 * 1024 * 1024,
-                3 * 1024 * 1024,
-                4 * 1024 * 1024
+                free = 4L * 1024L * 1024L * 1024L - (1.6 * 1024.0 * 1024.0 * 1024.0).toLong(),
+                max = 4L * 1024L * 1024L * 1024L,
+                total = 4L * 1024L * 1024L * 1024L
             )
 
             fun toMiB(bytes: Long): String = (bytes / 1024L / 1024L).toString() + "MiB"
+
+            fun toGiB(bytes: Long): String {
+                val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                return String.format(Locale.ROOT, "%.1f GB", gb)
+            }
         }
     }
 
@@ -76,7 +91,11 @@ class MemoryHud : TextHudEntry(150, 27, true) {
 
     private val showGraph = BooleanOption("showGraph", true)
     private val showText = BooleanOption("showText", false)
+    private val showMb = BooleanOption("memoryhud.show_mb", false)
     private val showAllocated = BooleanOption("showAllocated", false)
+
+    private var cachedInfo: MemoryInfo = MemoryInfo.current()
+    private var lastRefreshMs: Long = 0L
 
     private fun doRender(context: AxoRenderContext, info: MemoryInfo) {
         val pos = contentPos
@@ -94,7 +113,7 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         }
 
         if (showText.get()) {
-            val mem = info.getMemoryLine()
+            val mem = info.getMemoryLine(showMb.get())
 
             context.`br$drawString`(
                 mem,
@@ -122,8 +141,18 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         }
     }
 
+    override fun tickable(): Boolean = true
+
+    override fun tick() {
+        val now = System.currentTimeMillis()
+        if (now - lastRefreshMs >= 500L || lastRefreshMs == 0L) {
+            lastRefreshMs = now
+            cachedInfo = MemoryInfo.current()
+        }
+    }
+
     override fun renderComponent(context: AxoRenderContext, delta: Float) {
-        doRender(context, MemoryInfo.current())
+        doRender(context, cachedInfo)
     }
 
     override fun renderPlaceholderComponent(context: AxoRenderContext, delta: Float) {
@@ -137,8 +166,14 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         options.add(graphUsedColor)
         options.add(graphFreeColor)
         options.add(showText)
+        options.add(showMb)
         options.add(showAllocated)
         return options
+    }
+
+    override fun infoRows(): List<InfoHudRow> {
+        val value = cachedInfo.getMemoryLine(showMb.get())
+        return listOf(InfoHudRow("Memory", value))
     }
 
     override fun getId(): AxoIdentifier = ID

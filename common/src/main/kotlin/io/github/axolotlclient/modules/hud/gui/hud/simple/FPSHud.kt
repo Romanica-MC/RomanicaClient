@@ -22,9 +22,12 @@
 
 package io.github.axolotlclient.modules.hud.gui.hud.simple
 
+import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.bridge.AxoMinecraftClient
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
+import io.github.axolotlclient.modules.hud.util.RollingFpsStats
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -33,11 +36,40 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>License: GPL-3.0</p>
  */
 class FPSHud : SimpleTextHudEntry() {
+    private val showMinMax = BooleanOption("fpshud.show_min_max", false)
+    private val stats = RollingFpsStats(windowMs = 5000)
+    private var displayValue: String = "0"
+    private var lastRefreshMs: Long = 0L
+
     override fun getId(): AxoIdentifier = ID
 
-    override fun getValue(): String = AxoMinecraftClient.getCurrentFps().toString()
+    override fun tickable(): Boolean = true
 
-    override fun getPlaceholderValue(): String = "60"
+    override fun tick() {
+        val now = System.currentTimeMillis()
+        val fps = AxoMinecraftClient.getCurrentFps()
+        stats.sample(now, fps)
+        if (now - lastRefreshMs >= 1000L || lastRefreshMs == 0L) {
+            lastRefreshMs = now
+            displayValue = if (showMinMax.get()) {
+                val snap = stats.snapshot(now)
+                "$fps (${snap.onePercentLow} 1% low / ${snap.max} max)"
+            } else {
+                fps.toString()
+            }
+        }
+    }
+
+    override fun getConfigurationOptions(): MutableList<Option<*>> {
+        val options = super.getConfigurationOptions()
+        options.add(showMinMax)
+        return options
+    }
+
+    override fun getValue(): String = displayValue
+
+    override fun getPlaceholderValue(): String =
+        if (showMinMax.get()) "60 (45 1% low / 75 max)" else "60"
 
     override fun getLabel(): String = "FPS"
 
