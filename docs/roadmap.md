@@ -14,6 +14,8 @@ before starting anything new. The milestone table that used to live here went st
   `scripts/local-check.sh` (build, DPAPI token-storage tests, client gametest suite).
 - Module completeness is tracked in [alpine-parity.md](alpine-parity.md), regenerated from
   the real module registry with `python scripts/gen-parity.py`.
+- Client rewrite planning (baseline/rename/subsystem map) is tracked in
+  [client-rewrite-plan.md](client-rewrite-plan.md) (#292).
 
 History note: PR #1 (titles HUD + handshake) landed on `main` together with its two review fixes
 (NBT-codec handshake that would disconnect players, and the clipped titles HUD); branch
