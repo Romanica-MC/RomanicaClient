@@ -348,6 +348,8 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
         }
     }
 
+    private val failedModules: MutableSet<AxoIdentifier> = java.util.HashSet()
+
     final override fun tick() {
         AxoProfiler.get().`br$push`("hud_modules")
         // Plain loop, not a stream pipeline: tick runs 20x/second and a stream allocates
@@ -356,12 +358,32 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
             if (hudEntry.isEnabled() && hudEntry.tickable()) {
                 AxoProfiler.get().`br$push`(hudEntry.getNameKey())
                 AxoProfiler.get().`br$push`("tick")
-                hudEntry.tick()
+                try {
+                    hudEntry.tick()
+                } catch (t: Throwable) {
+                    handleModuleFailure(hudEntry, "tick", t)
+                }
                 AxoProfiler.get().`br$pop`()
                 AxoProfiler.get().`br$pop`()
             }
         }
         AxoProfiler.get().`br$pop`()
+    }
+
+    /** Marks a module as failed once: logs, disables, and reports. Returns true the first time only. */
+    protected open fun handleModuleFailure(hudEntry: HudEntry, phase: String, t: Throwable): Boolean {
+        val id = hudEntry.getId()
+        if (!failedModules.add(id)) {
+            return false
+        }
+        AxolotlClientCommon.getInstance().logger.error(
+            "HUD module {} hit an error during {} and was turned off",
+            id,
+            phase,
+            t
+        )
+        hudEntry.setEnabled(false)
+        return true
     }
 
     fun add(entry: AbstractHudEntry): HudManagerCommon {

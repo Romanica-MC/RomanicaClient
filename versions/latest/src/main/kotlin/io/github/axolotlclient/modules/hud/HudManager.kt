@@ -45,7 +45,10 @@ import io.github.axolotlclient.modules.hud.gui.hud.vanilla.ScoreboardHud
 import io.github.axolotlclient.modules.hud.gui.hud.vanilla.TitleHud
 import io.github.axolotlclient.modules.minimap.MinimapHud
 import io.github.axolotlclient.util.HudFrameCache
+import io.github.axolotlclient.util.notifications.AxolotlClientToast
+import io.github.axolotlclient.util.notifications.Notifications
 import net.minecraft.client.Minecraft
+import net.minecraft.network.chat.Component
 import net.minecraft.util.profiling.Profiler
 import java.util.function.BooleanSupplier
 
@@ -107,6 +110,22 @@ class HudManager : HudManagerCommon() {
     override fun closeScreen() {
         val screen = Minecraft.getInstance().gui.screen()
         screen?.onClose()
+    }
+
+    override fun handleModuleFailure(hudEntry: HudEntry, phase: String, t: Throwable): Boolean {
+        val first = super.handleModuleFailure(hudEntry, phase, t)
+        if (!first) return false
+        try {
+            Notifications.getInstance().addStatus(
+                AxolotlClientToast(
+                    Component.translatable("hud.module_error.title"),
+                    Component.translatable("hud.module_error.body", hudEntry.getName())
+                )
+            )
+        } catch (_: Throwable) {
+            // Never let a toast failure cascade.
+        }
+        return true
     }
 
     companion object {

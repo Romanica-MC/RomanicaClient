@@ -108,6 +108,13 @@ class IPHud : TextHudEntry(115, 13, true) {
     }
 
     override fun renderComponent(graphics: AxoRenderContext, delta: Float) {
+        if (client.`br$isLocalServer`()) {
+            return
+        }
+        drawServer(graphics)
+    }
+
+    private fun drawServer(graphics: AxoRenderContext) {
         updateSize(graphics)
         val pos = contentPos
         var textX = pos.x() + getContentWidth() / 2
@@ -126,7 +133,7 @@ class IPHud : TextHudEntry(115, 13, true) {
     }
 
     override fun renderPlaceholderComponent(graphics: AxoRenderContext, delta: Float) {
-        renderComponent(graphics, delta)
+        drawServer(graphics)
     }
 
     companion object {

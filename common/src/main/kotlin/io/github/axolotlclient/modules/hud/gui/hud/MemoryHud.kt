@@ -50,7 +50,12 @@ class MemoryHud : TextHudEntry(150, 27, true) {
 
         fun usage(): Float = used() / max.toFloat()
 
-        fun getMemoryLine(): String = toMiB(used()) + "/" + toMiB(max) + " (" + (usage() * 100).toInt() + "%)"
+        fun getMemoryLine(showMb: Boolean): String {
+            if (showMb) {
+                return "${formatBytes(used())} / ${formatBytes(max)}"
+            }
+            return "Mem: ${(usage() * 100).toInt()}%"
+        }
 
         fun getAllocationLine(): String = AxoI18n.translate("allocated") + ": " + toMiB(total)
 
@@ -62,12 +67,21 @@ class MemoryHud : TextHudEntry(150, 27, true) {
             )
 
             val PLACEHOLDER = MemoryInfo(
-                2 * 1024 * 1024,
-                3 * 1024 * 1024,
-                4 * 1024 * 1024
+                (1.6 * 1024 * 1024 * 1024).toLong(),
+                (4.0 * 1024 * 1024 * 1024).toLong(),
+                (2.0 * 1024 * 1024 * 1024).toLong()
             )
 
             fun toMiB(bytes: Long): String = (bytes / 1024L / 1024L).toString() + "MiB"
+
+            fun formatBytes(bytes: Long): String {
+                val gb = bytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                return if (gb >= 1.0) {
+                    String.format(java.util.Locale.ROOT, "%.1f GB", gb)
+                } else {
+                    String.format(java.util.Locale.ROOT, "%.0f MB", bytes.toDouble() / (1024.0 * 1024.0))
+                }
+            }
         }
     }
 
@@ -76,6 +90,7 @@ class MemoryHud : TextHudEntry(150, 27, true) {
 
     private val showGraph = BooleanOption("showGraph", true)
     private val showText = BooleanOption("showText", false)
+    private val showMb = BooleanOption("memoryhud.show_mb", false)
     private val showAllocated = BooleanOption("showAllocated", false)
 
     private fun doRender(context: AxoRenderContext, info: MemoryInfo) {
@@ -94,7 +109,7 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         }
 
         if (showText.get()) {
-            val mem = info.getMemoryLine()
+            val mem = info.getMemoryLine(showMb.get())
 
             context.`br$drawString`(
                 mem,
@@ -122,8 +137,20 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         }
     }
 
+    private var cachedInfo: MemoryInfo = MemoryInfo.PLACEHOLDER
+    private var lastSampleMs: Long = 0L
+
+    private fun sampledInfo(): MemoryInfo {
+        val now = System.currentTimeMillis()
+        if (now - lastSampleMs >= 500L) {
+            cachedInfo = MemoryInfo.current()
+            lastSampleMs = now
+        }
+        return cachedInfo
+    }
+
     override fun renderComponent(context: AxoRenderContext, delta: Float) {
-        doRender(context, MemoryInfo.current())
+        doRender(context, sampledInfo())
     }
 
     override fun renderPlaceholderComponent(context: AxoRenderContext, delta: Float) {
@@ -137,6 +164,7 @@ class MemoryHud : TextHudEntry(150, 27, true) {
         options.add(graphUsedColor)
         options.add(graphFreeColor)
         options.add(showText)
+        options.add(showMb)
         options.add(showAllocated)
         return options
     }

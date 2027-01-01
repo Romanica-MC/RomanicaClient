@@ -23,10 +23,13 @@
 package io.github.axolotlclient.util
 
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.mixin.GuiGraphicsExtractorAccessor
 import io.github.axolotlclient.modules.hud.gui.component.HudEntry
 import io.github.axolotlclient.modules.hud.util.Rectangle
+import io.github.axolotlclient.util.notifications.AxolotlClientToast
+import io.github.axolotlclient.util.notifications.Notifications
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
@@ -34,6 +37,7 @@ import net.minecraft.client.renderer.state.gui.GuiItemRenderState
 import net.minecraft.client.renderer.state.gui.GuiRenderState
 import net.minecraft.client.renderer.state.gui.GuiTextRenderState
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState
+import net.minecraft.network.chat.Component
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -66,6 +70,7 @@ object HudFrameCache {
 
     private val buckets = HashMap<io.github.axolotlclient.bridge.util.AxoIdentifier, List<Runnable>>()
     private val currentBucket = ArrayList<Runnable>()
+    private val failedModules = HashSet<io.github.axolotlclient.bridge.util.AxoIdentifier>()
 
     private var capturing = false
     private var captureTarget: GuiRenderState? = null
@@ -195,13 +200,18 @@ object HudFrameCache {
                 continue
             }
             if (hud.dynamicContent()) {
-                hud.render(context, delta)
+                renderSafely(hud, context, delta)
                 continue
             }
             val bucket = buckets[hud.getId()]
             if (bucket != null) {
                 for (resubmit in bucket) {
-                    resubmit.run()
+                    try {
+                        resubmit.run()
+                    } catch (t: Throwable) {
+                        handleRenderFailure(hud, t)
+                        break
+                    }
                 }
             }
         }
@@ -213,7 +223,7 @@ object HudFrameCache {
                 continue
             }
             if (recording == null || hud.dynamicContent()) {
-                hud.render(context, delta)
+                renderSafely(hud, context, delta)
                 continue
             }
             // Cacheable entry during a record frame: arm the capture around exactly this
@@ -223,6 +233,8 @@ object HudFrameCache {
             captureTarget = recording
             try {
                 hud.render(context, delta)
+            } catch (t: Throwable) {
+                handleRenderFailure(hud, t)
             } finally {
                 capturing = false
                 captureTarget = null
@@ -230,6 +242,38 @@ object HudFrameCache {
             if (currentBucket.isNotEmpty()) {
                 buckets[hud.getId()] = ArrayList(currentBucket)
             }
+        }
+    }
+
+    private fun renderSafely(hud: HudEntry, context: AxoRenderContext, delta: Float) {
+        try {
+            hud.render(context, delta)
+        } catch (t: Throwable) {
+            handleRenderFailure(hud, t)
+        }
+    }
+
+    private fun handleRenderFailure(hud: HudEntry, t: Throwable) {
+        val id = hud.getId()
+        if (!failedModules.add(id)) {
+            return
+        }
+        AxolotlClientCommon.getInstance().logger.error(
+            "HUD module {} hit an error during render and was turned off",
+            id,
+            t
+        )
+        hud.setEnabled(false)
+        buckets.remove(id)
+        try {
+            Notifications.getInstance().addStatus(
+                AxolotlClientToast(
+                    Component.translatable("hud.module_error.title"),
+                    Component.translatable("hud.module_error.body", hud.getName())
+                )
+            )
+        } catch (_: Throwable) {
+            // Toast failure must not make the render failure worse.
         }
     }
 
