@@ -28,6 +28,7 @@ import io.github.axolotlclient.modules.hud.HudManager;
 import io.github.axolotlclient.modules.hud.gui.hud.PackDisplayHud;
 import io.github.axolotlclient.util.FrameLimiter;
 import io.github.axolotlclient.util.PerformanceHides;
+import io.github.axolotlclient.util.PerformanceStats;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -37,10 +38,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.vehicle.minecart.MinecartHopper;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -75,6 +78,7 @@ public class PerformanceGameTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			testLimiterNeverThrottlesGameTests(context);
 			testRenderHideToggles(context, world);
+			testMinimalAndHiddenRendering(context, world);
 		} finally {
 			context.runOnClient(mc -> {
 				AxolotlClient.config().frameLimiter.set(FrameLimiterMode.OFF);
@@ -83,6 +87,9 @@ public class PerformanceGameTest implements FabricClientGameTest {
 				AxolotlClient.config().hideHoppers.set(false);
 				AxolotlClient.config().hideDistantEntities.set(false);
 				AxolotlClient.config().entityRenderDistance.set(64);
+				AxolotlClient.config().hideTnt.set(false);
+				AxolotlClient.config().hideSand.set(false);
+				AxolotlClient.config().minimal.set(false);
 			});
 		}
 	}
@@ -422,6 +429,55 @@ public class PerformanceGameTest implements FabricClientGameTest {
 		context.waitTicks(60);
 	}
 
+	/**
+	 * Issue #192: hide_tnt / hide_sand must skip the block-model submits while the entities
+	 * keep existing (physics unchanged), and minimal must replace the submits with the flat
+	 * cube; the counters prove each render path actually fired.
+	 */
+	private void testMinimalAndHiddenRendering(ClientGameTestContext context, TestSingleplayerContext world) {
+		context.runOnClient(mc -> {
+			AxolotlClient.config().hideTnt.set(true);
+			AxolotlClient.config().hideSand.set(true);
+			AxolotlClient.config().minimal.set(false);
+		});
+		world.getServer().runCommand("summon minecraft:tnt ~6 ~6 ~6 {fuse:400}");
+		world.getServer().runCommand("summon minecraft:sand ~3 ~12 ~3");
+		context.waitTicks(5);
+
+		int tntHiddenBefore = context.computeOnClient(mc -> PerformanceStats.tntHiddenCount());
+		int sandHiddenBefore = context.computeOnClient(mc -> PerformanceStats.fallingBlockHiddenCount());
+		context.waitTicks(10);
+		int tntHiddenAfter = context.computeOnClient(mc -> PerformanceStats.tntHiddenCount());
+		int sandHiddenAfter = context.computeOnClient(mc -> PerformanceStats.fallingBlockHiddenCount());
+		check(tntHiddenAfter > tntHiddenBefore, "hide_tnt must skip the TNT block-model submit every frame");
+		check(sandHiddenAfter > sandHiddenBefore, "hide_sand must skip the falling-block submit every frame");
+		check(context.computeOnClient(this::findTnt) != null, "hidden primed TNT must still exist as an entity");
+		check(context.computeOnClient(this::findFallingSand) != null, "hidden falling sand must still exist as an entity");
+
+		context.runOnClient(mc -> {
+			AxolotlClient.config().hideTnt.set(false);
+			AxolotlClient.config().hideSand.set(false);
+			AxolotlClient.config().minimal.set(true);
+		});
+		world.getServer().runCommand("summon minecraft:sand ~-3 ~12 ~3");
+		context.waitTicks(3);
+		int tntMinimalBefore = context.computeOnClient(mc -> PerformanceStats.tntMinimalCount());
+		int sandMinimalBefore = context.computeOnClient(mc -> PerformanceStats.fallingBlockMinimalCount());
+		context.waitTicks(10);
+		int tntMinimalAfter = context.computeOnClient(mc -> PerformanceStats.tntMinimalCount());
+		int sandMinimalAfter = context.computeOnClient(mc -> PerformanceStats.fallingBlockMinimalCount());
+		check(tntMinimalAfter > tntMinimalBefore, "minimal must draw the TNT cube instead of the block model");
+		check(sandMinimalAfter > sandMinimalBefore, "minimal must draw the falling-block cube instead of the block model");
+		context.takeScreenshot("performance-minimal-rendering");
+
+		context.runOnClient(mc -> {
+			AxolotlClient.config().minimal.set(false);
+			AxolotlClient.config().hideTnt.set(false);
+			AxolotlClient.config().hideSand.set(false);
+		});
+		context.waitTicks(5);
+	}
+
 	private double cameraX(Minecraft mc) {
 		return mc.gameRenderer.mainCamera().position().x;
 	}
@@ -465,6 +521,16 @@ public class PerformanceGameTest implements FabricClientGameTest {
 		for (Entity entity : mc.level.entitiesForRendering()) {
 			if (entity instanceof PrimedTnt tnt) {
 				return tnt;
+			}
+		}
+		return null;
+	}
+
+	private FallingBlockEntity findFallingSand(Minecraft mc) {
+		if (mc.level == null) return null;
+		for (Entity entity : mc.level.entitiesForRendering()) {
+			if (entity instanceof FallingBlockEntity falling && falling.getBlockState().is(Blocks.SAND)) {
+				return falling;
 			}
 		}
 		return null;

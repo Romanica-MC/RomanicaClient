@@ -459,6 +459,16 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val disableEnchantTableBooks = BooleanOption("disable_enchant_table_books", false)
 
+    // issue #192: minimal TNT and falling-block rendering (visual only, physics untouched).
+    // hide_tnt / hide_sand hide primed TNT / falling blocks; minimal draws a plain cube
+    // instead of the detailed block model. Hiding wins over minimal.
+    @JvmField
+    val hideTnt = BooleanOption("hide_tnt", false)
+    @JvmField
+    val hideSand = BooleanOption("hide_sand", false)
+    @JvmField
+    val minimal = BooleanOption("minimal", false)
+
     @JvmField
     val compactChat = BooleanOption("compact_chat", false)
 
@@ -783,6 +793,7 @@ abstract class AxolotlClientConfigCommon {
         performance.add(disableTntFlash, hideLightningBolts, hideHoppers, hideDistantEntities, entityRenderDistance)
         performance.add(hudFrameLimit, textRenderDistance)
         performance.add(disableTntExpansion, optimizeSpawners, disableEnchantTableBooks)
+        performance.add(hideTnt, hideSand, minimal)
         config.add(performance)
 
         hidden.add(creditsBGM, someNiceBackground, noAltIcons, changelogLastSeenId)

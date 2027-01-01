@@ -35,6 +35,10 @@ object PerformanceStats {
     private var tntSwellSuppressed = 0
     private var spawnerEntitiesSkipped = 0
     private var enchantBooksSkipped = 0
+    private var tntHidden = 0
+    private var tntMinimal = 0
+    private var fallingBlockHidden = 0
+    private var fallingBlockMinimal = 0
 
     @JvmStatic
     fun signTextSkipped() {
@@ -85,6 +89,38 @@ object PerformanceStats {
     fun enchantBooksSkippedCount(): Int = enchantBooksSkipped
 
     @JvmStatic
+    fun tntHidden() {
+        tntHidden++
+    }
+
+    @JvmStatic
+    fun tntHiddenCount(): Int = tntHidden
+
+    @JvmStatic
+    fun tntMinimal() {
+        tntMinimal++
+    }
+
+    @JvmStatic
+    fun tntMinimalCount(): Int = tntMinimal
+
+    @JvmStatic
+    fun fallingBlockHidden() {
+        fallingBlockHidden++
+    }
+
+    @JvmStatic
+    fun fallingBlockHiddenCount(): Int = fallingBlockHidden
+
+    @JvmStatic
+    fun fallingBlockMinimal() {
+        fallingBlockMinimal++
+    }
+
+    @JvmStatic
+    fun fallingBlockMinimalCount(): Int = fallingBlockMinimal
+
+    @JvmStatic
     fun reset() {
         signTextSkipped = 0
         nameTagsSkipped = 0
@@ -92,5 +128,9 @@ object PerformanceStats {
         tntSwellSuppressed = 0
         spawnerEntitiesSkipped = 0
         enchantBooksSkipped = 0
+        tntHidden = 0
+        tntMinimal = 0
+        fallingBlockHidden = 0
+        fallingBlockMinimal = 0
     }
 }
