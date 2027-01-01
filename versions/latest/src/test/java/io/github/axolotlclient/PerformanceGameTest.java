@@ -23,6 +23,7 @@
 package io.github.axolotlclient;
 
 import io.github.axolotlclient.AxolotlClientConfigCommon.FrameLimiterMode;
+import io.github.axolotlclient.util.BlockOptimizations;
 import io.github.axolotlclient.util.FrameLimiter;
 import io.github.axolotlclient.util.PerformanceHides;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -60,6 +61,7 @@ public class PerformanceGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		GametestBookkeeping.executed(getClass().getSimpleName());
 		testLimiterStateMachine();
+		testBlockOptimizationRules();
 
 		// The world half summons entities and renders frames with the hide toggles on;
 		// the headless "ci" subset keeps only the pure limiter math (see ImperiumGametestSubsets).
@@ -79,6 +81,23 @@ public class PerformanceGameTest implements FabricClientGameTest {
 				AxolotlClient.config().entityRenderDistance.set(64);
 			});
 		}
+	}
+
+	private void testBlockOptimizationRules() {
+		// Issue #191 options: the pure decision logic the block-entity and chunk-compile mixins call.
+		check(BlockOptimizations.effectiveSignTextDistance(16, 0) == 16, "text_render_distance alone sets the sign limit");
+		check(BlockOptimizations.effectiveSignTextDistance(16, 12) == 12, "the stricter sign distance wins");
+		check(BlockOptimizations.isBeyondSignTextDistance(13, 0, 0, 16, 12), "signs past the stricter distance are skipped");
+		check(!BlockOptimizations.isBeyondSignTextDistance(11, 0, 0, 16, 12), "signs inside the stricter distance render");
+		check(BlockOptimizations.shouldCullOffScreenSignText(true, false), "off-screen sign text is culled when enabled");
+		check(!BlockOptimizations.shouldCullOffScreenSignText(false, false), "off-screen culling needs its option");
+		check(BlockOptimizations.shouldHideFluid(BlockOptimizations.FluidKind.WATER, true, false), "hide_water hides water");
+		check(!BlockOptimizations.shouldHideFluid(BlockOptimizations.FluidKind.LAVA, true, false), "hide_water leaves lava alone");
+		check(BlockOptimizations.shouldHideFluid(BlockOptimizations.FluidKind.LAVA, false, true), "hide_lava hides lava");
+		check(BlockOptimizations.shouldHidePlacedHopper(true, true), "hide_hoppers hides placed hopper blocks");
+		check(!BlockOptimizations.shouldHidePlacedHopper(false, true), "placed hoppers stay without hide_hoppers");
+		check(BlockOptimizations.staticChestOpen(true, 0.5f) == 0f, "optimize_chests keeps closed chests shut");
+		check(BlockOptimizations.staticChestOpen(true, 1f) == 1f, "an open chest keeps its lid pose");
 	}
 
 	private void testLimiterStateMachine() {

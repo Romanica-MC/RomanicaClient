@@ -24,6 +24,7 @@ package io.github.axolotlclient.mixin
 
 import com.mojang.blaze3d.vertex.PoseStack
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.util.BlockOptimizations
 import io.github.axolotlclient.util.PerformanceStats
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.blockentity.AbstractSignRenderer
@@ -36,9 +37,11 @@ import org.spongepowered.asm.mixin.injection.Inject
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 
 /**
- * `text_render_distance` (performance category, M3): sign text (the lettering on both
- * faces of standing and hanging signs) is skipped once the sign is farther from the camera
- * than the limit. The sign's wood model itself is chunk-meshed and keeps rendering.
+ * `text_render_distance` (performance category, M3) and `sign_render_distance` (issue #191):
+ * sign text (the lettering on both faces of standing and hanging signs) is skipped once the
+ * sign is farther from the camera than the limit. When both limits are set the stricter
+ * (smaller) one applies; 0 means that option is off. The sign's wood model itself is
+ * chunk-meshed and keeps rendering.
  *
  * The distance is read off the pose stack's current translation: block-entity submission
  * starts from a stack already positioned at the block, relative to the camera, so the
@@ -55,16 +58,18 @@ abstract class SignTextDistanceMixin {
         if (AxolotlClient.config() == null) {
             return
         }
-        val limit = AxolotlClient.config().textRenderDistance.get()
-        if (limit <= 0) {
+        val config = AxolotlClient.config()
+        val textDistance = config.textRenderDistance.get()
+        val signDistance = config.signRenderDistance.get()
+        if (BlockOptimizations.effectiveSignTextDistance(textDistance, signDistance) <= 0) {
             return
         }
         val pose: Matrix4f = poseStack.last().pose()
         // Column-major JOML: the translation lives in m30/m31/m32.
-        val dx = pose.m30()
-        val dy = pose.m31()
-        val dz = pose.m32()
-        if (dx * dx + dy * dy + dz * dz > (limit * limit).toFloat()) {
+        val dx = pose.m30().toDouble()
+        val dy = pose.m31().toDouble()
+        val dz = pose.m32().toDouble()
+        if (BlockOptimizations.isBeyondSignTextDistance(dx, dy, dz, textDistance, signDistance)) {
             PerformanceStats.signTextSkipped()
             ci.cancel()
         }
