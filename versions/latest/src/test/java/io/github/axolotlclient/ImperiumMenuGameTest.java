@@ -1124,6 +1124,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
 				"the status parser should fail gracefully on a non-JSON body");
 			titleButtonsAndAccountPill(context);
+			titleKeyboardFocusAndQuickCircles(context);
 			// The vanilla-menu circle stays as the route to Singleplayer/Multiplayer: clicking
 			// it must land on the real vanilla TitleScreen (not swapped back to the Imperium
 			// shell, thanks to the one-shot showVanillaMenu flag).
@@ -1150,6 +1151,14 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
 				context.takeScreenshot("imperium-title-scale3");
+				// Issues #227/#228: the keyboard focus ring holds at the second spec scale.
+				context.getInput().pressKey(InputConstants.KEY_TAB);
+				context.waitTicks(2);
+				check("account".equals(context.computeOnClient(mc -> requireTitle(mc).focusedControl())),
+					"GUI scale 3: Tab must focus the account chip, got "
+						+ context.computeOnClient(mc -> requireTitle(mc).focusedControl()));
+				context.takeScreenshot("imperium-title-focus-scale3");
+				resetToTitle(context);
 			});
 
 			// The footer strings (acceptance: version left, Mojang disclaimer centred) only fit
@@ -1218,6 +1227,97 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(5);
 		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof AccountsScreen,
 			"clicking the account pill must still open account switching, got "
+				+ context.computeOnClient(mc -> mc.gui.screen()));
+		resetToTitle(context);
+	}
+
+	/**
+	 * Issues #227/#228: the account chip and the five round quick actions sit top-right,
+	 * are in the keyboard order, draw the focus ring, and activate with Enter.
+	 */
+	private void titleKeyboardFocusAndQuickCircles(ClientGameTestContext context) {
+		resetToTitle(context);
+
+		List<String> order = context.computeOnClient(mc -> requireTitle(mc).focusOrder());
+		List<String> expectedOrder = List.of("account", "circle0", "circle1", "circle2", "circle3", "circle4",
+			"play", "options", "quit", "whatsnew");
+		check(expectedOrder.equals(order),
+			"the title keyboard order should be " + expectedOrder + ", got " + order);
+
+		int circleCount = context.computeOnClient(mc -> requireTitle(mc).quickCircleCount());
+		check(circleCount == 5, "the title must carry five quick circles, got " + circleCount);
+		int diameter = context.computeOnClient(mc -> requireTitle(mc).quickCircleDiameter());
+		check(diameter == 22,
+			"quick circles must be 22 GUI px (the mockup's 44 px at the half-scale convention), got " + diameter);
+
+		int guiWidth = context.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+		int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+		int[][] centers = new int[circleCount][];
+		for (int i = 0; i < circleCount; i++) {
+			final int idx = i;
+			centers[i] = context.computeOnClient(mc -> requireTitle(mc).quickCircleCenter(idx));
+		}
+		for (int i = 0; i < circleCount; i++) {
+			int cx = centers[i][0];
+			int cy = centers[i][1];
+			check(cx > guiWidth / 2 && cy < guiHeight / 2,
+				"quick circle " + i + " must sit in the top-right quadrant, got (" + cx + ", " + cy + ")");
+			check(cx - diameter / 2 >= 0 && cx + diameter / 2 <= guiWidth
+					&& cy - diameter / 2 >= 0 && cy + diameter / 2 <= guiHeight,
+				"quick circle " + i + " must stay inside the window, got (" + cx + ", " + cy + ")");
+			if (i > 0) {
+				check(cx > centers[i - 1][0],
+					"quick circles must read left to right in action order, circle " + i + " is at x=" + cx);
+			}
+		}
+
+		// Issue #227: Tab from no focus lands on the account chip, Enter opens the switcher.
+		check(context.computeOnClient(mc -> requireTitle(mc).focusedControl()) == null,
+			"title focus must start cleared");
+		context.getInput().pressKey(InputConstants.KEY_TAB);
+		context.waitTicks(2);
+		String accountFocus = context.computeOnClient(mc -> requireTitle(mc).focusedControl());
+		check("account".equals(accountFocus),
+			"Tab from no focus must focus the account chip, got " + accountFocus);
+		context.takeScreenshot("imperium-title-focus-account");
+		context.getInput().pressKey(InputConstants.KEY_RETURN);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof AccountsScreen,
+			"Enter on the focused account chip must open account switching, got "
+				+ context.computeOnClient(mc -> mc.gui.screen()));
+		resetToTitle(context);
+
+		// Shift+Tab from no focus wraps backwards to the last control, Tab comes back round.
+		context.getInput().holdShift();
+		context.getInput().pressKey(InputConstants.KEY_TAB);
+		context.waitTicks(2);
+		context.getInput().releaseShift();
+		String wrapped = context.computeOnClient(mc -> requireTitle(mc).focusedControl());
+		check("whatsnew".equals(wrapped),
+			"Shift+Tab from no focus must wrap to the last control, got " + wrapped);
+		context.getInput().pressKey(InputConstants.KEY_TAB);
+		context.waitTicks(2);
+		String wrappedForward = context.computeOnClient(mc -> requireTitle(mc).focusedControl());
+		check("account".equals(wrappedForward),
+			"Tab after the last control must wrap to the account chip, got " + wrappedForward);
+		resetToTitle(context);
+
+		// Issue #228: every quick circle takes keyboard focus; Enter on the vanilla-menu
+		// circle (circle4, drawn rightmost) opens the real vanilla menu.
+		int vanillaIndex = order.indexOf("circle4");
+		for (int i = 0; i <= vanillaIndex; i++) {
+			context.getInput().pressKey(InputConstants.KEY_TAB);
+		}
+		context.waitTicks(2);
+		String circleFocus = context.computeOnClient(mc -> requireTitle(mc).focusedControl());
+		check("circle4".equals(circleFocus),
+			"Tab must reach the vanilla-menu circle, got " + circleFocus);
+		context.takeScreenshot("imperium-title-focus-quick-circle");
+		context.getInput().pressKey(InputConstants.KEY_RETURN);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen() instanceof TitleScreen
+				&& !(mc.gui.screen() instanceof ImperiumTitleScreen)),
+			"Enter on the focused vanilla-menu circle must open the vanilla TitleScreen, got "
 				+ context.computeOnClient(mc -> mc.gui.screen()));
 		resetToTitle(context);
 	}
