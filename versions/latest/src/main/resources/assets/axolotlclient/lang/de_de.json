@@ -462,5 +462,15 @@
 	"imperium.social.groups.coming_soon": "Gruppen sind bald verfügbar.",
 	"imperium.social.hint": "Soziale Funktionen sind bald verfügbar, sobald die Romanica Social API existiert.",
 	"imperium.toast.enabled": "Aktiviert",
-	"imperium.toast.disabled": "Deaktiviert"
+	"imperium.toast.disabled": "Deaktiviert",
+	"imperium.mods.tag.core": "Core",
+	"imperium.mods.tag.rendering": "Rendering",
+	"imperium.mods.tag.utility": "Utility",
+	"imperium.mods.tag.your_own_mod": "Your own mod",
+	"imperium.mods.filter.all": "All",
+	"imperium.mods.filter.enabled": "Enabled",
+	"imperium.mods.filter.disabled": "Disabled",
+	"imperium.mods.filter.incompatible": "Incompatible",
+	"imperium.mods.search": "Search mods",
+	"imperium.mods.restart_required": "Restart required"
 }

@@ -34,6 +34,7 @@ import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
+import io.github.axolotlclient.imperium.mods.ModsScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.imperium.theme.ImperiumIcons
@@ -44,6 +45,8 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import net.minecraft.client.gui.screens.ConnectScreen
 import net.minecraft.client.gui.screens.TitleScreen
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.gui.screens.options.OptionsScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
@@ -78,6 +81,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	// press fades (100 ms): the spec's 0.966 press scale on the hand-drawn buttons
 	private val pressT = HashMap<String, Float>()
 	private var pressedKey: String? = null
+	private var focusIndex: Int = -1
 	private var lastFrameMs = 0L
 
 	// the backdrop depends only on the window size, so it is generated once and reused
@@ -475,7 +479,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		if (mx >= accountX() && mx < accountX() + accountW() && my >= accountY() && my < accountY() + ACCOUNT_H) {
 			pressedKey = "account"
-			minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			activate("account")
+			pressedKey = null
 			return true
 		}
 
@@ -485,43 +490,35 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val y = circleY()
 			if (mx >= x - 2 && mx < x + CIRCLE_D + 2 && my >= y - 2 && my < y + CIRCLE_D + 2) {
 				pressedKey = "circle$i"
-				when (action.third) {
-					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
-					Action.CLIENT -> minecraft!!.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(this))
-					Action.SITE -> openLink(SITE_URL)
-					Action.STORE -> StoreLinks.open(this, Auth.getInstance().getCurrent())
-					Action.DISCORD -> openLink(DISCORD_URL)
-					Action.VANILLA -> {
-						showVanillaMenu = true
-						minecraft!!.gui.setScreen(TitleScreen(false))
-					}
-				}
+				activate("circle$i")
+				pressedKey = null
 				return true
 			}
 		}
 
 		if (my >= playY() && my < playY() + playH() && mx >= playX() && mx < playX() + PLAY_W) {
 			pressedKey = "play"
-			val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
-			ConnectScreen.startConnecting(
-				this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null
-			)
+			activate("play")
+			pressedKey = null
 			return true
 		}
 		if (hit(whatsNewX() - 9, whatsNewY(), whatsNewW() + 9, FOOTER_H + 4, mx, my)) {
 			pressedKey = "whatsnew"
-			openWhatsNew()
+			activate("whatsnew")
+			pressedKey = null
 			return true
 		}
 		if (my >= rowY() && my < rowY() + rowH()) {
 			if (mx >= optionX() && mx < optionX() + ROW_BTN_W) {
 				pressedKey = "options"
-				minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+				activate("options")
+				pressedKey = null
 				return true
 			}
 			if (mx >= quitX() && mx < quitX() + ROW_BTN_W) {
 				pressedKey = "quit"
-				minecraft!!.stop()
+				activate("quit")
+				pressedKey = null
 				return true
 			}
 		}
@@ -532,6 +529,55 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		// the press scale (0.966) holds only while the control is held
 		pressedKey = null
 		return super.mouseReleased(event)
+	}
+
+	@JvmSuppressWildcards
+	private fun activate(key: String) {
+		when (key) {
+			"account" -> minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			"play" -> {
+				val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
+				ConnectScreen.startConnecting(this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null)
+			}
+			"whatsnew" -> openWhatsNew()
+			"options" -> minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+			"quit" -> minecraft!!.stop()
+			else -> if (key.startsWith("circle")) {
+				val i = key.removePrefix("circle").toIntOrNull() ?: return
+				when (CIRCLE_ACTIONS[i].third) {
+					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
+					Action.MODS -> minecraft!!.gui.setScreen(ModsScreen(this))
+					Action.SITE -> openLink(SITE_URL)
+					Action.DISCORD -> openLink(DISCORD_URL)
+					Action.VANILLA -> {
+						showVanillaMenu = true
+						minecraft!!.gui.setScreen(TitleScreen(false))
+					}
+				}
+			}
+		}
+	}
+
+	override fun keyPressed(event: KeyEvent): Boolean {
+		val focusables = mutableListOf("account")
+		for (i in CIRCLE_ACTIONS.indices) focusables.add("circle$i")
+		focusables += listOf("play", "options", "quit", "whatsnew")
+		when (event.key()) {
+			InputConstants.KEY_TAB -> {
+				val delta = if (event.hasShiftDown()) -1 else 1
+				focusIndex = if (focusIndex < 0) 0 else (focusIndex + delta).mod(focusables.size)
+				return true
+			}
+			InputConstants.KEY_RETURN, InputConstants.KEY_SPACE -> {
+				if (focusIndex in focusables.indices) {
+					pressedKey = focusables[focusIndex]
+					activate(focusables[focusIndex])
+					pressedKey = null
+					return true
+				}
+			}
+		}
+		return super.keyPressed(event)
 	}
 
 	private fun openLink(url: String) {
@@ -726,7 +772,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
 	}
 
-	private enum class Action { MODULES, CLIENT, SITE, STORE, DISCORD, VANILLA }
+	private enum class Action { MODULES, MODS, SITE, DISCORD, VANILLA }
 
 	companion object {
 		private const val INSET = 10
@@ -736,7 +782,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		private const val ACCOUNT_H = 22
 		private const val HEAD = 18
 		private const val CHEVRON_W = 12
-		private const val CIRCLE_D = 20
+		private const val CIRCLE_D = 22
 		private const val CIRCLE_GAP = 5
 		// the mockup's 172px emblem, halved; compact below ~720p windows
 		private const val EMBLEM_H = 86
@@ -773,9 +819,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		private val CIRCLE_ACTIONS = listOf(
 			Triple("imperium.title.circle.modules", ImperiumIcons.Icon.ALL, Action.MODULES),
-			Triple("imperium.title.circle.client", ImperiumIcons.Icon.AUTOMATION, Action.CLIENT),
+			Triple("imperium.title.circle.mods", ImperiumIcons.Icon.BLOCK, Action.MODS),
 			Triple("imperium.title.circle.site", ImperiumIcons.Icon.WORLD, Action.SITE),
-			Triple("imperium.title.circle.store", ImperiumIcons.Icon.STORE, Action.STORE),
 			Triple("imperium.title.circle.discord", ImperiumIcons.Icon.CHAT, Action.DISCORD),
 			Triple("imperium.title.circle.vanilla", ImperiumIcons.Icon.MENU, Action.VANILLA)
 		)
