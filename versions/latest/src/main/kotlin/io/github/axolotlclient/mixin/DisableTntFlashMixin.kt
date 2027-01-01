@@ -25,6 +25,7 @@ package io.github.axolotlclient.mixin
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation
 import io.github.axolotlclient.AxolotlClient
+import io.github.axolotlclient.util.PerformanceStats
 import net.minecraft.client.renderer.entity.TntRenderer
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.injection.At
@@ -44,6 +45,7 @@ abstract class DisableTntFlashMixin {
     )
     private fun `axolotlclient$disableTntFlash`(fuseRemainingInTicks: Float, original: Operation<Boolean>): Boolean {
         if (AxolotlClient.config().disableTntFlash.get()) {
+            PerformanceStats.tntFlashDisabled()
             return false
         }
         return original.call(fuseRemainingInTicks)

@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 import com.google.gson.Gson;
@@ -56,6 +57,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
 import net.minecraft.world.level.block.entity.SignTextSlot;
@@ -118,6 +120,12 @@ public class PerformanceBenchmarkGameTest implements FabricClientGameTest {
 				benchDisableTntExpansion(context, world);
 				benchOptimizeSpawners(context, world);
 				benchDisableEnchantTableBooks(context, world);
+				benchTntAndFallingBlockToggles(context, world);
+				benchHopperEntities(context, world);
+				benchDistantEntities(context, world);
+				benchHologramToggles(context, world);
+				benchMobToggles(context, world);
+				benchSignToggles(context, world);
 				benchMinimap(context, world);
 				benchHudTree(context, world);
 				benchMenuScreen(context, world);
@@ -144,6 +152,27 @@ public class PerformanceBenchmarkGameTest implements FabricClientGameTest {
 			AxolotlClient.config().disableTntExpansion.set(false);
 			AxolotlClient.config().optimizeSpawners.set(false);
 			AxolotlClient.config().disableEnchantTableBooks.set(false);
+			AxolotlClient.config().disableTntFlash.set(false);
+			AxolotlClient.config().hideTnt.set(false);
+			AxolotlClient.config().hideSand.set(false);
+			AxolotlClient.config().minimal.set(false);
+			AxolotlClient.config().hideHoppers.set(false);
+			AxolotlClient.config().hideDistantEntities.set(false);
+			AxolotlClient.config().entityRenderDistance.set(64);
+			AxolotlClient.config().hideHolograms.set(false);
+			AxolotlClient.config().hologramRenderDistance.set(0);
+			AxolotlClient.config().optimizeHolograms.set(false);
+			AxolotlClient.config().hideMobs.set(false);
+			AxolotlClient.config().mobRenderDistance.set(0);
+			AxolotlClient.config().hideMobNametags.set(false);
+			AxolotlClient.config().disableUpsideDownChecks.set(false);
+			AxolotlClient.config().optimizeDisplayName.set(false);
+			AxolotlClient.config().optimizeEntityCollisions.set(false);
+			AxolotlClient.config().hideSignText.set(false);
+			AxolotlClient.config().hideOffScreenSignText.set(false);
+			AxolotlClient.config().disableSignTextGlow.set(false);
+			AxolotlClient.config().disableSignTextOutline.set(false);
+			AxolotlClient.config().signRenderDistance.set(0);
 			AxolotlClient.config().smoothChat.set(false);
 			if (mc.gui.screen() != null) {
 				mc.gui.setScreen(null);
@@ -411,6 +440,197 @@ public class PerformanceBenchmarkGameTest implements FabricClientGameTest {
 		record(context, "disable_enchant_table_books", off, on, "16 enchanting tables in a 2-block ring (books open)");
 	}
 
+	// --- Stage D (#210): every remaining shipped performance toggle, each OFF then ON on
+	// the same scene, with its own counter proving the toggle fired ---
+
+	/**
+	 * Scene 9: a ring of 24 gravity-less primed TNT (long fuse, so nothing explodes during
+	 * the benchmark) and 24 gravity-less falling sand entities. Covers `disable_tnt_flash`,
+	 * `hide_tnt`, `hide_sand` and `minimal` (issue #192).
+	 */
+	private void benchTntAndFallingBlockToggles(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 9);
+		List<String> commands = new ArrayList<>();
+		for (int i = 0; i < 24; i++) {
+			double angle = (Math.PI * 2 * i) / 24.0;
+			int x = (int) Math.round(Math.cos(angle) * 6);
+			int z = (int) Math.round(Math.sin(angle) * 6);
+			commands.add("summon minecraft:tnt " + pos(center.offset(x, 1, z)) + " {fuse:1200,NoGravity:1b}");
+			commands.add("summon minecraft:sand " + pos(center.offset(x, 2, z)) + " {NoGravity:1b}");
+		}
+		runCommands(world, commands);
+		context.waitTicks(20);
+		String scene = "24 long-fuse TNT + 24 falling sand, NoGravity";
+
+		benchToggle(context, "disable_tnt_flash", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableTntFlash.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableTntFlash.set(false)),
+			PerformanceStats::tntFlashDisabledCount);
+
+		benchToggle(context, "hide_tnt", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideTnt.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideTnt.set(false)),
+			PerformanceStats::tntHiddenCount);
+
+		benchToggle(context, "hide_sand", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideSand.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideSand.set(false)),
+			PerformanceStats::fallingBlockHiddenCount);
+
+		benchToggle(context, "minimal", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().minimal.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().minimal.set(false)),
+			() -> PerformanceStats.tntMinimalCount() + PerformanceStats.fallingBlockMinimalCount());
+
+		runCommands(world, List.of("kill @e[type=minecraft:tnt]", "kill @e[type=minecraft:sand]"));
+		context.waitTicks(5);
+	}
+
+	/** Scene 10: 16 dropped hopper items and 16 hopper minecarts around the player. */
+	private void benchHopperEntities(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 10);
+		List<String> commands = new ArrayList<>();
+		for (int i = 0; i < 16; i++) {
+			double angle = (Math.PI * 2 * i) / 16.0;
+			int x = (int) Math.round(Math.cos(angle) * 5);
+			int z = (int) Math.round(Math.sin(angle) * 5);
+			commands.add("summon minecraft:item " + pos(center.offset(x, 1, z))
+				+ " {Item:{id:\"minecraft:hopper\",count:1},PickupDelay:32767s,NoGravity:1b}");
+			commands.add("summon minecraft:hopper_minecart " + pos(center.offset(x, 2, z)) + " {NoGravity:1b}");
+		}
+		runCommands(world, commands);
+		context.waitTicks(20);
+
+		benchToggle(context, "hide_hoppers", "16 dropped hopper items + 16 hopper minecarts, NoGravity",
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideHoppers.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideHoppers.set(false)),
+			PerformanceStats::hopperEntitiesHiddenCount);
+
+		runCommands(world, List.of("kill @e[type=minecraft:item]", "kill @e[type=minecraft:hopper_minecart]"));
+		context.waitTicks(5);
+	}
+
+	/** Scene 11: 24 cows at 22-40 blocks, all beyond the 16-block `entity_render_distance`. */
+	private void benchDistantEntities(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 11);
+		summonCows(world, center, 24, 22, 3, null);
+		context.waitTicks(20);
+
+		benchToggle(context, "hide_distant_entities", "24 cows at 22-40 blocks, entity_render_distance 16",
+			() -> context.runOnClient(mc -> {
+				AxolotlClient.config().hideDistantEntities.set(true);
+				AxolotlClient.config().entityRenderDistance.set(16);
+			}),
+			() -> context.runOnClient(mc -> {
+				AxolotlClient.config().hideDistantEntities.set(false);
+				AxolotlClient.config().entityRenderDistance.set(64);
+			}),
+			PerformanceStats::distantEntitiesHiddenCount);
+
+		runCommands(world, List.of("kill @e[type=minecraft:cow]"));
+		context.waitTicks(5);
+	}
+
+	/** Scene 12: 24 named armor-stand holograms at 22-40 blocks (issue #190). */
+	private void benchHologramToggles(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 12);
+		placeHolograms(world, center, 24, 22, 3);
+		context.waitTicks(20);
+		String scene = "24 named armor stands at 22-40 blocks";
+
+		benchToggle(context, "hide_holograms", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideHolograms.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideHolograms.set(false)),
+			PerformanceStats::hologramsHiddenCount);
+
+		benchToggle(context, "hologram_render_distance", scene + ", limit 16",
+			() -> context.runOnClient(mc -> AxolotlClient.config().hologramRenderDistance.set(16)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hologramRenderDistance.set(0)),
+			PerformanceStats::hologramsDistanceHiddenCount);
+
+		benchToggle(context, "optimize_holograms", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeHolograms.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeHolograms.set(false)),
+			PerformanceStats::hologramBodiesOptimizedCount);
+
+		runCommands(world, List.of("kill @e[type=minecraft:armor_stand]"));
+		context.waitTicks(5);
+	}
+
+	/** Scene 13: 24 stationary, named "Dinnerbone" cows at 22-40 blocks (issue #190). */
+	private void benchMobToggles(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 13);
+		summonCows(world, center, 24, 22, 3, "Dinnerbone");
+		context.waitTicks(20);
+		String scene = "24 named Dinnerbone cows at 22-40 blocks, NoAI";
+
+		benchToggle(context, "hide_mobs", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideMobs.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideMobs.set(false)),
+			PerformanceStats::mobsHiddenCount);
+
+		benchToggle(context, "mob_render_distance", scene + ", limit 16",
+			() -> context.runOnClient(mc -> AxolotlClient.config().mobRenderDistance.set(16)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().mobRenderDistance.set(0)),
+			PerformanceStats::mobsDistanceHiddenCount);
+
+		benchToggle(context, "hide_mob_nametags", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideMobNametags.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideMobNametags.set(false)),
+			PerformanceStats::mobNameTagsHiddenCount);
+
+		benchToggle(context, "disable_upside_down_checks", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableUpsideDownChecks.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableUpsideDownChecks.set(false)),
+			PerformanceStats::upsideDownChecksSkippedCount);
+
+		benchToggle(context, "optimize_display_name", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeDisplayName.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeDisplayName.set(false)),
+			PerformanceStats::displayNameCacheHitsCount);
+
+		benchToggle(context, "optimize_entity_collisions", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeEntityCollisions.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().optimizeEntityCollisions.set(false)),
+			PerformanceStats::entityCollisionsSkippedCount);
+
+		runCommands(world, List.of("kill @e[type=minecraft:cow]"));
+		context.waitTicks(5);
+	}
+
+	/** Scene 14: 24 glowing oak signs in a ring plus one sign right in front of the player. */
+	private void benchSignToggles(ClientGameTestContext context, TestSingleplayerContext world) {
+		BlockPos center = prepareScene(context, world, 14);
+		placeSignRing(world, center, 24);
+		context.waitTicks(20);
+		String scene = "24 glowing oak signs at 22-40 blocks";
+
+		benchToggle(context, "hide_sign_text", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideSignText.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideSignText.set(false)),
+			PerformanceStats::signTextHiddenCount);
+
+		benchToggle(context, "hide_off_screen_sign_text", scene + " around the player",
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideOffScreenSignText.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().hideOffScreenSignText.set(false)),
+			PerformanceStats::signTextOffScreenSkippedCount);
+
+		benchToggle(context, "disable_sign_text_glow", scene,
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableSignTextGlow.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableSignTextGlow.set(false)),
+			PerformanceStats::signTextGlowDisabledCount);
+
+		benchToggle(context, "disable_sign_text_outline", scene + " + one targeted sign in front of the player",
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableSignTextOutline.set(true)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().disableSignTextOutline.set(false)),
+			PerformanceStats::signTextOutlineDisabledCount);
+
+		benchToggle(context, "sign_render_distance", scene + ", limit 16",
+			() -> context.runOnClient(mc -> AxolotlClient.config().signRenderDistance.set(16)),
+			() -> context.runOnClient(mc -> AxolotlClient.config().signRenderDistance.set(0)),
+			PerformanceStats::signTextSkippedCount);
+	}
+
 	// --- hot-spot scenes (issue #22 pass: render-thread work the shipped-feature scenes
 	// do not cover) ---
 
@@ -598,6 +818,94 @@ public class PerformanceBenchmarkGameTest implements FabricClientGameTest {
 				level.setBlockAndUpdate(center.offset(x, 0, z), block.get());
 			}
 		});
+	}
+
+	/**
+	 * Measures one performance toggle OFF then ON on the current scene: the OFF phase must
+	 * skip nothing, the ON phase must fire the feature's counter at least once, and both
+	 * phases are recorded as one JSONL line.
+	 */
+	private void benchToggle(ClientGameTestContext context, String feature, String scene,
+							 Runnable enable, Runnable disable, IntSupplier counter) {
+		Stats off = measure(context, feature, "off", () -> {
+			disable.run();
+			PerformanceStats.reset();
+		});
+		int offFired = counter.getAsInt();
+		check(offFired == 0, feature + ": nothing may be skipped while the toggle is off (counter=" + offFired + ")");
+
+		PerformanceStats.reset();
+		Stats on = measure(context, feature, "on", enable);
+		int onFired = counter.getAsInt();
+		check(onFired > 0, feature + ": the toggle must fire while on (counter=" + onFired + ")");
+		record(context, feature, off, on, scene);
+
+		disable.run();
+		PerformanceStats.reset();
+	}
+
+	private void placeHolograms(TestSingleplayerContext world, BlockPos center, int count, int minDistance, int step) {
+		world.getServer().runOnServer(server -> {
+			ServerLevel level = server.overworld();
+			for (int i = 0; i < count; i++) {
+				double angle = (Math.PI * 2 * i) / (double) count;
+				int distance = minDistance + (i % 7) * step;
+				int x = (int) Math.round(Math.cos(angle) * distance);
+				int z = (int) Math.round(Math.sin(angle) * distance);
+				ArmorStand stand = new ArmorStand(EntityTypes.ARMOR_STAND, level);
+				stand.setPos(center.getX() + x + 0.5, center.getY() + 1, center.getZ() + z + 0.5);
+				stand.setInvisible(false);
+				stand.setNoBasePlate(true);
+				stand.setCustomName(Component.literal("Romanica Hologram"));
+				stand.setCustomNameVisible(true);
+				level.addFreshEntity(stand);
+			}
+		});
+	}
+
+	private void summonCows(TestSingleplayerContext world, BlockPos center, int count, int minDistance, int step,
+							String name) {
+		List<String> commands = new ArrayList<>();
+		String nbt = name == null
+			? "{NoAI:1b}"
+			: "{NoAI:1b,CustomName:'\"" + name + "\"',CustomNameVisible:1b}";
+		for (int i = 0; i < count; i++) {
+			double angle = (Math.PI * 2 * i) / (double) count;
+			int distance = minDistance + (i % 7) * step;
+			int x = (int) Math.round(Math.cos(angle) * distance);
+			int z = (int) Math.round(Math.sin(angle) * distance);
+			commands.add("summon minecraft:cow " + pos(center.offset(x, 1, z)) + " " + nbt);
+		}
+		runCommands(world, commands);
+	}
+
+	private void placeSignRing(TestSingleplayerContext world, BlockPos center, int count) {
+		world.getServer().runOnServer(server -> {
+			ServerLevel level = server.overworld();
+			List<Component> lines = List.of(Component.literal("Romanica"), Component.literal("Stage D"),
+				Component.literal("Sign benchmark"), Component.literal("Glowing text"));
+			SignText text = new SignText(lines, lines, DyeColor.BLACK, true);
+			for (int i = 0; i < count; i++) {
+				double angle = (Math.PI * 2 * i) / (double) count;
+				int distance = 22 + (i % 7) * 3;
+				int x = (int) Math.round(Math.cos(angle) * distance);
+				int z = (int) Math.round(Math.sin(angle) * distance);
+				placeSign(level, center.offset(x, 1, z), x, z, text);
+			}
+			// One sign the player is looking at (the player faces +Z after prepareScene): its
+			// text is drawn with the outline flag, so disable_sign_text_outline has a path to
+			// fire on.
+			placeSign(level, center.offset(0, 1, 4), 0, 4, text);
+		});
+	}
+
+	private void placeSign(ServerLevel level, BlockPos signPos, int x, int z, SignText text) {
+		int rotation = Math.floorMod((int) Math.round(Math.toDegrees(Math.atan2(-x, -z)) / 22.5), 16);
+		level.setBlockAndUpdate(signPos, Blocks.OAK_SIGN.defaultBlockState()
+			.setValue(StandingSignBlock.ROTATION, rotation));
+		if (level.getBlockEntity(signPos) instanceof SignBlockEntity sign) {
+			sign.setText(text, SignTextSlot.FRONT);
+		}
 	}
 
 	private void setHudEnabled(String namespace, String path, boolean enabled) {

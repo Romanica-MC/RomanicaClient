@@ -35,6 +35,10 @@ object PerformanceStats {
     private var nameTagsSkipped = 0
     private var nameTagDisplaysSeen = 0
     private var tntSwellSuppressed = 0
+    private var tntFlashDisabled = 0
+    private var lightningBoltsHidden = 0
+    private var hopperEntitiesHidden = 0
+    private var distantEntitiesHidden = 0
     private var spawnerEntitiesSkipped = 0
     private var enchantBooksSkipped = 0
     private var tntHidden = 0
@@ -92,6 +96,38 @@ object PerformanceStats {
 
     @JvmStatic
     fun tntSwellSuppressedCount(): Int = tntSwellSuppressed
+
+    @JvmStatic
+    fun tntFlashDisabled() {
+        tntFlashDisabled++
+    }
+
+    @JvmStatic
+    fun tntFlashDisabledCount(): Int = tntFlashDisabled
+
+    @JvmStatic
+    fun lightningBoltHidden() {
+        lightningBoltsHidden++
+    }
+
+    @JvmStatic
+    fun lightningBoltsHiddenCount(): Int = lightningBoltsHidden
+
+    @JvmStatic
+    fun hopperEntityHidden() {
+        hopperEntitiesHidden++
+    }
+
+    @JvmStatic
+    fun hopperEntitiesHiddenCount(): Int = hopperEntitiesHidden
+
+    @JvmStatic
+    fun distantEntityHidden() {
+        distantEntitiesHidden++
+    }
+
+    @JvmStatic
+    fun distantEntitiesHiddenCount(): Int = distantEntitiesHidden
 
     @JvmStatic
     fun spawnerEntitySkipped() {
@@ -291,6 +327,10 @@ object PerformanceStats {
         nameTagsSkipped = 0
         nameTagDisplaysSeen = 0
         tntSwellSuppressed = 0
+        tntFlashDisabled = 0
+        lightningBoltsHidden = 0
+        hopperEntitiesHidden = 0
+        distantEntitiesHidden = 0
         spawnerEntitiesSkipped = 0
         enchantBooksSkipped = 0
         tntHidden = 0
