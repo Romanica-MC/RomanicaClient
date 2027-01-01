@@ -27,9 +27,12 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation
 import com.llamalad7.mixinextras.sugar.Local
 import com.llamalad7.mixinextras.sugar.Share
 import com.llamalad7.mixinextras.sugar.ref.LocalIntRef
+import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.bridge.render.AxoWindow
+import io.github.axolotlclient.util.PerformanceLayer
 import io.github.axolotlclient.util.duck.ToastInstanceExtension
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.toasts.AdvancementToast
 import net.minecraft.client.gui.components.toasts.Toast
 import net.minecraft.client.gui.components.toasts.ToastManager
 import org.objectweb.asm.Opcodes
@@ -54,6 +57,19 @@ abstract class ToastManagerMixin {
         @Final
         @JvmField
         val SLOT_COUNT: Int = 0
+    }
+
+    // render_toasts / render_advancements (issue #9, #4 section 9): drop a toast before it
+    // is queued. render_toasts off hides every toast; otherwise only advancement toasts are
+    // filtered by render_advancements.
+    @Inject(method = ["addToast"], at = [At("HEAD")], cancellable = true)
+    private fun `axolotlclient$filterToast`(toast: Toast, ci: CallbackInfo) {
+        val config = AxolotlClient.config() ?: return
+        PerformanceLayer.shouldHideToast(
+            toast is AdvancementToast,
+            config.renderToasts.get(),
+            config.renderAdvancements.get()
+        ).let { if (it) ci.cancel() }
     }
 
     @Unique
