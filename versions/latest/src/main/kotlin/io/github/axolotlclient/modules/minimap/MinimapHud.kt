@@ -451,10 +451,11 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		val radius = getContentWidth() / 2
 		val ring = if (outlineOn) minOf(outlineWidth!!.get(), radius - 1) else 0
 		val ringColor = if (outlineOn) outlineColor!!.get().toInt() else 0xFFFFFFFF.toInt()
-		if (maskTexture != null) {
-			// Release the superseded versioned id; TextureManager#release safeCloses the old
-			// handle, so we must not also close maskTexture (that would double-close).
-			mc.textureManager.release(cachedMaskId)
+		val oldMask = maskTexture
+		if (oldMask != null) {
+			// Release the superseded versioned id. The manager safe-closes the GPU resources;
+			// DynamicTexture.release() also closes the client-owned pixels (exactly once).
+			oldMask.release(mc.textureManager)
 		}
 		val image = NativeImage(dim, dim, false)
 		val center = dim / 2f

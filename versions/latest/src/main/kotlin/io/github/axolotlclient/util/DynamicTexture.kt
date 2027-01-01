@@ -35,26 +35,98 @@ import net.minecraft.resources.Identifier
  * (`FaviconTexture` is the reference), so a pixel change re-creates the [TextureResources] and
  * re-registers the provider instead of mutating the old GPU texture in place.
  */
-class DynamicTexture(
-    val id: Identifier,
-    val pixels: NativeImage,
-    private val label: () -> String = { id.toString() }
-) : AutoCloseable {
-    private var resources: TextureResources = TextureResources.from2dImage(label, pixels)
+class DynamicTexture : AutoCloseable {
+    val id: Identifier
+    val pixels: NativeImage
+
+    private val label: () -> String
+    private val resourcesFactory: (() -> String, NativeImage) -> TextureResources
+    private val closeResourcesFn: (TextureResources) -> Unit
+    private val closePixelsFn: (NativeImage) -> Unit
+
+    internal var resources: TextureResources
+        private set
+    private var managerOwnsResources = false
+    private var resourcesReleasedByManager = false
+    private var resourcesClosed = false
+    private var pixelsClosed = false
+
+    @JvmOverloads
+    constructor(
+        id: Identifier,
+        pixels: NativeImage,
+        label: () -> String = { id.toString() }
+    ) : this(
+        id = id,
+        pixels = pixels,
+        label = label,
+        resourcesFactory = { l, img -> TextureResources.from2dImage(l, img) },
+        closeResourcesFn = { it.close() },
+        closePixelsFn = { it.close() },
+    )
+
+    internal constructor(
+        id: Identifier,
+        pixels: NativeImage,
+        label: () -> String,
+        resourcesFactory: (() -> String, NativeImage) -> TextureResources,
+        closeResourcesFn: (TextureResources) -> Unit,
+        closePixelsFn: (NativeImage) -> Unit,
+    ) {
+        this.id = id
+        this.pixels = pixels
+        this.label = label
+        this.resourcesFactory = resourcesFactory
+        this.closeResourcesFn = closeResourcesFn
+        this.closePixelsFn = closePixelsFn
+        this.resources = resourcesFactory(label, pixels)
+    }
 
     fun register(textureManager: TextureManager = Minecraft.getInstance().textureManager) {
         textureManager.registerProvider(id, ExternalTextureProvider(resources))
+        markRegistered()
+    }
+
+    internal fun markRegistered() {
+        managerOwnsResources = true
+        resourcesReleasedByManager = false
     }
 
     fun upload(textureManager: TextureManager = Minecraft.getInstance().textureManager) {
         // Let the manager own the handle: re-registering safeCloses the superseded
         // TextureResources, so we must not close it here (that would double-close).
-        resources = TextureResources.from2dImage(label, pixels)
+        resources = resourcesFactory(label, pixels)
         register(textureManager)
     }
 
+    /**
+     * Releases this texture from [textureManager]. The manager safe-closes the GPU
+     * resources it owns; this then closes only the client-owned pixels.
+     */
+    fun release(textureManager: TextureManager) {
+        releaseWith { textureManager.release(it) }
+    }
+
+    internal fun releaseWith(release: (Identifier) -> Unit) {
+        release(id)
+        // Manager safe-closed the GPU resources; only pixels remain ours.
+        managerOwnsResources = false
+        resourcesReleasedByManager = true
+        closePixels()
+    }
+
     override fun close() {
-        resources.close()
-        pixels.close()
+        if (!managerOwnsResources && !resourcesReleasedByManager && !resourcesClosed) {
+            closeResourcesFn(resources)
+            resourcesClosed = true
+        }
+        closePixels()
+    }
+
+    private fun closePixels() {
+        if (!pixelsClosed) {
+            closePixelsFn(pixels)
+            pixelsClosed = true
+        }
     }
 }

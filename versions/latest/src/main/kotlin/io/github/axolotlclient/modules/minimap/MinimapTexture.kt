@@ -122,28 +122,29 @@ class MinimapTexture(private val idPrefix: String = "minimap/map/v") {
 	/**
 	 * (Re)allocates the grid; called when the display size or rotation mode changes.
 	 * [textureManager] releases the superseded versioned id when given (both callers own a
-	 * client and pass theirs); the close below then runs on the already-released texture,
-	 * which is safe: NativeImage.close() no-ops once its pointer is zeroed and
-	 * AbstractTexture.releaseTextures() nulls the GPU texture/view it closes.
+	 * client and pass theirs). Releasing through the texture lets the manager safe-close the
+	 * GPU resources while we close only the client-owned pixels once.
 	 */
 	fun rebuild(gridSize: Int, textureManager: TextureManager? = null) {
 		if (gridSize == this.gridSize && image != null) {
 			return
 		}
-		val supersededId = if (texture != null) cachedTextureId else null
 		this.gridSize = gridSize
 		version++
 		cachedTextureId = makeTextureId(version)
-		if (supersededId != null) {
-			textureManager?.release(supersededId)
-		}
 		colors = IntArray(gridSize * gridSize)
 		heights = IntArray(gridSize * gridSize)
 		dirty = BooleanArray(gridSize * gridSize)
-		if (texture != null) {
-			texture!!.close() // DynamicTexture.close() also releases its NativeImage
-		} else if (image != null) {
-			image!!.close()
+		val oldTexture = texture
+		val oldImage = image
+		if (oldTexture != null) {
+			if (textureManager != null) {
+				oldTexture.release(textureManager)
+			} else {
+				oldTexture.close()
+			}
+		} else if (oldImage != null) {
+			oldImage.close()
 		}
 		val newImage = NativeImage(gridSize, gridSize, false)
 		image = newImage

@@ -27,6 +27,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 
 ### Fixed
 
+- Fixed minimap textures being released twice during texture reloads, which could crash or corrupt rendering.
 - The gametest gate now fails when fewer client gametests run than the suite registers.
 
 ### 0.2.0-beta.27
