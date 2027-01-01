@@ -70,6 +70,9 @@ are local truth from the dev machine (RTX 3060; the scenes run uncapped at ~800-
 frames of 0.4-1.6 ms), not CI truth: at these frame rates run-to-run variance of roughly
 ±0.3 ms dominates anything small. The ON-phase asserts on per-feature counters prove each toggle
 actually fires, and every phase asserts the expected frames arrived (rendering alive).
+[performance-benchmarks.md](performance-benchmarks.md) lists every shipped performance
+option with its benchmark scene, its proof-of-firing counter, the owner-run results
+committed under `docs/benchmarks/`, and which options are deliberately not frame-benchmarked.
 
 - HUD rendered at a capped rate (`hud_frame_limit`, 20-240 FPS, default 60, 0 = unlimited; issue #189). **Shipped** as a
   record/replay cache (`HudFrameCache`) rather than an offscreen texture: the GUI elements the

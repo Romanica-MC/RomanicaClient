@@ -59,9 +59,11 @@ object PerformanceHides {
             return false
         }
         if (AxolotlClient.config().hideLightningBolts.get() && entity is LightningBolt) {
+            PerformanceStats.lightningBoltHidden()
             return true
         }
         if (AxolotlClient.config().hideHoppers.get() && isHopper(entity)) {
+            PerformanceStats.hopperEntityHidden()
             return true
         }
         val config = AxolotlClient.config()
@@ -70,6 +72,7 @@ object PerformanceHides {
         if (config.hideDistantEntities.get()) {
             val limit = config.entityRenderDistance.get()
             if (dx * dx + dz * dz > limit * limit) {
+                PerformanceStats.distantEntityHidden()
                 return true
             }
         }
