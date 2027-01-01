@@ -503,6 +503,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		int navAfterDown = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
 		check(navAfterDown >= 0, "Down should move sidebar focus, got " + navAfterDown);
+		// #240: capture the re-skinned sidebar focus ring over the v4 nav pill.
+		context.takeScreenshot("imperium-menu-sidebar-focus");
 
 		context.getInput().pressKey(InputConstants.KEY_RIGHT);
 		context.waitTicks(2);
@@ -1096,7 +1098,27 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumTitleScreen),
 				"a vanilla TitleScreen should be swapped for the Imperium title shell");
 			context.waitTicks(10);
-			context.takeScreenshot("imperium-title");
+			// Issue #174: the key art must have loaded once and be registered under its id
+			// (a load failure latches and the screen falls back to the generated sky).
+			check(context.computeOnClient(mc -> io.github.axolotlclient.imperium.menu.TitleArt.isLoaded()),
+				"the title key art should load on the first title frame");
+			check(context.computeOnClient(mc -> io.github.axolotlclient.imperium.menu.TitleArt.texture())
+					!= null,
+				"the title key art texture id should be available after load");
+			java.nio.file.Path titleShot = context.takeScreenshot("imperium-title");
+			// Pixel proof the art is actually visible and not hidden under the generated sky:
+			// this patch is sunlit sky in the art's upper-left band, left of the wordmark and
+			// below the account pill, clear of every widget, the vignette and the button
+			// scrim; the art is bright there (~196/255) while the generated fallback sky is
+			// near-black (~28/255).
+			try {
+				double artLuminance = meanLuminance(titleShot, 130, 125, 160, 155);
+				check(artLuminance > 90.0,
+					"the key art should be visible behind the title UI, but the sample patch luminance is "
+						+ String.format("%.1f", artLuminance) + " (the generated sky fallback would be ~28)");
+			} catch (java.io.IOException e) {
+				throw new AssertionError("could not read the title screenshot for the key-art check", e);
+			}
 			String parsed = ImperiumTitleScreen.parsePlayerCount("{\"players\":{\"online\":12,\"max\":50}}");
 			check("12 / 50".equals(parsed), "the status parser should read players.online/max, got " + parsed);
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
@@ -1433,8 +1455,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,
@@ -1469,6 +1491,25 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/** Mean perceived luminance (0-255) of a rectangle in a saved screenshot PNG. */
+	private static double meanLuminance(java.nio.file.Path png, int x0, int y0, int x1, int y1)
+			throws java.io.IOException {
+		java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+		if (img == null) {
+			throw new AssertionError("screenshot could not be decoded: " + png);
+		}
+		double sum = 0;
+		int n = 0;
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				int c = img.getRGB(x, y);
+				sum += 0.2126 * ((c >> 16) & 0xFF) + 0.7152 * ((c >> 8) & 0xFF) + 0.0722 * (c & 0xFF);
+				n++;
+			}
+		}
+		return sum / n;
+	}
+
 	/**
 	 * Issue #172: with the real ImperiumTheme palette the button draws with, the default,
 	 * hovered, pressed, disabled and focused states must be pairwise distinct, and only
@@ -1479,8 +1520,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,

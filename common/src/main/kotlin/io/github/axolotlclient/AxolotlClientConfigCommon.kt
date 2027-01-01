@@ -157,18 +157,30 @@ abstract class AxolotlClientConfigCommon {
     enum class FrameLimiterMode {
         OFF,
         MINIMIZED,
-        UNFOCUSED;
+        UNFOCUSED,
+        AFK;
 
         override fun toString(): String = "limiter." + super.toString().lowercase(Locale.ROOT)
 
         /**
-         * Whether the limiter's window-state condition holds; AFK caps may only apply on
-         * top of this (OFF gates everything).
+         * Whether the limiter's window-state condition holds, i.e. the background cap
+         * applies (OFF gates everything).
          */
         fun applies(minimized: Boolean, focused: Boolean): Boolean = when (this) {
             OFF -> false
             MINIMIZED -> minimized
             UNFOCUSED -> minimized || !focused
+            AFK -> minimized || !focused
+        }
+
+        /**
+         * Whether the AFK/long-AFK caps may apply. Window modes only escalate on top of
+         * their window condition; AFK mode applies them to a focused window too.
+         */
+        fun afkApplies(minimized: Boolean, focused: Boolean): Boolean = when (this) {
+            OFF -> false
+            AFK -> true
+            MINIMIZED, UNFOCUSED -> applies(minimized, focused)
         }
     }
 
@@ -405,6 +417,14 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val longAfkDelay = IntegerOption("long_afk_delay", 300, 1, 7200)
     @JvmField
+    val menuFps = IntegerOption("menu_fps", 60, 1, 240)
+    @JvmField
+    val skipRenderingWhenMinimized = BooleanOption("skip_rendering_when_minimized", false)
+    @JvmField
+    val muteSoundWhenMinimized = BooleanOption("mute_sound_when_minimized", false)
+    @JvmField
+    val gcWhenMinimized = BooleanOption("gc_when_minimized", false)
+    @JvmField
     val disableTntFlash = BooleanOption("disable_tnt_flash", false)
     @JvmField
     val hideLightningBolts = BooleanOption("hide_lightning_bolts", false)
@@ -417,9 +437,10 @@ abstract class AxolotlClientConfigCommon {
 
     // hud_frame_limit (Alpine parity, M3): HUD elements whose content does not change on its
     // own re-record into the GUI render state at most this many times per second; between
-    // records the previously recorded elements are replayed unchanged. 0 disables the cache.
+    // records the previously recorded elements are replayed unchanged. Defaults to 60 FPS;
+    // 20-240 are valid caps and 0 means unlimited (no cache).
     @JvmField
-    val hudFrameLimit = IntegerOption("hud_frame_limit", 0, 0, 120)
+    val hudFrameLimit = IntegerOption("hud_frame_limit", 60, 0, 240)
 
     // text_render_distance (Alpine parity, M3): sign and name-tag text is not rendered beyond
     // this distance. 0 keeps vanilla behaviour (everything in range renders).
@@ -437,6 +458,67 @@ abstract class AxolotlClientConfigCommon {
     val optimizeSpawners = BooleanOption("optimize_spawners", false)
     @JvmField
     val disableEnchantTableBooks = BooleanOption("disable_enchant_table_books", false)
+
+    // issue #192: minimal TNT and falling-block rendering (visual only, physics untouched).
+    // hide_tnt / hide_sand hide primed TNT / falling blocks; minimal draws a plain cube
+    // instead of the detailed block model. Hiding wins over minimal.
+    @JvmField
+    val hideTnt = BooleanOption("hide_tnt", false)
+    @JvmField
+    val hideSand = BooleanOption("hide_sand", false)
+    @JvmField
+    val minimal = BooleanOption("minimal", false)
+
+    // issue #190 (entity rendering and collision optimizations): hologram/mob visibility and
+    // distance limits, mob name-tag hiding, display-name caching, the Dinnerbone/Grumm
+    // upside-down check and client-side entity collision skipping.
+    @JvmField
+    val hideHolograms = BooleanOption("hide_holograms", false)
+    @JvmField
+    val hologramRenderDistance = IntegerOption("hologram_render_distance", 0, 0, 128)
+    @JvmField
+    val optimizeHolograms = BooleanOption("optimize_holograms", false)
+    @JvmField
+    val hideMobs = BooleanOption("hide_mobs", false)
+    @JvmField
+    val mobRenderDistance = IntegerOption("mob_render_distance", 0, 0, 128)
+    @JvmField
+    val hideMobNametags = BooleanOption("hide_mob_nametags", false)
+    @JvmField
+    val disableUpsideDownChecks = BooleanOption("disable_upside_down_checks", false)
+    @JvmField
+    val optimizeDisplayName = BooleanOption("optimize_display_name", false)
+    @JvmField
+    val optimizeEntityCollisions = BooleanOption("optimize_entity_collisions", false)
+
+    // --- GitHub issue #191: block & block-entity render optimizations (performance) ---
+    // Signs: the lettering submitted by the sign renderer (the wood is chunk-meshed).
+    // hide_sign_text drops all lettering/glow; hide_off_screen_sign_text culls lettering
+    // outside the camera frustum; disable_sign_text_glow draws glowing text as ordinary
+    // coloured text; disable_sign_text_outline drops the outline; sign_render_distance is
+    // a second sign-only distance rule (0 = off), the stricter of it and
+    // text_render_distance applies to sign text.
+    @JvmField
+    val hideSignText = BooleanOption("hide_sign_text", false)
+    @JvmField
+    val hideOffScreenSignText = BooleanOption("hide_off_screen_sign_text", false)
+    @JvmField
+    val disableSignTextGlow = BooleanOption("disable_sign_text_glow", false)
+    @JvmField
+    val disableSignTextOutline = BooleanOption("disable_sign_text_outline", false)
+    @JvmField
+    val signRenderDistance = IntegerOption("sign_render_distance", 0, 0, 128)
+    // Chests (normal, trapped, ender): a chest that is not fully open renders with the
+    // static shut lid pose.
+    @JvmField
+    val optimizeChests = BooleanOption("optimize_chests", false)
+    // Fluids and placed hopper blocks are chunk-compiled, so toggling these re-meshes the
+    // world (same hook as the farming render-hides).
+    @JvmField
+    val hideWater = BooleanOption("hide_water", false) { onFarmingRenderHidesChanged() }
+    @JvmField
+    val hideLava = BooleanOption("hide_lava", false) { onFarmingRenderHidesChanged() }
+    // --- end GitHub issue #191 ---
 
     @JvmField
     val compactChat = BooleanOption("compact_chat", false)
@@ -758,9 +840,20 @@ abstract class AxolotlClientConfigCommon {
         rendering.add(lightOverlayCategory)
 
         performance.add(frameLimiter, backgroundFps, afkFps, afkDelay, longAfkFps, longAfkDelay)
+        performance.add(menuFps, skipRenderingWhenMinimized, muteSoundWhenMinimized, gcWhenMinimized)
         performance.add(disableTntFlash, hideLightningBolts, hideHoppers, hideDistantEntities, entityRenderDistance)
         performance.add(hudFrameLimit, textRenderDistance)
         performance.add(disableTntExpansion, optimizeSpawners, disableEnchantTableBooks)
+        performance.add(hideTnt, hideSand, minimal)
+        performance.add(
+            hideHolograms, hologramRenderDistance, optimizeHolograms,
+            hideMobs, mobRenderDistance, hideMobNametags, disableUpsideDownChecks,
+            optimizeDisplayName, optimizeEntityCollisions
+        )
+        performance.add(
+            hideSignText, hideOffScreenSignText, disableSignTextGlow, disableSignTextOutline, signRenderDistance,
+            optimizeChests, hideWater, hideLava
+        )
         config.add(performance)
 
         hidden.add(creditsBGM, someNiceBackground, noAltIcons, changelogLastSeenId)

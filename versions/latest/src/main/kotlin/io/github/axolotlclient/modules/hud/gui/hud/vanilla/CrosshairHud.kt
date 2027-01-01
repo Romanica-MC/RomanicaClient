@@ -59,6 +59,9 @@ import net.minecraft.world.phys.HitResult
  * <p>License: GPL-3.0</p>
  */
 class CrosshairHud : AbstractHudEntry(15, 15), DynamicallyPositionable {
+    /** hud_frame_limit: the crosshair reacts to the target under it, so it always renders live. */
+    override fun dynamicContent(): Boolean = true
+
     private val type = EnumOption("crosshair_type", Crosshair::class.java, Crosshair.CROSS)
     private val showInF5 = BooleanOption("showInF5", false)
     private val defaultColor = ColorOption("defaultcolor", ClientColors.WHITE)

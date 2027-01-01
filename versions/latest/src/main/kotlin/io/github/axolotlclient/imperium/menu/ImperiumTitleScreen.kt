@@ -34,6 +34,7 @@ import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
+import io.github.axolotlclient.imperium.mods.ModsScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.imperium.theme.ImperiumIcons
@@ -44,6 +45,8 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import net.minecraft.client.gui.screens.ConnectScreen
 import net.minecraft.client.gui.screens.TitleScreen
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.gui.screens.options.OptionsScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
@@ -63,8 +66,11 @@ import net.minecraft.util.Mth
  * row. Singleplayer/Multiplayer are not on the v4 menu; the vanilla-menu circle stays as
  * their route in.
  *
- * The backdrop is drawn in code by [TitleBackdrop] (no panorama or background image ships); the
- * vanilla panorama underneath is kept for the transparent edges and any future art swap.
+ * The backdrop is the Romanica key art (issue #174) cover-cropped to the sky-and-fortress
+ * band above the art's own baked-in wordmark, full-bleed; the code-drawn [TitleBackdrop]
+ * navy vignette and button-column scrim draw over it so text keeps its contrast, and the
+ * generated navy sky (bands, glow) remains as the fallback when the art cannot load. The
+ * vanilla panorama underneath is kept for the transparent edges.
  *
  * Sizes are the mockup's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
  * every vanilla [TitleScreen] for this screen unless the player asked for the vanilla menu via
@@ -78,6 +84,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	// press fades (100 ms): the spec's 0.966 press scale on the hand-drawn buttons
 	private val pressT = HashMap<String, Float>()
 	private var pressedKey: String? = null
+	private var focusIndex: Int = -1
 	private var lastFrameMs = 0L
 
 	// the backdrop depends only on the window size, so it is generated once and reused
@@ -218,7 +225,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		val shadow = Theme.OVERLAY_SHADOW
 		Theme.roundRect(graphics, width / 2 - eh / 2 - 2, ey + 5, eh + 4, eh + 4, (shadow and 0x00FFFFFF) or ((((shadow ushr 24) * 30) / 100) shl 24), (eh + 4) / 2f)
 		Theme.roundRect(graphics, width / 2 - eh / 2, ey + 2, eh, eh, (shadow and 0x00FFFFFF) or ((((shadow ushr 24) * 55) / 100) shl 24), eh / 2f)
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, ey, 0f, 0f, eh, eh, 128, 128, 128, 128)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, ey, 0f, 0f, eh, eh, 256, 256, 256, 256)
 		drawWordmark(graphics, width / 2, wordmarkY())
 		drawTagline(graphics, width / 2, wordmarkY() + h1H() + taglineGap())
 
@@ -263,17 +270,36 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	/**
 	 * Full-bleed navy-gold backdrop (issue #114) in place of the flat overlay on the vanilla
-	 * panorama: banded navy sky, a warm horizon glow, an edge vignette, then a navy scrim
-	 * behind the button column so its labels stay readable on any frame. The sky is generated
-	 * in code, so no texture is loaded; [backdrop] caches it per window size.
+	 * panorama: the Romanica key art (issue #174) cover-cropped to the window when it loads,
+	 * otherwise the generated banded navy sky with its warm horizon glow; then an edge
+	 * vignette and a navy scrim behind the button column so its labels stay readable on any
+	 * frame. [backdrop] caches the sky per window size.
 	 */
 	private fun drawBackdrop(graphics: GuiGraphicsExtractor) {
 		val frame = backdrop()
-		for (band in frame.bands) {
-			graphics.fillGradient(0, band.y, width, band.y + band.height, band.top, band.bottom)
-		}
-		for (glow in frame.glows) {
-			Theme.roundGradient(graphics, glow.x, glow.y, glow.w, glow.h, glow.topLeft, glow.bottomLeft, glow.bottomRight, glow.topRight, 0f)
+		val art = TitleArt.texture()
+		if (art != null) {
+			// the art replaces the generated sky entirely: bands and glow are opaque and
+			// would hide it, only the darkening layers below still draw over it
+			val crop = TitleBackdrop.coverCrop(width, height, TitleArt.WIDTH, TitleArt.HEIGHT)
+			if (crop != null) {
+				graphics.blit(
+					RenderPipelines.GUI_TEXTURED, art,
+					0, 0,
+					crop.x.toFloat(), crop.y.toFloat(),
+					width, height,
+					crop.w, crop.h,
+					TitleArt.WIDTH, TitleArt.HEIGHT,
+					-1
+				)
+			}
+		} else {
+			for (band in frame.bands) {
+				graphics.fillGradient(0, band.y, width, band.y + band.height, band.top, band.bottom)
+			}
+			for (glow in frame.glows) {
+				Theme.roundGradient(graphics, glow.x, glow.y, glow.w, glow.h, glow.topLeft, glow.bottomLeft, glow.bottomRight, glow.topRight, 0f)
+			}
 		}
 		for (q in frame.vignette) {
 			Theme.roundGradient(graphics, q.x, q.y, q.w, q.h, q.topLeft, q.bottomLeft, q.bottomRight, q.topRight, 0f)
@@ -458,6 +484,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		pose.translate((x + w / 2).toFloat(), (y + h / 2).toFloat())
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
+		// soft v4 shadow behind the control
+		Theme.roundRect(graphics, x, y + 1, w, h, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), ROW_RADIUS_F)
 		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.LAYER_HOVER, t), ROW_RADIUS_F)
 		Theme.roundOutline(graphics, x, y, w, h, lerpColor(Theme.BORDER, Theme.BORDER_STRONG, t), ROW_RADIUS_F)
 		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD)
@@ -473,7 +501,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		if (mx >= accountX() && mx < accountX() + accountW() && my >= accountY() && my < accountY() + ACCOUNT_H) {
 			pressedKey = "account"
-			minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			activate("account")
+			pressedKey = null
 			return true
 		}
 
@@ -483,43 +512,35 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val y = circleY()
 			if (mx >= x - 2 && mx < x + CIRCLE_D + 2 && my >= y - 2 && my < y + CIRCLE_D + 2) {
 				pressedKey = "circle$i"
-				when (action.third) {
-					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
-					Action.CLIENT -> minecraft!!.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(this))
-					Action.SITE -> openLink(SITE_URL)
-					Action.STORE -> StoreLinks.open(this, Auth.getInstance().getCurrent())
-					Action.DISCORD -> openLink(DISCORD_URL)
-					Action.VANILLA -> {
-						showVanillaMenu = true
-						minecraft!!.gui.setScreen(TitleScreen(false))
-					}
-				}
+				activate("circle$i")
+				pressedKey = null
 				return true
 			}
 		}
 
 		if (my >= playY() && my < playY() + playH() && mx >= playX() && mx < playX() + PLAY_W) {
 			pressedKey = "play"
-			val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
-			ConnectScreen.startConnecting(
-				this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null
-			)
+			activate("play")
+			pressedKey = null
 			return true
 		}
 		if (hit(whatsNewX() - 9, whatsNewY(), whatsNewW() + 9, FOOTER_H + 4, mx, my)) {
 			pressedKey = "whatsnew"
-			openWhatsNew()
+			activate("whatsnew")
+			pressedKey = null
 			return true
 		}
 		if (my >= rowY() && my < rowY() + rowH()) {
 			if (mx >= optionX() && mx < optionX() + ROW_BTN_W) {
 				pressedKey = "options"
-				minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+				activate("options")
+				pressedKey = null
 				return true
 			}
 			if (mx >= quitX() && mx < quitX() + ROW_BTN_W) {
 				pressedKey = "quit"
-				minecraft!!.stop()
+				activate("quit")
+				pressedKey = null
 				return true
 			}
 		}
@@ -530,6 +551,55 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		// the press scale (0.966) holds only while the control is held
 		pressedKey = null
 		return super.mouseReleased(event)
+	}
+
+	@JvmSuppressWildcards
+	private fun activate(key: String) {
+		when (key) {
+			"account" -> minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			"play" -> {
+				val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
+				ConnectScreen.startConnecting(this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null)
+			}
+			"whatsnew" -> openWhatsNew()
+			"options" -> minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+			"quit" -> minecraft!!.stop()
+			else -> if (key.startsWith("circle")) {
+				val i = key.removePrefix("circle").toIntOrNull() ?: return
+				when (CIRCLE_ACTIONS[i].third) {
+					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
+					Action.MODS -> minecraft!!.gui.setScreen(ModsScreen(this))
+					Action.SITE -> openLink(SITE_URL)
+					Action.DISCORD -> openLink(DISCORD_URL)
+					Action.VANILLA -> {
+						showVanillaMenu = true
+						minecraft!!.gui.setScreen(TitleScreen(false))
+					}
+				}
+			}
+		}
+	}
+
+	override fun keyPressed(event: KeyEvent): Boolean {
+		val focusables = mutableListOf("account")
+		for (i in CIRCLE_ACTIONS.indices) focusables.add("circle$i")
+		focusables += listOf("play", "options", "quit", "whatsnew")
+		when (event.key()) {
+			InputConstants.KEY_TAB -> {
+				val delta = if (event.hasShiftDown()) -1 else 1
+				focusIndex = if (focusIndex < 0) 0 else (focusIndex + delta).mod(focusables.size)
+				return true
+			}
+			InputConstants.KEY_RETURN, InputConstants.KEY_SPACE -> {
+				if (focusIndex in focusables.indices) {
+					pressedKey = focusables[focusIndex]
+					activate(focusables[focusIndex])
+					pressedKey = null
+					return true
+				}
+			}
+		}
+		return super.keyPressed(event)
 	}
 
 	private fun openLink(url: String) {
@@ -724,7 +794,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
 	}
 
-	private enum class Action { MODULES, CLIENT, SITE, STORE, DISCORD, VANILLA }
+	private enum class Action { MODULES, MODS, SITE, DISCORD, VANILLA }
 
 	companion object {
 		private const val INSET = 10
@@ -734,7 +804,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		private const val ACCOUNT_H = 22
 		private const val HEAD = 18
 		private const val CHEVRON_W = 12
-		private const val CIRCLE_D = 20
+		private const val CIRCLE_D = 22
 		private const val CIRCLE_GAP = 5
 		// the mockup's 172px emblem, halved; compact below ~720p windows
 		private const val EMBLEM_H = 86
@@ -771,9 +841,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		private val CIRCLE_ACTIONS = listOf(
 			Triple("imperium.title.circle.modules", ImperiumIcons.Icon.ALL, Action.MODULES),
-			Triple("imperium.title.circle.client", ImperiumIcons.Icon.AUTOMATION, Action.CLIENT),
+			Triple("imperium.title.circle.mods", ImperiumIcons.Icon.BLOCK, Action.MODS),
 			Triple("imperium.title.circle.site", ImperiumIcons.Icon.WORLD, Action.SITE),
-			Triple("imperium.title.circle.store", ImperiumIcons.Icon.STORE, Action.STORE),
 			Triple("imperium.title.circle.discord", ImperiumIcons.Icon.CHAT, Action.DISCORD),
 			Triple("imperium.title.circle.vanilla", ImperiumIcons.Icon.MENU, Action.VANILLA)
 		)

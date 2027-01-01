@@ -71,7 +71,7 @@ frames of 0.4-1.6 ms), not CI truth: at these frame rates run-to-run variance of
 ±0.3 ms dominates anything small. The ON-phase asserts on per-feature counters prove each toggle
 actually fires, and every phase asserts the expected frames arrived (rendering alive).
 
-- HUD rendered at a capped rate (`hud_frame_limit`, 0-120, default 0 = off). **Shipped** as a
+- HUD rendered at a capped rate (`hud_frame_limit`, 20-240 FPS, default 60, 0 = unlimited; issue #189). **Shipped** as a
   record/replay cache (`HudFrameCache`) rather than an offscreen texture: the GUI elements the
   HUD submits are immutable render-state snapshots, so cacheable entries re-RECORD into the
   `GuiRenderState` at most N times per second (frame-count pacing off the game's own frame-time
@@ -81,8 +81,9 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   nothing dynamic can visibly freeze; the cacheable set is the event-driven item HUDs (armor,
   inventory, IP, icon). Measured (those four cached + FPS/CPS live, limit 30): avg frame
   0.835 -> 0.861 ms, i.e. **within noise on this machine**; across six runs the delta ranged
-  -0.06..+0.37 ms with no consistent direction. Shipped anyway because it is default-off,
-  measures as cost-neutral, and the one clearly positive run (-24% frame time) came from a
+  -0.06..+0.37 ms with no consistent direction. The default was later raised to 60 FPS
+  (issue #189); crosshair, hotbar, titles and open screens/editors always render live, and
+  the option is still clamped to 20-240 FPS with 0 = unlimited. The -24% run came from a
   slower-clock pass of the same scene — the honest verdict is "no measurable gain locally".
 - Frame limiter: none / minimised / unfocused / AFK, with background, AFK and long-AFK FPS caps.
   Replaces Dynamic FPS, which conflicts with a second limiter. **Shipped** as the `performance`
@@ -90,6 +91,9 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   Hooks vanilla's `FramerateLimitTracker` (the same seam a limiter mod uses) so vanilla does the
   frame pacing; ours only ever lowers the limit, deferring to vanilla's inactivity throttle or the
   user's max FPS whenever that is stricter, and never applies during world loading or gametest runs.
+  Issue #188 added the `AFK` mode (AFK tiers apply to a focused window too), `menu_fps`, and the
+  minimized-window companions `skip_rendering_when_minimized`, `mute_sound_when_minimized` and
+  `gc_when_minimized`; regaining window focus counts as activity.
 - Mod detection and option ownership (issue #187, foundation): at client init the client
   snapshots whether Sodium, Lithium, EntityCulling, ImmediatelyFast, ModernFix, Sodium Extra,
   Iris and Dynamic FPS are loaded (mods cannot load mid-session) and maps each performance
@@ -131,15 +135,23 @@ actually fires, and every phase asserts the expected frames arrived (rendering a
   spawners — the per-spawner extraction is too cheap to see locally); enchanting books avg frame
   0.945 -> 0.847 ms (-10%; an earlier run measured -24%), a real but noisy win for book-heavy
   scenes.
-- Chest simplification. **Not shipped:** in 26.3 the entire chest is a per-frame BER model
-  submit (no static chest mesh exists), so the only client-side "simplification" is freezing
-  the lid — which still runs the BER and saves nothing — or skipping the BER, which makes chests
-  invisible. There is no honest per-frame win short of a hide toggle, so `optimize_chests` was
-  skipped rather than shipped as a no-op.
-- Hopper *block* hiding and lazy chunk loading. **Open:** both are chunk-mesh work — 26.3 exposes
-  no per-block visibility predicate or render-layer hook that avoids forcing chunk rebuilds, and
-  a resource-pack model swap remeshes every loaded chunk on toggle. The `hide_hoppers` tooltip
-  already documents that placed blocks are not covered.
+- Chest simplification. **Shipped as a visual approximation (issue #191):** in 26.3 the entire
+  chest is a per-frame BER model submit (no static chest mesh exists), so `optimize_chests`
+  forces the lid shut pose until the chest is fully open (normal, trapped and ender chests). It
+  still runs the BER and saves no measurable frame time; the tooltip says so.
+- Entity optimizations (issue #190): `hide_holograms`, `hologram_render_distance`,
+  `optimize_holograms`, `hide_mobs`, `mob_render_distance`, `hide_mob_nametags`,
+  `disable_upside_down_checks`, `optimize_display_name` (formatted name-tag cache) and
+  `optimize_entity_collisions` (client-side entity-vs-entity collision skip).
+- Block and block-entity optimizations (issue #191): `hide_sign_text`,
+  `hide_off_screen_sign_text`, `disable_sign_text_glow`, `disable_sign_text_outline`,
+  `sign_render_distance`, `optimize_chests`, `hide_water`, `hide_lava`, and placed hopper
+  blocks through `hide_hoppers` (chunk-compiled; toggling water/lava re-meshes, hopper blocks
+  leave on the next chunk rebuild).
+- TNT/falling-block minimal rendering (issue #192): `hide_tnt`, `hide_sand` (all falling
+  blocks) and `minimal` (a plain flat-coloured cube via custom geometry; visual only).
+- Lazy chunk loading. **Open:** chunk-mesh work — 26.3 exposes no per-block visibility
+  predicate that avoids forcing chunk rebuilds.
 
 Each item gets a before/after FPS measurement on the same scene before it's merged.
 

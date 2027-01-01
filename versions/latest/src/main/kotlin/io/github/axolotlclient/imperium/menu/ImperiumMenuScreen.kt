@@ -1898,14 +1898,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		}
 		graphics.fill(0, 0, width, height, Theme.SURFACE)
 
-		// sidebar layer and its 1px component border
-		graphics.fill(0, 0, V3_SIDEBAR_W, height, Theme.LAYER)
-		graphics.fill(V3_SIDEBAR_W, 0, V3_SIDEBAR_W + 1, height, Theme.COMPONENT)
+		// sidebar surface (v4: translucent navy) and its 1px hairline border
+		graphics.fill(0, 0, V3_SIDEBAR_W, height, Theme.FIELD)
+		graphics.fill(V3_SIDEBAR_W, 0, V3_SIDEBAR_W + 1, height, Theme.BORDER)
 
-		// search pill under the (borderless) EditBox
+		// search pill under the (borderless) EditBox: v4 field fill, hairline border
 		if (searchVisible()) {
-			Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT_BG, V3_SEARCH_H / 2f)
-			Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT, V3_SEARCH_H / 2f)
+			Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.FIELD, V3_SEARCH_H / 2f)
+			Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.BORDER, V3_SEARCH_H / 2f)
 		}
 
 		if (settingsEntry != null) {
@@ -1946,9 +1946,11 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				}
 				else -> {
 					body = lerpColor(Theme.CARD_BG, Theme.CARD_HOVER_BG, t)
-					border = lerpColor(Theme.CARD_BORDER, Theme.ACCENT_SOFT, t)
+					border = lerpColor(Theme.BORDER, Theme.BORDER_STRONG, t)
 				}
 			}
+			// soft v4 shadow behind the card
+			Theme.roundRect(graphics, x, y + 1, cardW(), cardH(), Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), V3_CARD_R)
 			Theme.roundRect(graphics, x, y, cardW(), cardH(), body, V3_CARD_R)
 			Theme.roundOutline(graphics, x, y, cardW(), cardH(), border, V3_CARD_R)
 			val well = when {
@@ -1981,7 +1983,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			Theme.roundRect(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ROW_BG, V3_ROW_R)
 			Theme.roundOutline(
 				graphics, rect[0], y, rect[1], SETTINGS_ROW_H,
-				if (isRowSearchHit(row)) Theme.ACCENT_HALF else Theme.CARD_BORDER, V3_ROW_R
+				if (isRowSearchHit(row)) Theme.ACCENT_HALF else Theme.BORDER, V3_ROW_R
 			)
 			y += rowAdvance(row)
 		}
@@ -2456,7 +2458,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 	private fun extractSidebarV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		// header: emblem and the two-line wordmark
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 128, 128, 128, 128)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 256, 256, 256, 256)
 		Theme.trackedCaps(graphics, font, "ROMANICA", V3_PAD + V3_HEADER_H + 6, V3_PAD + 4, Theme.TEXT_ACCENT)
 		Theme.trackedCaps(graphics, font, "CLIENT", V3_PAD + V3_HEADER_H + 6, V3_PAD + 15, Theme.TEXT_SECONDARY)
 
@@ -2473,12 +2475,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 		// nav items (clipped when a very short window compresses them toward the footer)
 		graphics.enableScissor(0, navTop - 4, V3_SIDEBAR_W, navClipBottom() + 4)
-		// the sliding pill: soft glow ring, primary fill, secondary border
+		// the sliding active indicator: v4 accent-tinted 14 px rounded fill under a hairline border
 		val pillX = V3_PAD
 		val pillW = V3_SIDEBAR_W - V3_PAD * 2
-		Theme.roundRect(graphics, pillX - 2, pillY.toInt() - 1, pillW + 4, navItemH + 2, Theme.SECONDARY, (navItemH + 2) / 2f)
-		Theme.roundRect(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.PRIMARY, navItemH / 2f)
-		Theme.roundOutline(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.SECONDARY, navItemH / 2f)
+		Theme.roundRect(graphics, pillX - 2, pillY.toInt() - 1, pillW + 4, navItemH + 2, Theme.CARD_ON_BG, V3_NAV_R + 1f)
+		Theme.roundRect(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.CARD_ON_BG, V3_NAV_R)
+		Theme.roundOutline(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.CARD_ON_BORDER, V3_NAV_R)
+		// v4 active rail: a short accent bar to the left of the active item
+		Theme.roundRect(graphics, max(2, pillX - 7), pillY.toInt() + 5, 2, navItemH - 10, Theme.ACCENT, 1f)
 		for (i in MenuCategory.entries.indices) {
 			val c = MenuCategory.entries[i]
 			val y = navItemY(i) - navScroll.toInt()
@@ -2486,21 +2490,27 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			val selected = i == selectedIndex
 			val hovered = mouseX < V3_SIDEBAR_W && mouseY >= y && mouseY < y + navItemH &&
 				y + navItemH > navTop - 2 && y < navClipBottom() + 2
+			if (hovered && !selected) {
+				Theme.roundRect(graphics, pillX, y, pillW, navItemH, Theme.LAYER, V3_NAV_R)
+			}
 			val icon = iconFor(c)
 			val iconX = V3_PAD + 10
 			val iconY = y + (navItemH - ImperiumIcons.iconSize()) / 2
-			ImperiumIcons.draw(graphics, icon, iconX, iconY, if (selected) Theme.TEXT else Theme.TEXT_SECONDARY)
+			ImperiumIcons.draw(
+				graphics, icon, iconX, iconY,
+				if (selected) Theme.TEXT_ACCENT else if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY
+			)
 			val label = Component.translatable(c.translationKey()).string
 			val labelX = iconX + 13
 			val labelY = y + (navItemH - font.lineHeight + 1) / 2
 			val text = ImperiumFonts.truncate(font, label, V3_SIDEBAR_W - V3_PAD - labelX - 4)
 			graphics.text(
 				font, ImperiumFonts.label(text), labelX, labelY,
-				if (selected || hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
+				if (selected) Theme.TEXT_ACCENT else if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
 			if (focusZone == FocusZone.NAV && focusedNav == i) {
 				val rw = ButtonVisualState.FOCUS_RING_WIDTH
-				val radius = navItemH / 2f
+				val radius = V3_NAV_R
 				graphics.`br$outlineRectRoundVarying`(
 					pillX - rw, y - rw, pillW + rw * 2, navItemH + rw * 2,
 					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
@@ -2531,7 +2541,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			val scale = controlScale(t, pressFade("pill:$i"))
 			poseScale(graphics, rect.x, rect.y, rect.w, rect.h, scale) {
 				Theme.roundRect(graphics, rect.x, rect.y, rect.w, rect.h, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), rect.h / 2f)
-				Theme.roundOutline(graphics, rect.x, rect.y, rect.w, rect.h, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), rect.h / 2f)
+				Theme.roundOutline(graphics, rect.x, rect.y, rect.w, rect.h, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, t), rect.h / 2f)
 				if (footerCompact) {
 					ImperiumIcons.draw(graphics, icon, rect.x + (rect.w - ImperiumIcons.iconSize()) / 2, rect.y + (rect.h - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
 				} else {
@@ -2610,8 +2620,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		}
 		val badge = enabledBadgeBounds() ?: return
 		val text = enabledBadgeText()
-		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.SECONDARY, V3_BADGE_H / 2f)
-		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.ACCENT_SOFT, V3_BADGE_H / 2f)
+		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.CARD_ON_BG, V3_BADGE_H / 2f)
+		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.CARD_ON_BORDER, V3_BADGE_H / 2f)
 		ImperiumIcons.draw(
 			graphics, ImperiumIcons.Icon.BOLT, badge[0] + 6,
 			badge[1] + (V3_BADGE_H - ImperiumIcons.iconSize()) / 2, Theme.TEXT_ACCENT
@@ -2637,15 +2647,15 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			val scale = controlScale(t, pressFade("seg:$i"))
 			poseScale(graphics, x, y, w, V3_SEG_H, scale) {
 				if (selected) {
-					Theme.roundRect(graphics, x, y, w, V3_SEG_H, Theme.PRIMARY, V3_SEG_H / 2f)
-					Theme.roundOutline(graphics, x + 1, y + 1, w - 2, V3_SEG_H - 2, Theme.ACCENT_SOFT, (V3_SEG_H - 2) / 2f)
+					Theme.roundRect(graphics, x, y, w, V3_SEG_H, Theme.CARD_ON_BG, V3_SEG_H / 2f)
+					Theme.roundOutline(graphics, x + 1, y + 1, w - 2, V3_SEG_H - 2, Theme.CARD_ON_BORDER, (V3_SEG_H - 2) / 2f)
 				} else {
-					Theme.roundRect(graphics, x, y, w, V3_SEG_H, lerpColor(0x00000000.toInt(), Theme.PRIMARY_HOVER, t), V3_SEG_H / 2f)
-					Theme.roundOutline(graphics, x, y, w, V3_SEG_H, lerpColor(0x00000000.toInt(), Theme.COMPONENT, t * 0.6f), V3_SEG_H / 2f)
+					Theme.roundRect(graphics, x, y, w, V3_SEG_H, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_SEG_H / 2f)
+					Theme.roundOutline(graphics, x, y, w, V3_SEG_H, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, t), V3_SEG_H / 2f)
 				}
 				graphics.text(
 					font, ImperiumFonts.semibold(labels[i]), x + V3_SEG_PAD, y + (V3_SEG_H - font.lineHeight + 1) / 2,
-					if (selected || t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
+					if (selected) Theme.TEXT_ACCENT else if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
 				)
 			}
 		}
@@ -2718,7 +2728,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 			if (focusZone == FocusZone.GRID && focusedCard == i) {
 				val rw = ButtonVisualState.FOCUS_RING_WIDTH
-				val radius = 6f
+				val radius = V3_CARD_R
 				graphics.`br$outlineRectRoundVarying`(
 					x - rw, y - rw, cardW() + rw * 2, cardH() + rw * 2,
 					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
@@ -2747,8 +2757,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		val bt = controlFade("back", backHovered)
 		val bScale = controlScale(bt, pressFade("back"))
 		poseScale(graphics, bx, by, bw, bh, bScale) {
-			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
-			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), V3_CONTROL_R)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, bt), V3_CONTROL_R)
 			val text = ImperiumFonts.truncate(font, "< " + Component.translatable("imperium.menu.settings_back").string, bw - 12, ImperiumFonts.BARLOW_SEMIBOLD)
 			graphics.text(
 				font, ImperiumFonts.semibold(text), bx + 8,
@@ -2779,7 +2789,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			val hovered = mxInPill(mouseX, mouseY, rect[0], y, rect[1], SETTINGS_ROW_H)
 			if (hovered) {
 				Theme.roundRect(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ROW_HOVER_BG, V3_ROW_R)
-				Theme.roundOutline(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ACCENT_SOFT, V3_ROW_R)
+				Theme.roundOutline(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.BORDER_STRONG, V3_ROW_R)
 			}
 			val labelX = rect[0] + 8 + row.indent * SETTINGS_INDENT
 			val resetX = rect[0] + rect[1] - V3_RESET_W - 7
@@ -2824,8 +2834,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		val bt = controlFade("back", backHovered)
 		val bScale = controlScale(bt, pressFade("back"))
 		poseScale(graphics, bx, by, bw, bh, bScale) {
-			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
-			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), V3_CONTROL_R)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, bt), V3_CONTROL_R)
 			val text = ImperiumFonts.truncate(font, "< " + Component.translatable("imperium.menu.settings_back").string, bw - 12, ImperiumFonts.BARLOW_SEMIBOLD)
 			graphics.text(
 				font, ImperiumFonts.semibold(text), bx + 8,
@@ -2851,7 +2861,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				val isCurrent = current === profile
 				val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= rowY && mouseY < rowY + rowH
 				Theme.roundRect(graphics, contentX(), rowY, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
-				Theme.roundOutline(graphics, contentX(), rowY, contentW(), rowH, if (isCurrent) Theme.ACCENT_HALF else if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+				Theme.roundOutline(graphics, contentX(), rowY, contentW(), rowH, if (isCurrent) Theme.ACCENT_HALF else if (hovered) Theme.BORDER_STRONG else Theme.BORDER, V3_ROW_R)
 
 				// active marker
 				val markerX = contentX() + 4
@@ -2876,17 +2886,17 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 					val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
 					val danger = action.id == "delete" || action.id == "delete_confirm"
 					val fill = when {
-						ah && danger -> 0x40E05A5A.toInt()
+						ah && danger -> Theme.withAlpha(Theme.ERROR, 0.25f)
 						ah -> Theme.PRIMARY_HOVER
 						else -> Theme.LAYER
 					}
 					val border = when {
 						danger -> Theme.ERROR
 						ah -> Theme.ACCENT_SOFT
-						else -> Theme.COMPONENT
+						else -> Theme.BORDER
 					}
-					Theme.roundRect(graphics, action.x, action.y, action.w, action.h, fill, action.h / 2f)
-					Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, border, action.h / 2f)
+					Theme.roundRect(graphics, action.x, action.y, action.w, action.h, fill, V3_CONTROL_R)
+					Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, border, V3_CONTROL_R)
 					graphics.text(
 						font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2,
 						if (danger) Theme.ERROR else if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false
@@ -2902,8 +2912,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		val footerY = y + 8
 		for (action in profilesFooterActions(footerY)) {
 			val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
-			Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
-			Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+			Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, V3_CONTROL_R)
+			Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.BORDER, V3_CONTROL_R)
 			graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
 		}
 
@@ -2917,13 +2927,13 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				if (py + rowH >= top && py <= bottom) {
 					val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= py && mouseY < py + rowH
 					Theme.roundRect(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
-					Theme.roundOutline(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+					Theme.roundOutline(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.BORDER_STRONG else Theme.BORDER, V3_ROW_R)
 					val label = ImperiumFonts.truncate(font, preset.info.name, contentW() - 170)
 					graphics.text(font, ImperiumFonts.label(label), contentX() + 10, py + (rowH - font.lineHeight + 1) / 2, Theme.TEXT, false)
 					for (action in presetActions(preset, py)) {
 						val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
-						Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
-						Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+						Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, V3_CONTROL_R)
+						Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.BORDER, V3_CONTROL_R)
 						graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
 					}
 				}
@@ -3160,7 +3170,8 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 
 	/** The settings page's live-preview band: checkerboard, then the element centred in it. */
 	private fun drawPreview(graphics: GuiGraphicsExtractor, hud: HudEntry, px: Int, py: Int, pw: Int, ph: Int) {
-		Theme.roundRect(graphics, px, py, pw, ph, Theme.FIELD, 6f)
+		Theme.roundRect(graphics, px, py + 1, pw, ph, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), V3_PANEL_R)
+		Theme.roundRect(graphics, px, py, pw, ph, Theme.FIELD, V3_PANEL_R)
 		graphics.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1)
 		var cy = py + 1
 		var row = 0
@@ -3192,7 +3203,7 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		pose.popMatrix()
 		graphics.disableScissor()
 
-		Theme.roundOutline(graphics, px, py, pw, ph, Theme.COMPONENT, 6f)
+		Theme.roundOutline(graphics, px, py, pw, ph, Theme.BORDER, V3_PANEL_R)
 		val label = Component.translatable("imperium.menu.live_preview").string
 		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 8
 		val lx = px + pw - labelW - 4
@@ -3809,18 +3820,21 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		private const val V3_SEG_H = 18             // 36 px category segments, radius 18 -> 9
 		private const val V3_SEG_PAD = 8
 		private const val V3_SEG_GAP = 2
-		private const val V3_CARD_H = 39            // 78 px cards, radius 22 -> 11
+		private const val V3_CARD_H = 39            // 78 px cards
 		private const val V3_CARD_H_TAG_ROW = 50    // narrow cards: one extra line for the tag (issue #97)
-		private const val V3_CARD_R = 11f
+		private const val V3_CARD_R = 8f            // 16 px cards (v4)
 		private const val V3_CARD_GAP = 8           // 16 px grid gap
 		private const val V3_WELL = 23              // 46 px icon well, radius 14 -> 7
 		private const val V3_WELL_R = 7f
+		private const val V3_NAV_R = 7f             // 14 px nav items (v4)
+		private const val V3_CONTROL_R = 6f         // 12 px controls / buttons (v4)
+		private const val V3_PANEL_R = 11f          // 22 px panels (v4)
 		private const val V3_SEARCH_W = 150         // 300 px search pill, height 36 -> 18
 		private const val V3_SEARCH_H = 18
 		private const val V3_SEARCH_ICON_W = 9
 		private const val V3_MIN_HEADER_W = 60      // narrowest header that still reads before hiding the search/badge (#57)
 		private const val V3_BADGE_H = 16
-		private const val V3_ROW_R = 6f             // 44 px rows, radius 12 -> 6
+		private const val V3_ROW_R = 7f             // 14 px rows (v4)
 		private const val V3_SETTINGS_HEADER_H = 10 // 28x2 accent dash + 14 px label
 		private const val V3_PAIR_GAP = 6
 		private const val V3_CHECK_W = 36

@@ -123,8 +123,9 @@ class ChangelogScreen(
 	}
 
 	private fun drawCard(graphics: GuiGraphicsExtractor, card: Card) {
-		Theme.roundRect(graphics, card.x, card.y, card.w, card.height, Theme.CARD_BG, 6f)
-		Theme.roundOutline(graphics, card.x, card.y, card.w, card.height, Theme.CARD_BORDER, 6f)
+		Theme.roundRect(graphics, card.x, card.y + 1, card.w, card.height, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), 8f)
+		Theme.roundRect(graphics, card.x, card.y, card.w, card.height, Theme.CARD_BG, 8f)
+		Theme.roundOutline(graphics, card.x, card.y, card.w, card.height, Theme.BORDER, 8f)
 
 		var y = card.y + 7
 		if (card.entry.id in unreadIds) {
