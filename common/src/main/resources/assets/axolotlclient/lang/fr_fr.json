@@ -413,6 +413,7 @@
 	"topbackgroundcolor": "Couleur d'Arrière-Plan (Haut)",
 	"toppadding": "Padding en Haut",
 	"tpshud": "TPS HUD",
+	"tpshud.show_in_singleplayer": "Afficher en solo",
 	"uploadAction": "[Upload]",
 	"upload_image": "Upload cette image.",
 	"useShadows": "Forcer les Ombres",
