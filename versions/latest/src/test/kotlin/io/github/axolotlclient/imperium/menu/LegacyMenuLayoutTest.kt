@@ -49,7 +49,7 @@ class LegacyMenuLayoutTest {
 			val panelH = panelH(frameH)
 			val viewportTop = LegacyMenuLayout.contentTop()
 			val viewportBottom = viewportTop + LegacyMenuLayout.contentHeight(panelH)
-			for (row in 0..1) {
+			for (row in 0 until LegacyMenuLayout.ACTION_ROWS) {
 				val top = LegacyMenuLayout.actionY(panelH, row)
 				val bottom = top + LegacyMenuLayout.BUTTON_H
 				assertFalse(
@@ -70,7 +70,7 @@ class LegacyMenuLayoutTest {
 				"frame ${frameH}px (panel ${panelH}px): the card viewport must stay positive, " +
 					"got ${LegacyMenuLayout.contentHeight(panelH)}"
 			)
-			for (row in 0..1) {
+			for (row in 0 until LegacyMenuLayout.ACTION_ROWS) {
 				val top = LegacyMenuLayout.actionY(panelH, row)
 				val bottom = top + LegacyMenuLayout.BUTTON_H
 				assertTrue(top >= 0, "frame ${frameH}px: action row $row starts above the panel at $top")

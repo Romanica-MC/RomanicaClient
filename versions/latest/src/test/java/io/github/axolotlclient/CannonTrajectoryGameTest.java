@@ -22,6 +22,7 @@
 
 package io.github.axolotlclient;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.axolotlclient.modules.legions.CannonTrajectory;
 import io.github.axolotlclient.modules.legions.TntTrajectory;
 import io.github.axolotlclient.modules.legions.TntTrajectory.Point;
@@ -29,6 +30,7 @@ import io.github.axolotlclient.modules.legions.TntTrajectory.Result;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -90,11 +92,35 @@ public class CannonTrajectoryGameTest implements FabricClientGameTest {
 			context.waitTicks(90); // the summoned fuse (80 ticks) burns out
 			int idleSegments = context.computeOnClient(mc -> module.getLastDrawnSegments());
 			check(idleSegments == 0, "no held TNT and no live TNT must draw nothing, got " + idleSegments);
+
+			// The toggle keybind flips the cannon view option and shows a status toast
+			// (issue #158). The key is unbound by default (KEY_UNKNOWN), so it fires only
+			// after we bind it here — proving the default-unbound case shows nothing.
+			context.runOnClient(mc -> {
+				((KeyMapping) (Object) CannonTrajectory.getInstance().toggleKey)
+					.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_H));
+				KeyMapping.resetMapping();
+			});
+			context.waitTicks(2);
+			check(context.computeOnClient(mc -> CannonTrajectory.getInstance().enabled.get()),
+				"cannon trajectory must start enabled by default");
+			context.getInput().pressKey(InputConstants.KEY_H);
+			context.waitTicks(5);
+			check(!context.computeOnClient(mc -> CannonTrajectory.getInstance().enabled.get()),
+				"the cannon trajectory keybind must toggle the module off");
+			context.getInput().pressKey(InputConstants.KEY_H);
+			context.waitTicks(5);
+			check(context.computeOnClient(mc -> CannonTrajectory.getInstance().enabled.get()),
+				"the cannon trajectory keybind must toggle the module back on");
 		} finally {
 			context.runOnClient(mc -> {
 				if (mc.player != null) {
 					mc.player.getInventory().setSelectedItem(ItemStack.EMPTY);
 				}
+				CannonTrajectory.getInstance().enabled.set(true);
+				((KeyMapping) (Object) CannonTrajectory.getInstance().toggleKey)
+					.setKey(InputConstants.UNKNOWN);
+				KeyMapping.resetMapping();
 			});
 		}
 	}

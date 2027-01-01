@@ -131,6 +131,11 @@ object ImperiumClientSession {
 	 * rank packet carries no allow/limited/deny arrays and reading it as a grant would
 	 * replace the session's grants with an empty set.
 	 *
+	 * A payload may also carry an explicit string `type`: `"features"` or `"perks"`. Any
+	 * other type, or an object with none of the grant fields (`allow`/`limited`/`deny`/
+	 * `limits`) and no `rank`, is an unknown payload and is ignored as a no-op — it must
+	 * never wipe the current grants (issue #15).
+	 *
 	 * A feature payload (v1 {"version":1,"allow":[...],"deny":[...]}) or v2
 	 * {"version":2,"allow":[...],"limited":[...],"deny":[...],"limits":{id:{"per_hour":N}}}
 	 * applies as a replacement set. Unknown ids are ignored by protocol; unknown keys are
@@ -143,8 +148,20 @@ object ImperiumClientSession {
 				return
 			}
 			val obj = parsed.asJsonObject
-			if (obj.has("rank")) {
+			val typeElement = obj.get("type")
+			val payloadType = when {
+				typeElement == null -> null
+				typeElement.isJsonPrimitive && typeElement.asJsonPrimitive.isString -> typeElement.asString
+				else -> return
+			}
+			if (payloadType != null && payloadType != "features" && payloadType != "perks") {
+				return
+			}
+			if (payloadType == "perks" || obj.has("rank")) {
 				applyRankPerks(obj)
+				return
+			}
+			if (!obj.has("allow") && !obj.has("limited") && !obj.has("deny") && !obj.has("limits")) {
 				return
 			}
 			// Parse into locals and commit only on success: a malformed or structurally
