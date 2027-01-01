@@ -77,11 +77,46 @@ class WaypointManager private constructor() {
         save()
     }
 
+    /**
+     * In-place edit helper: updates the stored waypoint identified by [id] with the
+     * fields of [updatedWaypoint] (name, colour, coordinates, dimension, enabled)
+     * without changing its identity (id, death flag, list position). No-op when no
+     * waypoint matches [id].
+     */
+    fun replace(id: Int, updatedWaypoint: Waypoint) {
+        if (id in waypoints.indices) {
+            applyUpdate(waypoints[id], updatedWaypoint, id)
+        }
+    }
+
+    fun replace(id: Long, updatedWaypoint: Waypoint) {
+        replace(id.toInt(), updatedWaypoint)
+    }
+
+    fun replace(id: String, updatedWaypoint: Waypoint) {
+        replaceById(id, updatedWaypoint)
+    }
+
+    private fun replaceById(id: String, updatedWaypoint: Waypoint) {
+        val index = waypoints.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            applyUpdate(waypoints[index], updatedWaypoint, index)
+        }
+    }
+
+    private fun applyUpdate(original: Waypoint, updatedWaypoint: Waypoint, index: Int) {
+        waypoints[index] = Waypoint(
+            updatedWaypoint.name, updatedWaypoint.x, updatedWaypoint.y, updatedWaypoint.z,
+            updatedWaypoint.dimension, updatedWaypoint.color, updatedWaypoint.enabled, original.death, original.id
+        )
+        save()
+    }
+
+    /** Backwards-compatible overload: match by waypoint equality/identity. */
     fun replace(oldWaypoint: Waypoint, newWaypoint: Waypoint) {
         val index = waypoints.indexOf(oldWaypoint)
         if (index >= 0) {
-            waypoints[index] = newWaypoint
-            save()
+            applyUpdate(waypoints[index], newWaypoint, index)
         }
     }
 
@@ -124,6 +159,10 @@ class WaypointManager private constructor() {
             0xFF55FF55.toInt(), 0xFF55FFFF.toInt(), 0xFFFFFF55.toInt(), 0xFFFFAA00.toInt(),
             0xFFAA55FF.toInt(), 0xFF55AAFF.toInt(), 0xFFFF55AA.toInt(), 0xFFAAFF55.toInt()
         )
+
+        /** Exposes the waypoint color palette for pickers (issue #141). */
+        @JvmStatic
+        fun palette(): IntArray = PALETTE.copyOf()
 
         private val instance = WaypointManager()
 
