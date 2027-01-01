@@ -57,6 +57,26 @@ object ModProblemScanner {
 	private val PLATFORM_IDS = setOf("minecraft", "fabricloader", "java")
 
 	@JvmStatic
+	fun validateDrop(jar: Path, loadedIds: Set<String>, siblingIds: Set<String> = emptySet()): ModProblem? {
+		val fileName = jar.fileName.toString()
+		return when (val read = readMetadata(jar)) {
+			is MetadataRead.WrongLoader -> ModProblem(ModProblem.Kind.WRONG_LOADER, fileName)
+			is MetadataRead.Invalid -> ModProblem(ModProblem.Kind.INVALID, fileName)
+			is MetadataRead.Ok -> {
+				val available = HashSet<String>(loadedIds)
+				available.addAll(PLATFORM_IDS)
+				available.addAll(siblingIds)
+				for (dependency in read.depends) {
+					if (dependency !in available) {
+						return ModProblem(ModProblem.Kind.MISSING_DEPENDENCY, fileName, read.id, dependency)
+					}
+				}
+				null
+			}
+		}
+	}
+
+	@JvmStatic
 	fun scan(modsDir: Path, loadedRoots: Set<Path>, loadedIds: Set<String>): List<ModProblem> {
 		if (!Files.isDirectory(modsDir)) return emptyList()
 		val loaded = loadedRoots.mapTo(HashSet()) { it.toAbsolutePath().normalize() }
