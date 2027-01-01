@@ -48,7 +48,7 @@ class ImperiumButton(
 	private val onPress: (ImperiumButton) -> Unit
 ) : AbstractWidget(x, y, width, height, message) {
 
-	// the spec's 12 px control radius halved (v3 sizes are the mockup's CSS values halved)
+	// the spec's 12 px control radius halved (v4 sizes are the mockup's CSS values halved)
 	private val radius: Float = 6f.coerceAtMost(height / 2f)
 
 	private var hoverT = 0f
@@ -103,8 +103,8 @@ class ImperiumButton(
 			fill = Theme.LAYER,
 			fillHover = Theme.PRIMARY_HOVER,
 			fillPressed = Theme.PANEL_RAISED,
-			border = Theme.COMPONENT,
-			borderHover = Theme.ACCENT_SOFT,
+			border = Theme.BORDER,
+			borderHover = Theme.BORDER_STRONG,
 			borderFocus = Theme.ACCENT_HOT,
 			text = Theme.TEXT,
 			textSecondary = Theme.TEXT_SECONDARY,
@@ -119,6 +119,8 @@ class ImperiumButton(
 			hoverT = t,
 		)
 
+		// soft v4 shadow behind the control
+		Theme.roundRect(graphics, x, y + 1, w, h, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), radius)
 		Theme.roundRect(graphics, x, y, w, h, state.fill, radius)
 		Theme.roundOutline(graphics, x, y, w, h, state.border, radius)
 		if (state.ringWidth > 0) {

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="romanica-ui.css">
+<style>
+	.stage { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+	.account {
+		position: absolute; top: 24px; left: 24px;
+		display: flex; align-items: center; gap: 12px;
+		padding: 8px 18px 8px 8px;
+		border-radius: 28px;
+		background: rgba(13, 20, 38, 0.72);
+		border: 1px solid var(--border);
+		backdrop-filter: blur(10px);
+	}
+	.account .head {
+		width: 38px; height: 38px; border-radius: 10px;
+		background: linear-gradient(160deg, #3d5a96 0%, #1d2c50 100%);
+		display: flex; align-items: center; justify-content: center;
+		font: 700 15px var(--font); color: #cfe0ff;
+	}
+	.account b { font-size: 14.5px; display: block; }
+	.account span { font-size: 12px; color: var(--text-3); display: block; }
+
+	.quick { position: absolute; top: 24px; right: 24px; display: flex; gap: 10px; }
+	.quick .icon-btn { position: relative; }
+
+	.centre {
+		position: absolute; inset: 0;
+		display: flex; flex-direction: column; align-items: center; justify-content: center;
+		gap: 14px;
+	}
+	.emblem {
+		width: 172px; height: 172px;
+		filter: drop-shadow(0 14px 34px rgba(0, 0, 0, 0.55));
+	}
+	.wordmark { margin-top: 6px; text-align: center; }
+	.wordmark h1 { font: 700 58px/1.05 var(--font); letter-spacing: 0.015em; }
+	.wordmark h1 span { color: var(--accent); }
+	.wordmark p {
+		font: 600 14px var(--font); letter-spacing: 0.44em; text-transform: uppercase;
+		color: var(--text-2); margin-top: 8px;
+	}
+
+	.actions { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; width: 420px; }
+	.play { height: 56px; border-radius: 14px; font-size: 18px; position: relative; }
+	.play .count {
+		position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+		display: inline-flex; align-items: center; gap: 7px;
+		height: 30px; padding: 0 12px; border-radius: 15px;
+		background: rgba(30, 22, 6, 0.18);
+		font: 700 13px var(--font); color: #3d2c0a;
+	}
+	.play .count i {
+		width: 8px; height: 8px; border-radius: 50%;
+		background: #2f9e57; box-shadow: 0 0 8px #2f9e57;
+	}
+	.row2 { display: flex; gap: 12px; }
+	.row2 .btn { flex: 1; }
+
+	.footer {
+		position: absolute; left: 0; right: 0; bottom: 0; height: 46px;
+		display: flex; align-items: center; justify-content: space-between;
+		padding: 0 26px;
+		font-size: 12.5px; color: var(--text-3);
+	}
+</style>
+</head>
+<body>
+<div class="backdrop hills"></div>
+<div class="stage">
+
+	<div class="account">
+		<div class="head">A</div>
+		<div><b>Aurelius</b><span>Microsoft account</span></div>
+	</div>
+
+	<div class="quick">
+		<button class="icon-btn"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></button>
+		<button class="icon-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M13.5 5.5a2 2 0 1 1 3 1.7l-1 .6v2.7l4.2 1.2a1.4 1.4 0 0 1-.4 2.8l-5-.6-2.6 3.6.8 2.7a1.2 1.2 0 0 1-2.2.9l-1.6-2.5-3-.4a1.2 1.2 0 0 1-.4-2.3l2.6-1.2 1-4.2-2.4-2.4a1.3 1.3 0 0 1 1.6-2l2.9 1.7z"/></svg></button>
+		<button class="icon-btn"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/></svg></button>
+		<button class="icon-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M8.5 17c-2.6 0-4.5-1.7-4.5-4.1 0-2.1 1.5-3.7 3.5-4C8.1 6.3 10.3 4.5 13 4.5c2.9 0 5.3 2.1 5.7 5 1.6.3 2.8 1.7 2.8 3.4 0 2-1.6 3.6-3.7 3.6"/></svg></button>
+		<button class="icon-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M14 5l7 7-7 7M21 12H8.5C5.5 12 3 14.2 3 17.5V19"/></svg></button>
+	</div>
+
+	<div class="centre">
+		<img class="emblem" src="../../../../branding/romanica/romanica-emblem-256.png" alt="">
+		<div class="wordmark">
+			<h1>Romanica <span>Client</span></h1>
+			<p>Every feature. One install.</p>
+		</div>
+		<div class="actions">
+			<button class="btn primary play">Play
+				<span class="count"><i></i>128 online</span>
+			</button>
+			<div class="row2">
+				<button class="btn">Options</button>
+				<button class="btn">Quit Game</button>
+			</div>
+		</div>
+	</div>
+
+	<div class="footer">
+		<span>Romanica Client 0.2.1</span>
+		<span>Not an official Minecraft product; not approved by or associated with Mojang or Microsoft.</span>
+		<span>romanica.net</span>
+	</div>
+</div>
+</body>
+</html>
