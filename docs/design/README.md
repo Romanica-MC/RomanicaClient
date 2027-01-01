@@ -122,7 +122,7 @@ Romanica emblem (owner decision, 2026-10-22), replacing the warm bronze-on-basal
 
 | Current | Target |
 |---|---|
-| `mixin/TitleScreenMixin` | Title screen (04), with the vanilla rotating panorama for now and an ImperiumMC panorama later |
+| `mixin/TitleScreenMixin` | Title screen (04), with full-bleed Romanica key art (`textures/gui/title/background.jpg`) and the generated navy fallback |
 | `imperium/menu/ImperiumMenuScreen` | Shell plus module cards (01) |
 | AxolotlClient config screens (`ConfigStyles.createScreen`) | Settings pages inside the shell (02); the old screens only as a hidden fallback |
 | `modules/hud/HudEditScreen` | HUD editor (03) |

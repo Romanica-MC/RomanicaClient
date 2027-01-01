@@ -64,8 +64,11 @@ import net.minecraft.util.Mth
  * when offline), Singleplayer and Multiplayer into the vanilla lists, and the Options/Quit row.
  * The vanilla-menu circle stays as an extra route; it is no longer the only way in.
  *
- * The backdrop is drawn in code by [TitleBackdrop] (no panorama or background image ships); the
- * vanilla panorama underneath is kept for the transparent edges and any future art swap.
+ * The backdrop is the Romanica key art (issue #174) cover-cropped to the sky-and-fortress
+ * band above the art's own baked-in wordmark, full-bleed; the code-drawn [TitleBackdrop]
+ * navy vignette and button-column scrim draw over it so text keeps its contrast, and the
+ * generated navy sky (bands, glow) remains as the fallback when the art cannot load. The
+ * vanilla panorama underneath is kept for the transparent edges.
  *
  * Sizes are the spec's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
  * every vanilla [TitleScreen] for this screen unless the player asked for the vanilla menu via
@@ -198,7 +201,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		// centre column: emblem, wordmark
 		val eh = emblemH()
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, emblemY(), 0f, 0f, eh, eh, 128, 128, 128, 128)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, emblemY(), 0f, 0f, eh, eh, 256, 256, 256, 256)
 		drawWordmark(graphics, width / 2, wordmarkY() + WORDMARK_H / 2)
 
 		drawBigButton(
@@ -253,17 +256,36 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	/**
 	 * Full-bleed navy-gold backdrop (issue #114) in place of the flat overlay on the vanilla
-	 * panorama: banded navy sky, a warm horizon glow, an edge vignette, then a navy scrim
-	 * behind the button column so its labels stay readable on any frame. The sky is generated
-	 * in code, so no texture is loaded; [backdrop] caches it per window size.
+	 * panorama: the Romanica key art (issue #174) cover-cropped to the window when it loads,
+	 * otherwise the generated banded navy sky with its warm horizon glow; then an edge
+	 * vignette and a navy scrim behind the button column so its labels stay readable on any
+	 * frame. [backdrop] caches the sky per window size.
 	 */
 	private fun drawBackdrop(graphics: GuiGraphicsExtractor) {
 		val frame = backdrop()
-		for (band in frame.bands) {
-			graphics.fillGradient(0, band.y, width, band.y + band.height, band.top, band.bottom)
-		}
-		for (glow in frame.glows) {
-			Theme.roundGradient(graphics, glow.x, glow.y, glow.w, glow.h, glow.topLeft, glow.bottomLeft, glow.bottomRight, glow.topRight, 0f)
+		val art = TitleArt.texture()
+		if (art != null) {
+			// the art replaces the generated sky entirely: bands and glow are opaque and
+			// would hide it, only the darkening layers below still draw over it
+			val crop = TitleBackdrop.coverCrop(width, height, TitleArt.WIDTH, TitleArt.HEIGHT)
+			if (crop != null) {
+				graphics.blit(
+					RenderPipelines.GUI_TEXTURED, art,
+					0, 0,
+					crop.x.toFloat(), crop.y.toFloat(),
+					width, height,
+					crop.w, crop.h,
+					TitleArt.WIDTH, TitleArt.HEIGHT,
+					-1
+				)
+			}
+		} else {
+			for (band in frame.bands) {
+				graphics.fillGradient(0, band.y, width, band.y + band.height, band.top, band.bottom)
+			}
+			for (glow in frame.glows) {
+				Theme.roundGradient(graphics, glow.x, glow.y, glow.w, glow.h, glow.topLeft, glow.bottomLeft, glow.bottomRight, glow.topRight, 0f)
+			}
 		}
 		for (q in frame.vignette) {
 			Theme.roundGradient(graphics, q.x, q.y, q.w, q.h, q.topLeft, q.bottomLeft, q.bottomRight, q.topRight, 0f)

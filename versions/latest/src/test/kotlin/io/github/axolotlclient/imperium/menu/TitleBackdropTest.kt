@@ -178,4 +178,47 @@ class TitleBackdropTest {
 	fun frameIsStableForTheSameSize() {
 		assertEquals(TitleBackdrop.frame(854, 480), TitleBackdrop.frame(854, 480))
 	}
+
+	// ── key art cover crop (issue #174) ───────────────────────────────────────────────────
+
+	private val artW = 1600
+	private val artH = 901
+
+	/** The cover source is the band above the art's baked-in wordmark. */
+	private val bandH = (artH * TitleBackdrop.ART_USABLE_BOTTOM).toInt()
+
+	@Test
+	fun coverCropNeverStretchesOrOverflows() {
+		for ((w, h) in frameSizes) {
+			val crop = TitleBackdrop.coverCrop(w, h, artW, artH)
+			assertTrue(crop != null, "${w}x$h: crop must exist")
+			crop!!
+			// the crop must cover the window: its aspect ratio equals the window's
+			val cropRatio = crop.w.toFloat() / crop.h
+			val windowRatio = w.toFloat() / h
+			assertEquals(windowRatio, cropRatio, 0.03f, "${w}x$h: crop aspect must match the window (no stretch)")
+			assertTrue(crop.x >= 0 && crop.y >= 0, "${w}x$h: negative crop origin")
+			assertTrue(crop.w in 1..artW && crop.h in 1..bandH, "${w}x$h: crop leaves the usable band")
+		}
+	}
+
+	@Test
+	fun coverCropSamplesOnlyTheBandAboveTheBakedWordmark() {
+		// every window is narrower than the usable band (3:1), so the band's full height is
+		// used and the width crops, centred on the fortress and eagle
+		for ((w, h) in frameSizes) {
+			val crop = TitleBackdrop.coverCrop(w, h, artW, artH)!!
+			assertEquals(bandH, crop.h, "${w}x$h: the band's full height must be used")
+			assertEquals(0, crop.y, "the band starts at the art's top")
+			assertEquals((artW - crop.w) / 2.0, crop.x.toDouble(), 1.0, "${w}x$h: horizontal overflow is centred")
+		}
+	}
+
+	@Test
+	fun coverCropRejectsDegenerateInputs() {
+		assertTrue(TitleBackdrop.coverCrop(0, 100, artW, artH) == null)
+		assertTrue(TitleBackdrop.coverCrop(100, 0, artW, artH) == null)
+		assertTrue(TitleBackdrop.coverCrop(100, 100, 0, artH) == null)
+		assertTrue(TitleBackdrop.coverCrop(100, 100, artW, 0) == null)
+	}
 }
