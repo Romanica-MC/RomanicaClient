@@ -37,7 +37,7 @@ import io.github.axolotlclient.modules.hud.gui.layout.AnchorPoint
 internal class HudEditorHistory(private val capacity: Int = MAX_HISTORY) {
 
 	/** What kind of change an [Edit] records; consecutive [Kind.NUDGE] edits coalesce. */
-	enum class Kind { DRAG, NUDGE, RESET, HIDE, ANCHOR }
+	enum class Kind { DRAG, NUDGE, RESET, HIDE, SHOW, ANCHOR, SCALE }
 
 	/**
 	 * One element's placement state: top-left pixel position, scale, enabled flag and (for

@@ -168,16 +168,8 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
         )
         hudCategory.add(
             GenericOption("hud.custom_entry", "hud.custom_entry.add") {
-                val entry = CustomHudEntry(
-                    AxoIdentifier.of(AxolotlClientCommon.MODID, "custom_hud/" + UUID.randomUUID())
-                )
-                entry.setEnabled(true)
-                entry.init()
-                entry.onBoundsUpdate()
-                entries[entry.getId()] = entry
-                hudCategory.add(entry.getAllOptions(), false)
+                addCustomEntry()
                 client.`br$reinitScreen`()
-                saveCustomEntries()
             }
         )
 
@@ -312,6 +304,19 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
             // either; matches loadHudDependencyLinks.
             AxolotlClientCommon.getInstance().logger.warn("Failed to load custom hud modules!", e)
         }
+    }
+
+    fun addCustomEntry(): CustomHudEntry {
+        val entry = CustomHudEntry(
+            AxoIdentifier.of(AxolotlClientCommon.MODID, "custom_hud/" + UUID.randomUUID())
+        )
+        entry.setEnabled(true)
+        entry.init()
+        entry.onBoundsUpdate()
+        entries[entry.getId()] = entry
+        hudCategory.add(entry.getAllOptions(), false)
+        saveCustomEntries()
+        return entry
     }
 
     fun saveCustomEntries() {
