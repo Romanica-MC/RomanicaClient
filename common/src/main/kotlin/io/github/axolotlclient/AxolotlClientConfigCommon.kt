@@ -157,18 +157,30 @@ abstract class AxolotlClientConfigCommon {
     enum class FrameLimiterMode {
         OFF,
         MINIMIZED,
-        UNFOCUSED;
+        UNFOCUSED,
+        AFK;
 
         override fun toString(): String = "limiter." + super.toString().lowercase(Locale.ROOT)
 
         /**
-         * Whether the limiter's window-state condition holds; AFK caps may only apply on
-         * top of this (OFF gates everything).
+         * Whether the limiter's window-state condition holds, i.e. the background cap
+         * applies (OFF gates everything).
          */
         fun applies(minimized: Boolean, focused: Boolean): Boolean = when (this) {
             OFF -> false
             MINIMIZED -> minimized
             UNFOCUSED -> minimized || !focused
+            AFK -> minimized || !focused
+        }
+
+        /**
+         * Whether the AFK/long-AFK caps may apply. Window modes only escalate on top of
+         * their window condition; AFK mode applies them to a focused window too.
+         */
+        fun afkApplies(minimized: Boolean, focused: Boolean): Boolean = when (this) {
+            OFF -> false
+            AFK -> true
+            MINIMIZED, UNFOCUSED -> applies(minimized, focused)
         }
     }
 
@@ -405,6 +417,14 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val longAfkDelay = IntegerOption("long_afk_delay", 300, 1, 7200)
     @JvmField
+    val menuFps = IntegerOption("menu_fps", 60, 1, 240)
+    @JvmField
+    val skipRenderingWhenMinimized = BooleanOption("skip_rendering_when_minimized", false)
+    @JvmField
+    val muteSoundWhenMinimized = BooleanOption("mute_sound_when_minimized", false)
+    @JvmField
+    val gcWhenMinimized = BooleanOption("gc_when_minimized", false)
+    @JvmField
     val disableTntFlash = BooleanOption("disable_tnt_flash", false)
     @JvmField
     val hideLightningBolts = BooleanOption("hide_lightning_bolts", false)
@@ -417,9 +437,10 @@ abstract class AxolotlClientConfigCommon {
 
     // hud_frame_limit (Alpine parity, M3): HUD elements whose content does not change on its
     // own re-record into the GUI render state at most this many times per second; between
-    // records the previously recorded elements are replayed unchanged. 0 disables the cache.
+    // records the previously recorded elements are replayed unchanged. Defaults to 60 FPS;
+    // 20-240 are valid caps and 0 means unlimited (no cache).
     @JvmField
-    val hudFrameLimit = IntegerOption("hud_frame_limit", 0, 0, 120)
+    val hudFrameLimit = IntegerOption("hud_frame_limit", 60, 0, 240)
 
     // text_render_distance (Alpine parity, M3): sign and name-tag text is not rendered beyond
     // this distance. 0 keeps vanilla behaviour (everything in range renders).
@@ -758,6 +779,7 @@ abstract class AxolotlClientConfigCommon {
         rendering.add(lightOverlayCategory)
 
         performance.add(frameLimiter, backgroundFps, afkFps, afkDelay, longAfkFps, longAfkDelay)
+        performance.add(menuFps, skipRenderingWhenMinimized, muteSoundWhenMinimized, gcWhenMinimized)
         performance.add(disableTntFlash, hideLightningBolts, hideHoppers, hideDistantEntities, entityRenderDistance)
         performance.add(hudFrameLimit, textRenderDistance)
         performance.add(disableTntExpansion, optimizeSpawners, disableEnchantTableBooks)

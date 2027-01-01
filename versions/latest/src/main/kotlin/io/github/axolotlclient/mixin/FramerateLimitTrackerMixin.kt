@@ -78,7 +78,11 @@ abstract class FramerateLimitTrackerMixin {
             AxolotlClient.config().longAfkFps.get(),
             AxolotlClient.config().longAfkDelay.get()
         )
-        val effective = FrameLimiter.applyCap(vanillaLimit, ownCap)
+        val menuCap = FrameLimiter.menuCap(
+            mc.gui.screen() != null,
+            AxolotlClient.config().menuFps.get()
+        )
+        val effective = FrameLimiter.applyCap(vanillaLimit, FrameLimiter.strictest(ownCap, menuCap))
         if (effective != vanillaLimit) {
             cir.setReturnValue(effective)
         }

@@ -92,11 +92,25 @@ object HudFrameCache {
      * Renders the given z-sorted entries, capturing or replaying the cacheable ones according
      * to `hud_frame_limit`. Called from the latest `HudManager.render`.
      */
+    /**
+     * The effective cap for a configured `hud_frame_limit` value: 0 (or negative) means
+     * unlimited, anything else is clamped into the supported 20-240 FPS range.
+     */
+    @JvmStatic
+    fun effectiveLimit(configured: Int): Int =
+        if (configured <= 0) 0 else configured.coerceIn(20, 240)
+
     @JvmStatic
     fun render(context: AxoRenderContext, delta: Float, ordered: List<HudEntry>) {
-        val limit = if (AxolotlClient.config() == null) 0 else AxolotlClient.config().hudFrameLimit.get()
+        val configured = if (AxolotlClient.config() == null) 0 else AxolotlClient.config().hudFrameLimit.get()
+        val limit = effectiveLimit(configured)
         val extractor = context as? GuiGraphicsExtractor
-        if (limit <= 0 || extractor == null) {
+        // Open screens and editors always render live: an inventory, chat screen or the
+        // HUD editor can paint over the HUD, so a cached recording must never be replayed
+        // underneath them. Crosshair, hotbar, titles and other vanilla HUD elements are
+        // drawn outside this cache, and dynamic HUD entries bypass it entry by entry.
+        val screenOpen = Minecraft.getInstance().gui.screen() != null
+        if (limit <= 0 || extractor == null || screenOpen) {
             if (hasRecord) {
                 clear()
             }
