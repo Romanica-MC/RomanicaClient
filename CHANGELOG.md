@@ -23,6 +23,7 @@ Minecraft product and is not approved by or associated with Mojang or Microsoft.
 - A "What's new" entry on the title screen with an unread dot (issue #28).
 - A rank HUD showing your donor rank on Romanica, with a toast when your rank changes (issue #84).
 - A one-time first-join guide on the Romanica server: your key hints and a short card on rank, perks and the store, shown once per player and server (issue #85).
+- New performance options in the Performance settings: an AFK frame limiter mode, a menu frame-rate cap, skipping rendering, muting sound or collecting memory while the game window is minimized, a HUD frame-rate cap on by default at 60, and visual hides or simplifications for holograms, mobs, sign text, chests, chest lids, water, lava, hopper blocks, primed TNT and falling blocks.
 
 ### Changed
 
