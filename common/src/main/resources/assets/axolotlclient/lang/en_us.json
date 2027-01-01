@@ -750,6 +750,8 @@
 	"playtimehud.format.hh_mm_ss": "HH:MM:SS",
 	"playtimehud.format.h_mm_ss": "H:MM:SS",
 	"playtimehud.format.mm_ss": "MM:SS",
+	"playtimehud.show_total": "Show server total",
+	"playtimehud.show_total.tooltip": "Show the total playtime for this server instead of the current session.",
 	"stopwatchhud": "Stopwatch HUD",
 	"stopwatchhud.stopwatch": "Stopwatch",
 	"toggle_stopwatch": "Toggle Stopwatch",

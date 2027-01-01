@@ -74,6 +74,8 @@ class HudManager : HudManagerCommon() {
         add(BlockCoordinatesHud())
         add(EntityCountHud())
         add(io.github.axolotlclient.modules.hud.gui.hud.simple.ObsidianCountHud())
+        add(io.github.axolotlclient.modules.hud.gui.hud.simple.DayCounterHud())
+        add(io.github.axolotlclient.modules.hud.gui.hud.simple.IRLTimeHud())
         add(io.github.axolotlclient.modules.hud.gui.hud.simple.PlaytimeHud())
         add(io.github.axolotlclient.modules.hud.gui.hud.simple.PotionCountHud())
         add(io.github.axolotlclient.modules.hud.gui.hud.simple.StopwatchHud())
