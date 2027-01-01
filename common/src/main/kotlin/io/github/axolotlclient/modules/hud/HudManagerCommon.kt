@@ -85,6 +85,7 @@ import io.github.axolotlclient.modules.hud.snapping.SnappingHelper
 import io.github.axolotlclient.modules.hud.util.Rectangle
 import io.github.axolotlclient.modules.hypixel.bedwars.BedwarsMod
 import io.github.axolotlclient.util.GsonHelper
+import io.github.axolotlclient.util.ModuleErrorGuard
 import io.github.axolotlclient.util.options.GenericOption
 
 /**
@@ -356,7 +357,13 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
             if (hudEntry.isEnabled() && hudEntry.tickable()) {
                 AxoProfiler.get().`br$push`(hudEntry.getNameKey())
                 AxoProfiler.get().`br$push`("tick")
-                hudEntry.tick()
+                ModuleErrorGuard.runGuarded(
+                    "hud/" + hudEntry.getId().toString(),
+                    hudEntry.getNameKey(),
+                    { hudEntry.setEnabled(false) },
+                    { name -> AxolotlClientCommon.getInstance().notificationProvider.addStatus(name, MODULE_ERROR_BODY_KEY) },
+                    { msg, t -> AxolotlClientCommon.getInstance().logger.warn(msg, t) },
+                ) { hudEntry.tick() }
                 AxoProfiler.get().`br$pop`()
                 AxoProfiler.get().`br$pop`()
             }
@@ -482,7 +489,13 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
         val ordered = sortedRenderOrder()
         for (hud in ordered) {
             if (hud.isEnabled() && !hud.isHidden()) {
-                hud.render(context, delta)
+                ModuleErrorGuard.runGuarded(
+                    "hud/" + hud.getId().toString(),
+                    hud.getNameKey(),
+                    { hud.setEnabled(false) },
+                    { name -> AxolotlClientCommon.getInstance().notificationProvider.addStatus(name, MODULE_ERROR_BODY_KEY) },
+                    { msg, t -> AxolotlClientCommon.getInstance().logger.warn(msg, t) },
+                ) { hud.render(context, delta) }
             }
         }
     }
@@ -511,7 +524,13 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
     fun renderPlaceholder(context: AxoRenderContext, delta: Float) {
         for (hud in getEntries()) {
             if (hud.isEnabled()) {
-                hud.renderPlaceholder(context, delta)
+                ModuleErrorGuard.runGuarded(
+                    "hud/" + hud.getId().toString(),
+                    hud.getNameKey(),
+                    { hud.setEnabled(false) },
+                    { name -> AxolotlClientCommon.getInstance().notificationProvider.addStatus(name, MODULE_ERROR_BODY_KEY) },
+                    { msg, t -> AxolotlClientCommon.getInstance().logger.warn(msg, t) },
+                ) { hud.renderPlaceholder(context, delta) }
             }
         }
         for (hud in getEntries()) {
@@ -589,6 +608,7 @@ abstract class HudManagerCommon : AbstractCommonModule(), ProfileAware {
 
     companion object {
         const val HUD_RESCALE_GRAB_TOLERANCE: Int = 5
+        const val MODULE_ERROR_BODY_KEY: String = "imperium.module.error.disabled"
         private const val HUD_DEPENDENCIES_SAVE_FILE_NAME = "hud_dependencies.json"
         private const val CUSTOM_MODULE_SAVE_FILE_NAME = "custom_hud.json"
 

@@ -394,6 +394,7 @@
 	"imperium.social.hint": "Social features are coming soon, available when the Romanica social API exists.",
 	"imperium.toast.enabled": "Enabled",
 	"imperium.toast.disabled": "Disabled",
+	"imperium.module.error.disabled": "Hit an error and was turned off",
 	"imperium.mods.tag.core": "Core",
 	"imperium.mods.tag.rendering": "Rendering",
 	"imperium.mods.tag.utility": "Utility",

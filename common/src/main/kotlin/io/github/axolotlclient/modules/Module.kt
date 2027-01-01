@@ -40,4 +40,17 @@ interface Module {
 
     fun tick() {
     }
+
+    /** Stable key used by [io.github.axolotlclient.util.ModuleErrorGuard]. */
+    fun getErrorKey(): String = this::class.java.name
+
+    /** Display name used in error logs/toasts. Defaults to the class simple name. */
+    fun getErrorName(): String = this::class.simpleName ?: getErrorKey()
+
+    /**
+     * Best-effort disable hook called after a guarded failure. Implementations that
+     * own an enabled option should turn it off here; the guard also skips future calls.
+     */
+    fun disableOnError() {
+    }
 }
