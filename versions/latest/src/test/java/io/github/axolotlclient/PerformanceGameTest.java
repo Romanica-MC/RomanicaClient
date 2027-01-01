@@ -149,7 +149,26 @@ public class PerformanceGameTest implements FabricClientGameTest {
 		AxolotlClient.config().frameLimiter.fromSerializedValue("limiter.minimized");
 		check(AxolotlClient.config().frameLimiter.get() == FrameLimiterMode.MINIMIZED,
 			"limiter must deserialize 'limiter.minimized' to MINIMIZED");
+		AxolotlClient.config().frameLimiter.fromSerializedValue("limiter.afk");
+		check(AxolotlClient.config().frameLimiter.get() == FrameLimiterMode.AFK,
+			"limiter must deserialize 'limiter.afk' to AFK");
 		AxolotlClient.config().frameLimiter.set(FrameLimiterMode.OFF);
+
+		// Issue #188: AFK mode applies to a focused window and leaving AFK restores the
+		// full rate on the next frame; the menu cap is a separate, combinable cap.
+		check(FrameLimiter.capFor(FrameLimiterMode.AFK, false, true, 0L, 30, 15, 60, 5, 300) == FrameLimiter.NO_CAP,
+			"AFK mode must not cap a focused window with fresh input");
+		check(FrameLimiter.capFor(FrameLimiterMode.AFK, false, true, 60_000L, 30, 15, 60, 5, 300) == 15,
+			"AFK mode must apply the AFK cap to a focused window after the delay");
+		FrameLimiter.noteInput(200_000L);
+		check(FrameLimiter.capFor(FrameLimiterMode.AFK, false, true, FrameLimiter.idleMillis(200_016L), 30, 15, 60, 5, 300)
+			== FrameLimiter.NO_CAP, "leaving AFK must restore the full frame rate on the next frame");
+		check(FrameLimiter.menuCap(true, 60) == 60 && FrameLimiter.menuCap(false, 60) == FrameLimiter.NO_CAP,
+			"the menu cap applies only while a screen is open");
+		check(AxolotlClient.config().hudFrameLimit.get() == 60,
+			"hud_frame_limit must default to 60 FPS (issue #189)");
+		check(FrameLimiter.strictest(FrameLimiter.NO_CAP, 60) == 60 && FrameLimiter.strictest(30, 60) == 30,
+			"combining caps must keep the stricter one");
 	}
 
 	/**
