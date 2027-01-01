@@ -60,6 +60,9 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     private val mc: Minecraft = super.client as Minecraft
     private var placeholder: PackWidget? = null
 
+    // Cache (issue #219): skip rebuild when the selected pack id signature is unchanged.
+    private var cachedSignature: String? = null
+
     override fun renderComponent(context: AxoRenderContext, f: Float) {
         val graphics = context as GuiGraphicsExtractor
 
@@ -86,6 +89,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
 
     override fun init() {
         val selected = mc.getResourcePackRepository().getSelectedPacks()
+        cachedSignature = selected.map { it.location().title().string }.sorted().joinToString(",")
         val valid = selected.stream()
             .filter { p ->
                 !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(Regex("pack\\.name\\.fabricMods?")))
@@ -126,7 +130,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
         stream.close()
         var name = displayName.string
         if (trimExtension.get()) {
-            name = name.replaceFirst(Regex("(?i)\\.(zip|mcpack)$"), "")
+            name = name.replaceFirst(EXTENSION_STRIP_REGEX, "")
         }
         return PackWidget(name, readDescription(pack), id)
     }
@@ -194,6 +198,12 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     override fun getId(): Identifier = ID
 
     fun update() {
+        val selected = mc.getResourcePackRepository().getSelectedPacks()
+        val signature = selected.map { it.location().title().string }.sorted().joinToString(",")
+        if (signature == cachedSignature && widgets.isNotEmpty()) {
+            return
+        }
+        cachedSignature = signature
         widgets.clear()
         init()
     }
@@ -224,5 +234,9 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     companion object {
         @JvmField
         val ID: Identifier = Identifier.fromNamespaceAndPath(AxolotlClientCommon.MODID, "packdisplayhud")
+
+        // Precompiled regexes (issue #219): fabric-mod pack filter + extension strip.
+        val FABRIC_MODS_REGEX: Regex = Regex("pack\\.name\\.fabricMods?")
+        val EXTENSION_STRIP_REGEX: Regex = Regex("(?i)\\.(zip|mcpack)$")
     }
 }
