@@ -508,8 +508,8 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 	 * rest of the HUD (one extra line is drawn above the window during a slide; without the
 	 * clip it would float over the game view).
 	 */
-	@WrapMethod(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V")
-	private void axolotlclient$smoothChatStep(GuiGraphicsExtractor extractor, Font font, int mouseX, int mouseY, int arg, DisplayMode mode, boolean restricted, Operation<Void> original) {
+	@WrapMethod(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent$DisplayMode;Z)V")
+	private void axolotlclient$smoothChatStep(GuiGraphicsExtractor extractor, Font font, int arg, DisplayMode mode, boolean restricted, Operation<Void> original) {
 		boolean smooth = AxolotlClient.config() != null && AxolotlClient.config().smoothChat.get();
 		if (smooth) {
 			long now = Util.getMillis();
@@ -524,7 +524,7 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 		if (!smooth || !ChatScrollSmoothing.animating(axolotlclient$smoothScrollCurrent, chatScrollbarPos)) {
 			axolotlclient$smoothRenderOffset = 0.0F;
 			axolotlclient$smoothExtraTopLine = false;
-			original.call(extractor, font, mouseX, mouseY, arg, mode, restricted);
+			original.call(extractor, font, arg, mode, restricted);
 			return;
 		}
 
@@ -541,7 +541,7 @@ public abstract class ChatHudMixin implements ChatHudExtension {
 		int right = Mth.ceil((Mth.ceil(getWidth() / (float) getScale()) + 12) * (float) getScale());
 		extractor.enableScissor(0, top, right, bottom);
 		try {
-			original.call(extractor, font, mouseX, mouseY, arg, mode, restricted);
+			original.call(extractor, font, arg, mode, restricted);
 		} finally {
 			extractor.disableScissor();
 		}

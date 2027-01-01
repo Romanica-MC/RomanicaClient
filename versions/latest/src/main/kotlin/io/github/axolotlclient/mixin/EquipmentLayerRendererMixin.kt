@@ -44,7 +44,7 @@ import org.spongepowered.asm.mixin.injection.At
 abstract class EquipmentLayerRendererMixin {
 
     @WrapOperation(
-        method = ["renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo\$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V"],
+        method = ["renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo\$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I"],
         at = [At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V",
@@ -54,9 +54,9 @@ abstract class EquipmentLayerRendererMixin {
     private fun <S : Any> armorOverlayUV(
         instance: OrderedSubmitNodeCollector, model: Model<in S>, s: S, poseStack: PoseStack,
         renderType: RenderType?, light: Int, overlay: Int, tint: Int, mapping: UvMapping?,
-        outline: Int, original: Operation<Void>,
+        outline: Int, original: Operation<Int>,
         @Local(name = ["layerTexture"]) layerTexture: Identifier
-    ) {
+    ): Int {
         var rt = renderType
         var ov = overlay
         if (s is LivingEntityRenderState && AxolotlClient.config().hitColorOnArmor.get()) {
@@ -66,7 +66,7 @@ abstract class EquipmentLayerRendererMixin {
             ov = LivingEntityRenderer.getOverlayCoords(s, 0.0f)
             rt = RenderTypes.entityCutoutZOffset(layerTexture)
         }
-        original.call(instance, model, s, poseStack, rt, light, ov, tint, mapping, outline)
+        return original.call(instance, model, s, poseStack, rt, light, ov, tint, mapping, outline)
     }
 
     /**
@@ -76,7 +76,7 @@ abstract class EquipmentLayerRendererMixin {
      * with the configured hit colour. The glint layer is left vanilla.
      */
     @WrapOperation(
-        method = ["renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo\$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)V"],
+        method = ["renderLayers(Lnet/minecraft/client/resources/model/EquipmentClientInfo\$LayerType;Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lnet/minecraft/world/item/ItemStack;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;ILnet/minecraft/resources/Identifier;II)I"],
         at = [At(
             value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/OrderedSubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V",
@@ -86,15 +86,15 @@ abstract class EquipmentLayerRendererMixin {
     private fun <S : Any> trimOverlayUV(
         instance: OrderedSubmitNodeCollector, model: Model<in S>, s: S, poseStack: PoseStack,
         renderType: RenderType?, light: Int, overlay: Int, tint: Int, mapping: UvMapping?,
-        outline: Int, original: Operation<Void>,
+        outline: Int, original: Operation<Int>,
         @Local(type = net.minecraft.client.resources.palette.PalettedTextureManager.Handle::class) trimTexture: net.minecraft.client.resources.palette.PalettedTextureManager.Handle
-    ) {
+    ): Int {
         var rt = renderType
         var ov = overlay
         if (s is LivingEntityRenderState && AxolotlClient.config().hitColorOnTrims.get()) {
             ov = LivingEntityRenderer.getOverlayCoords(s, 0.0f)
             rt = RenderTypes.entityCutoutZOffset(trimTexture.textureLocation())
         }
-        original.call(instance, model, s, poseStack, rt, light, ov, tint, mapping, outline)
+        return original.call(instance, model, s, poseStack, rt, light, ov, tint, mapping, outline)
     }
 }

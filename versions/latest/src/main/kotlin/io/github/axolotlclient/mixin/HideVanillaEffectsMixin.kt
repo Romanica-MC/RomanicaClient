@@ -42,7 +42,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 abstract class HideVanillaEffectsMixin {
 
     @Inject(method = ["extractEffects"], at = [At("HEAD")], cancellable = true)
-    private fun `axolotlclient$hideVanillaPotionHud`(graphics: GuiGraphicsExtractor, tracker: DeltaTracker, ci: CallbackInfo) {
+    private fun `axolotlclient$hideVanillaPotionHud`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         if (InventoryTweaks.getInstance().hidesVanillaEffects()) {
             ci.cancel()
         }

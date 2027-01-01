@@ -26,9 +26,9 @@ import com.llamalad7.mixinextras.sugar.Local
 import io.github.axolotlclient.modules.hud.HudManagerCommon
 import io.github.axolotlclient.modules.hud.gui.hud.IconHud
 import io.github.axolotlclient.modules.scrollableTooltips.ScrollableTooltips
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.world.item.ItemStack
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.Unique
 import org.spongepowered.asm.mixin.injection.At
@@ -38,31 +38,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo
 @Mixin(AbstractContainerScreen::class)
 abstract class HandledScreenMixin {
 
-    @Unique
-    private var cachedStack: ItemStack? = null
-
-    @Inject(
-        method = ["extractTooltip"],
-        at = [At(
-            value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;setTooltipForNextFrame(Lnet/minecraft/client/gui/Font;Ljava/util/List;Ljava/util/Optional;IILnet/minecraft/resources/Identifier;Z)V"
-        )]
-    )
-    fun `axolotlclient$resetScrollOnChange`(
-        graphics: GuiGraphicsExtractor, x: Int, y: Int, ci: CallbackInfo,
-        @Local(name = ["item"]) stack: ItemStack
-    ) {
-        if (ScrollableTooltips.getInstance().enabled.get() && cachedStack !== stack) {
-            cachedStack = stack
-            ScrollableTooltips.getInstance().resetScroll()
-        }
-    }
-
     @Inject(method = ["extractContents"], at = [At("HEAD")])
-    private fun renderIcon(guiGraphicsExtractor: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float, ci: CallbackInfo) {
+    private fun renderIcon(guiGraphicsExtractor: GuiGraphicsExtractor, ci: CallbackInfo) {
         val hud = HudManagerCommon.getInstance()!!.get(IconHud.ID) as IconHud?
         if (hud != null && hud.isEnabled()) {
-            hud.renderInGui(guiGraphicsExtractor, partialTick)
+            hud.renderInGui(
+                guiGraphicsExtractor,
+                Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaTicks()
+            )
         }
     }
 }

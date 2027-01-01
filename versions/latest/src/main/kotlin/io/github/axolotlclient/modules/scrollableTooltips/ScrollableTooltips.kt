@@ -115,7 +115,7 @@ class ScrollableTooltips : AbstractModule() {
                 return false
             }
             val hovered = (screen as AbstractContainerScreenAccessor).getHoveredSlot()
-            if (hovered == null || hovered.hasItem() && hovered.item.`is`(Items.BUNDLE) && !Minecraft.getInstance().hasControlDown()) {
+            if (hovered == null || hovered.slot().hasItem() && hovered.slot().item.`is`(Items.BUNDLE) && !Minecraft.getInstance().hasControlDown()) {
                 return false
             }
             if (Minecraft.getInstance().hasShiftDown() && enableShiftHorizontalScroll.get()) {

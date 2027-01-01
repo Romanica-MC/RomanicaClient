@@ -82,12 +82,12 @@ abstract class InGameHudMixin {
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/Hud;extractEffects(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"
+            target = "Lnet/minecraft/client/gui/Hud;extractEffects(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
         )]
     )
-    private fun onHudRender(guiGraphicsExtractor: GuiGraphicsExtractor, deltaTracker: DeltaTracker, ci: CallbackInfo) {
+    private fun onHudRender(guiGraphicsExtractor: GuiGraphicsExtractor, ci: CallbackInfo) {
         if (AxoMinecraftClient.getInstance().`br$getScreen`() !is HudEditScreen) {
-            HudManagerCommon.getInstance()!!.render(guiGraphicsExtractor, deltaTracker.getGameTimeDeltaTicks())
+            HudManagerCommon.getInstance()!!.render(guiGraphicsExtractor, minecraft!!.getDeltaTracker().getGameTimeDeltaTicks())
         }
     }
 
@@ -100,11 +100,11 @@ abstract class InGameHudMixin {
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/Hud;extractCrosshair(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+            target = "Lnet/minecraft/client/gui/Hud;extractCrosshair(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             shift = At.Shift.AFTER
         )]
     )
-    private fun `axolotlclient$farmingOverlay`(graphics: GuiGraphicsExtractor, deltaTracker: DeltaTracker, ci: CallbackInfo) {
+    private fun `axolotlclient$farmingOverlay`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         FarmingOverlay.render(graphics)
     }
 
@@ -117,11 +117,11 @@ abstract class InGameHudMixin {
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/Hud;extractCrosshair(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+            target = "Lnet/minecraft/client/gui/Hud;extractCrosshair(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             shift = At.Shift.AFTER
         )]
     )
-    private fun `axolotlclient$waypointTracers`(graphics: GuiGraphicsExtractor, deltaTracker: DeltaTracker, ci: CallbackInfo) {
+    private fun `axolotlclient$waypointTracers`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         WaypointTracers.render(graphics)
     }
 
@@ -130,12 +130,12 @@ abstract class InGameHudMixin {
      * the vanilla vignette itself.
      */
     @Inject(method = ["extractCameraOverlays"], at = [At("HEAD")])
-    private fun `axolotlclient$lowHpTint`(graphics: GuiGraphicsExtractor, deltaTracker: DeltaTracker, ci: CallbackInfo) {
+    private fun `axolotlclient$lowHpTint`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         LowHpTint.render(graphics, minecraft!!.getCameraEntity()!!)
     }
 
     @Inject(method = ["extractEffects"], at = [At("HEAD")], cancellable = true)
-    fun `axolotlclient$renderStatusEffect`(graphics: GuiGraphicsExtractor, tracker: DeltaTracker, ci: CallbackInfo) {
+    fun `axolotlclient$renderStatusEffect`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         val hud = HudManagerCommon.getInstance()!!.get(PotionsHud.ID) as PotionsHud?
         // potion_status/display_vanilla (Alpine parity): keep the vanilla effect HUD drawn
         // alongside the custom one instead of cancelling it.
@@ -145,7 +145,7 @@ abstract class InGameHudMixin {
     }
 
     @Inject(method = ["extractCrosshair"], at = [At("HEAD")], cancellable = true)
-    fun `axolotlclient$renderCrosshair`(graphics: GuiGraphicsExtractor, tracker: DeltaTracker, ci: CallbackInfo) {
+    fun `axolotlclient$renderCrosshair`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         val hud = HudManagerCommon.getInstance()!!.get(CrosshairHud.ID) as CrosshairHud?
         if (HudManagerCommon.getInstance()!!.hudsEnabled() && hud != null && hud.isEnabled()) {
             if (minecraft!!.gui.hud.getDebugOverlay().showDebugScreen() && !hud!!.overridesF3()) {
@@ -203,7 +203,7 @@ abstract class InGameHudMixin {
     }
 
     @Inject(method = ["extractTitle"], at = [At("HEAD")], cancellable = true)
-    fun `axolotlclient$renderTitle`(graphics: GuiGraphicsExtractor, tracker: DeltaTracker, ci: CallbackInfo) {
+    fun `axolotlclient$renderTitle`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         val hud = HudManagerCommon.getInstance()!!.get(TitleHud.ID) as TitleHud?
         if (HudManagerCommon.getInstance()!!.hudsEnabled() && hud != null && hud.isEnabled()) {
             ci.cancel()
@@ -273,7 +273,7 @@ abstract class InGameHudMixin {
     }
 
     @Inject(method = ["extractVignette"], at = [At("HEAD")], cancellable = true)
-    private fun `axolotlclient$removeVignette`(graphics: GuiGraphicsExtractor, entity: Entity, ci: CallbackInfo) {
+    private fun `axolotlclient$removeVignette`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         if (AxolotlClient.config().removeVignette.get()) {
             ci.cancel()
         }
@@ -385,12 +385,12 @@ abstract class InGameHudMixin {
         method = ["extractChat"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;IIILnet/minecraft/client/gui/components/ChatComponent\$DisplayMode;Z)V"
+            target = "Lnet/minecraft/client/gui/components/ChatComponent;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/gui/Font;ILnet/minecraft/client/gui/components/ChatComponent\$DisplayMode;Z)V"
         )]
     )
     private fun hideChat(
-        instance: ChatComponent, graphics: GuiGraphicsExtractor, font: Font, ticks: Int, mouseX: Int,
-        mouseY: Int, displayMode: ChatComponent.DisplayMode, changeCursorOnInsertions: Boolean
+        instance: ChatComponent, graphics: GuiGraphicsExtractor, font: Font, ticks: Int,
+        displayMode: ChatComponent.DisplayMode, changeCursorOnInsertions: Boolean
     ): Boolean {
         return !AxolotlClient.config().hideChat.get()
     }
@@ -399,10 +399,10 @@ abstract class InGameHudMixin {
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/Hud;extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"
+            target = "Lnet/minecraft/client/gui/Hud;extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
         )]
     )
-    private fun customHotbar(instance: Hud, graphics: GuiGraphicsExtractor, deltaTracker: DeltaTracker, original: Operation<Void>) {
+    private fun customHotbar(instance: Hud, graphics: GuiGraphicsExtractor, original: Operation<Void>) {
         val hud = HudManagerCommon.getInstance()!!.get(HotbarHud.ID) as HotbarHud
         if (!hud.isHidden()) {
             graphics.`br$pushMatrix`()
@@ -410,21 +410,20 @@ abstract class InGameHudMixin {
                 graphics.`br$translateMatrix`(-graphics.guiWidth() / 2f + 182 / 2f, -graphics.guiHeight() + 22f)
                 graphics.`br$translateMatrix`(hud.getRawTrueX().toFloat(), hud.getRawTrueY().toFloat())
             }
-            original.call(instance, graphics, deltaTracker)
+            original.call(instance, graphics)
             graphics.`br$popMatrix`()
         }
     }
 
     @WrapOperation(
-        method = ["extractTabList"],
+        method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;ILnet/minecraft/world/scores/Scoreboard;Lnet/minecraft/world/scores/Objective;)V"
+            target = "Lnet/minecraft/client/gui/components/PlayerTabOverlay;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
         )]
     )
     private fun translateTabOverlay(
-        instance: PlayerTabOverlay, graphics: GuiGraphicsExtractor, screenWidth: Int,
-        scoreboard: Scoreboard, displayObjective: Objective, original: Operation<Void>
+        instance: PlayerTabOverlay, graphics: GuiGraphicsExtractor, original: Operation<Void>
     ) {
         val hud = HudManagerCommon.getInstance()!!.get(PlayerTabOverlayHud.ID) as PlayerTabOverlayHud?
         if (hud != null && !hud.isHidden()) {
@@ -433,7 +432,7 @@ abstract class InGameHudMixin {
                 graphics.`br$translateMatrix`(-graphics.`br$guiWidth`() / 2f, -9f)
                 graphics.`br$translateMatrix`(hud.getRawTrueX() + hud.getTrueWidth() / 2f, hud.getRawTrueY().toFloat())
             }
-            original.call(instance, graphics, screenWidth, scoreboard, displayObjective)
+            original.call(instance, graphics)
             graphics.`br$popMatrix`()
         }
     }

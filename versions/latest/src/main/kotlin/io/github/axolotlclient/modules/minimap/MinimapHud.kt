@@ -452,10 +452,9 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		val ring = if (outlineOn) minOf(outlineWidth!!.get(), radius - 1) else 0
 		val ringColor = if (outlineOn) outlineColor!!.get().toInt() else 0xFFFFFFFF.toInt()
 		if (maskTexture != null) {
-			// Release the superseded versioned id; the close below also runs on it, which is
-			// safe (NativeImage/AbstractTexture closes are idempotent — see MinimapTexture).
+			// Release the superseded versioned id; TextureManager#release safeCloses the old
+			// handle, so we must not also close maskTexture (that would double-close).
 			mc.textureManager.release(cachedMaskId)
-			maskTexture?.close() // DynamicTexture.close() releases its NativeImage as well
 		}
 		val image = NativeImage(dim, dim, false)
 		val center = dim / 2f
@@ -477,16 +476,14 @@ class MinimapHud : BoxHudEntry(DEFAULT_SIZE, DEFAULT_SIZE, true), DynamicallyPos
 		cachedMaskId = makeMaskId(maskVersion)
 		val mask = DynamicTexture(cachedMaskId, image)
 		maskTexture = mask
-		mask.register(mc.textureManager)
-		mask.upload()
+		mask.upload(mc.textureManager)
 	}
 
 	private fun ensureRegistered() {
 		if (registered) {
 			return
 		}
-		texture.texture!!.register(mc.textureManager)
-		texture.texture!!.upload()
+		texture.texture!!.upload(mc.textureManager)
 		registered = true
 	}
 

@@ -47,7 +47,8 @@ class DynamicTexture(
     }
 
     fun upload(textureManager: TextureManager = Minecraft.getInstance().textureManager) {
-        resources.close()
+        // Let the manager own the handle: re-registering safeCloses the superseded
+        // TextureResources, so we must not close it here (that would double-close).
         resources = TextureResources.from2dImage(label, pixels)
         register(textureManager)
     }

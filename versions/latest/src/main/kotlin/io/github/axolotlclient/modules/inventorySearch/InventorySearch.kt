@@ -140,7 +140,7 @@ class InventorySearch : AbstractModule() {
 
     fun renderOverlay(
         screen: AbstractContainerScreen<*>, graphics: GuiGraphicsExtractor,
-        mouseX: Int, mouseY: Int, partialTick: Float, leftPos: Int, topPos: Int, imageWidth: Int, imageHeight: Int
+        leftPos: Int, topPos: Int, imageWidth: Int, imageHeight: Int
     ) {
         if (!active || !enabled.get() || searchField == null) {
             return

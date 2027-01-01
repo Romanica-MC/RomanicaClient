@@ -152,6 +152,9 @@ abstract class PlatformDispatchMixin {
 	 */
 	@Overwrite
 	fun `api$login`(profileId: java.util.UUID, token: String, serverId: String?) {
+		// A null serverId means a local/offline login with no remote server to join; skip
+		// joinServer explicitly rather than silently dropping the call, so the no-op is
+		// visible to reviewers instead of looking like a forgotten branch.
 		if (serverId != null) {
 			Minecraft.getInstance().services().sessionService().joinServer(profileId, token, serverId)
 		}

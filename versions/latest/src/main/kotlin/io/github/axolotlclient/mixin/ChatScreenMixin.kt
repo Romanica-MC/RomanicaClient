@@ -139,10 +139,10 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
 
     @Inject(method = ["extractRenderState"], at = [At("TAIL")])
     private fun `axolotlclient$renderExtras`(
-        graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float, ci: CallbackInfo
+        graphics: GuiGraphicsExtractor, ci: CallbackInfo
     ) {
         `axolotlclient$drawAlgebraHint`(graphics)
-        `axolotlclient$drawCopyMenu`(graphics, mouseX, mouseY)
+        `axolotlclient$drawCopyMenu`(graphics)
     }
 
     @Unique
@@ -293,7 +293,7 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
     }
 
     @Unique
-    private fun `axolotlclient$drawCopyMenu`(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+    private fun `axolotlclient$drawCopyMenu`(graphics: GuiGraphicsExtractor) {
         if (copyMenuLine == null) {
             return
         }
@@ -309,14 +309,10 @@ abstract class ChatScreenMixin private constructor(title: Component) : Screen(ti
         val labels = `axolotlclient$menuLabels`()
         for (i in labels.indices) {
             val rowY = y + MENU_PAD + i * MENU_ROW_H
-            val hovered = mouseX >= x && mouseX < x + w && mouseY >= rowY && mouseY < rowY + MENU_ROW_H
-            if (hovered) {
-                graphics.fill(x + 1, rowY, x + w - 1, rowY + MENU_ROW_H, MENU_HOVER)
-            }
             graphics.text(
                 font, labels[i], x + MENU_PAD,
                 rowY + (MENU_ROW_H - font.lineHeight) / 2,
-                if (hovered) MENU_TEXT_HOVER else MENU_TEXT, false
+                MENU_TEXT, false
             )
         }
     }

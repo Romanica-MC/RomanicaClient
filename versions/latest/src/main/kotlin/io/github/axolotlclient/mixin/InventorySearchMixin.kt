@@ -72,11 +72,10 @@ abstract class InventorySearchMixin {
 
     @Inject(method = ["extractContents"], at = [At("TAIL")])
     private fun `axolotlclient$inventorySearchOverlay`(
-        graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float, ci: CallbackInfo
+        graphics: GuiGraphicsExtractor, ci: CallbackInfo
     ) {
         InventorySearch.getInstance().renderOverlay(
-            this as AbstractContainerScreen<*>, graphics, mouseX, mouseY, partialTick,
-            leftPos, topPos, imageWidth, imageHeight
+            this as AbstractContainerScreen<*>, graphics, leftPos, topPos, imageWidth, imageHeight
         )
     }
 

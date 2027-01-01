@@ -46,7 +46,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable
 abstract class EffectsInInventoryMixin {
 
     @Inject(method = ["extractRenderState"], at = [At("HEAD")], cancellable = true)
-    private fun `axolotlclient$suppressEffectPanel`(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, ci: CallbackInfo) {
+    private fun `axolotlclient$suppressEffectPanel`(graphics: GuiGraphicsExtractor, ci: CallbackInfo) {
         if (InventoryTweaks.getInstance().suppressesEffectPanel()) {
             ci.cancel()
         }

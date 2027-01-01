@@ -23,15 +23,15 @@
 package io.github.axolotlclient.mixin
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-import net.minecraft.world.inventory.Slot
+import net.minecraft.client.gui.components.inventory.SlotWidget
 import org.spongepowered.asm.mixin.Mixin
 import org.spongepowered.asm.mixin.gen.Accessor
 
 @Mixin(AbstractContainerScreen::class)
 interface AbstractContainerScreenAccessor {
 
-    @Accessor("hoveredSlot")
-    fun getHoveredSlot(): Slot?
+    @Accessor("getHoveredSlot")
+    fun getHoveredSlot(): SlotWidget?
 
     // keep_centered (wave 5 inventory_tweaks): read back the container position the centering
     // mixin recomputes, for tests and debugging. Additive — the hoveredSlot accessor stays.
