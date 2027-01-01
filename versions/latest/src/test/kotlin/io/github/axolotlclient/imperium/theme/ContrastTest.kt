@@ -59,18 +59,31 @@ class ContrastTest {
 			"CARD_HOVER_BG" to ImperiumTheme.CARD_HOVER_BG,
 		)
 		// Composite surfaces actually painted: card over surface, row over card,
-		// sidebar layer over surface, hovered card over surface.
+		// sidebar layer over surface, hovered card over surface, plus the v4 re-skin's
+		// surfaces (translucent sidebar, active chip/nav accent tint, primary button fill).
 		val cardOverSurface = Contrast.composite(ImperiumTheme.CARD_BG, ImperiumTheme.SURFACE)
 		val rowOverCard = Contrast.composite(ImperiumTheme.ROW_BG, ImperiumTheme.CARD_BG)
 		val rowOverSurface = Contrast.composite(ImperiumTheme.ROW_BG, ImperiumTheme.SURFACE)
+		val rowHoverOverSurface = Contrast.composite(ImperiumTheme.ROW_HOVER_BG, ImperiumTheme.SURFACE)
 		val sidebarOverSurface = Contrast.composite(ImperiumTheme.LAYER, ImperiumTheme.SURFACE)
+		val fieldOverSurface = Contrast.composite(ImperiumTheme.FIELD, ImperiumTheme.SURFACE)
+		val layerOverField = Contrast.composite(ImperiumTheme.LAYER, fieldOverSurface)
+		val cardOnOverSurface = Contrast.composite(ImperiumTheme.CARD_ON_BG, ImperiumTheme.SURFACE)
+		val cardOnOverField = Contrast.composite(ImperiumTheme.CARD_ON_BG, fieldOverSurface)
+		val primaryOverSurface = Contrast.composite(ImperiumTheme.PRIMARY, ImperiumTheme.SURFACE)
 		val chipOverSurface = Contrast.composite(ImperiumTheme.CHIP, ImperiumTheme.SURFACE)
 		val cardHoverOverSurface = Contrast.composite(ImperiumTheme.CARD_HOVER_BG, ImperiumTheme.SURFACE)
 		val composites = listOf(
 			"CARD_OVER_SURFACE" to cardOverSurface,
 			"ROW_OVER_CARD" to rowOverCard,
 			"ROW_OVER_SURFACE" to rowOverSurface,
+			"ROW_HOVER_OVER_SURFACE" to rowHoverOverSurface,
 			"SIDEBAR_OVER_SURFACE" to sidebarOverSurface,
+			"FIELD_OVER_SURFACE" to fieldOverSurface,
+			"LAYER_OVER_FIELD" to layerOverField,
+			"CARD_ON_OVER_SURFACE" to cardOnOverSurface,
+			"CARD_ON_OVER_FIELD" to cardOnOverField,
+			"PRIMARY_OVER_SURFACE" to primaryOverSurface,
 			"CHIP_OVER_SURFACE" to chipOverSurface,
 			"CARD_HOVER_OVER_SURFACE" to cardHoverOverSurface,
 		)

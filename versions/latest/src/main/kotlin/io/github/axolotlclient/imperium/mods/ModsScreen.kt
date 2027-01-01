@@ -192,8 +192,9 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	}
 
 	private fun drawCard(graphics: GuiGraphicsExtractor, card: Card, y: Int, mouseX: Int, mouseY: Int) {
-		Theme.roundRect(graphics, card.x, y, card.w, card.height, Theme.CARD_BG, 6f)
-		Theme.roundOutline(graphics, card.x, y, card.w, card.height, Theme.CARD_BORDER, 6f)
+		Theme.roundRect(graphics, card.x, y + 1, card.w, card.height, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), 8f)
+		Theme.roundRect(graphics, card.x, y, card.w, card.height, Theme.CARD_BG, 8f)
+		Theme.roundOutline(graphics, card.x, y, card.w, card.height, Theme.BORDER, 8f)
 
 		val iconSize = 32
 		val iconX = card.x + 8

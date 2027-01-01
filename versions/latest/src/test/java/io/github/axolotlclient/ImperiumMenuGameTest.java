@@ -503,6 +503,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		int navAfterDown = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
 		check(navAfterDown >= 0, "Down should move sidebar focus, got " + navAfterDown);
+		// #240: capture the re-skinned sidebar focus ring over the v4 nav pill.
+		context.takeScreenshot("imperium-menu-sidebar-focus");
 
 		context.getInput().pressKey(InputConstants.KEY_RIGHT);
 		context.waitTicks(2);
@@ -1433,8 +1435,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,
@@ -1479,8 +1481,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,
