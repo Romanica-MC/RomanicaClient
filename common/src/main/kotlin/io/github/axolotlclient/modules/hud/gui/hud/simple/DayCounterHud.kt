@@ -31,11 +31,9 @@ class DayCounterHud : SimpleTextHudEntry() {
     override fun getPlaceholderValue(): String = AxoI18n.translate("daycounterhud.days", 35)
 
     override fun getValue(): String {
-        if (client.`br$getWorld`() == null) {
-            return getPlaceholderValue()
-        }
-
-        return AxoI18n.translate("daycounterhud.days", client.`br$getWorld`()!!.`br$getTimeOfDay`() / 24000)
+        val world = client.`br$getWorld`() ?: return getPlaceholderValue()
+        // World day = gametime / 24000 (ticks per in-game day).
+        return AxoI18n.translate("daycounterhud.days", world.`br$getTimeOfDay`() / TICKS_PER_DAY)
     }
 
     override fun getId(): AxoIdentifier = ID
@@ -43,5 +41,7 @@ class DayCounterHud : SimpleTextHudEntry() {
     companion object {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of(AxolotlClientCommon.MODID, "daycounterhud")
+
+        const val TICKS_PER_DAY = 24000L
     }
 }

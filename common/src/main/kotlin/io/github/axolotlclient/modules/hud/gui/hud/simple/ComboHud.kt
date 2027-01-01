@@ -68,7 +68,7 @@ class ComboHud : SimpleTextHudEntry() {
     }
 
     override fun getValue(): String {
-        if (lastTime + 2000 < Platform.getMeasuringTimeMs()) {
+        if (lastTime + COMBO_TIMEOUT_MS < Platform.getMeasuringTimeMs()) {
             count = 0
         }
         if (count == 0) {
@@ -85,5 +85,8 @@ class ComboHud : SimpleTextHudEntry() {
     companion object {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "combohud")
+
+        /** Resets the combo after this long with no hit. */
+        const val COMBO_TIMEOUT_MS = 2000L
     }
 }

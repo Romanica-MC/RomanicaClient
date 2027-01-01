@@ -31,8 +31,11 @@ import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
 import io.github.axolotlclient.bridge.events.Events
+import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -41,104 +44,187 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>License: GPL-3.0</p>
  */
 class TPSHud : SimpleTextHudEntry() {
-    private var lastTick = -1L
-    private var lastUpdate = -1L
-    private var tps = -1.0
+	private val showInSingleplayer = BooleanOption("show_in_singleplayer", false)
+	// ADAPTIVE COLOUR TIERS (Alpine parity M2): green when healthy, degrading through
+	// yellow and orange to red as the server struggles. When disabled (or while the
+	// first sample is still pending) the module's regular text colour option applies.
+	// The tier thresholds follow the Alpine profile's four colour settings (M6).
+	private val adaptiveColor = BooleanOption("adaptivecolor", true)
+	private val highTpsColor = ColorOption("high_tps_color", Color(53, 219, 103).immutable())
+	private val mediumTpsColor = ColorOption("medium_tps_color", Color(232, 197, 99).immutable())
+	private val lowTpsColor = ColorOption("low_tps_color", Color(234, 164, 100).immutable())
+	private val criticalTpsColor = ColorOption("critical_tps_color", Color(191, 34, 34).immutable())
 
-    // ADAPTIVE COLOUR TIERS (Alpine parity M2): green when healthy, degrading through
-    // yellow and orange to red as the server struggles. When disabled (or while the
-    // first sample is still pending) the module's regular text colour option applies.
-    // The tier thresholds follow the Alpine profile's four colour settings (M6).
-    private val adaptiveColor = BooleanOption("adaptivecolor", true)
-    private val showInSingleplayer = BooleanOption("tpshud.show_in_singleplayer", false)
-    private val highTpsColor = ColorOption("high_tps_color", Color(53, 219, 103).immutable())
-    private val mediumTpsColor = ColorOption("medium_tps_color", Color(232, 197, 99).immutable())
-    private val lowTpsColor = ColorOption("low_tps_color", Color(234, 164, 100).immutable())
-    private val criticalTpsColor = ColorOption("critical_tps_color", Color(191, 34, 34).immutable())
+	private val window = TpsWindow(TpsEstimator.WINDOW_SIZE)
+	private var tps = -1.0
 
-    override fun init() {
-        Events.UPDATE_TIME.register(
-            Consumer { ticks: Long ->
-                if (lastTick < 0) {
-                    lastTick = ticks
-                    lastUpdate = System.nanoTime()
-                    return@Consumer
-                }
+	override fun init() {
+		Events.UPDATE_TIME.register(
+			Consumer { ticks: Long ->
+				val estimate = window.onTimeUpdate(ticks, System.nanoTime())
+				if (estimate >= 0.0) {
+					tps = estimate
+				}
+			}
+		)
+	}
 
-                val time = System.nanoTime()
-                // In nanoseconds, so 1000000000 in a second
-                // Or 1000000 in a millisecond
-                val elapsedMilli = (time - lastUpdate) / 1000000.0
-                val passedTicks = (ticks - lastTick).toInt()
-                val estimate = estimateTps(elapsedMilli, passedTicks)
-                if (estimate >= 0) {
-                    tps = estimate
-                }
+	override fun getId(): AxoIdentifier = ID
 
-                lastTick = ticks
-                lastUpdate = time
-            }
-        )
-    }
+	override fun getValue(): String {
+		if (tps < 0) {
+			return "--"
+		}
+		return FORMATTER.format(tps)
+	}
 
-    override fun getId(): AxoIdentifier = ID
+	override fun getPlaceholderValue(): String = "20.0"
 
-    override fun getValue(): String {
-        if (tps < 0) {
-            return "--"
-        }
-        return FORMATTER.format(tps)
-    }
+	override fun getLabel(): String = "TPS"
 
-    override fun getPlaceholderValue(): String = "20.00"
+	override fun getTextColor(): Color {
+		if (!adaptiveColor.get() || tps < 0) {
+			return super.getTextColor()
+		}
+		return when (TpsEstimator.tpsTier(tps)) {
+			TpsTier.HIGH -> highTpsColor.get()
+			TpsTier.MEDIUM -> mediumTpsColor.get()
+			TpsTier.LOW -> lowTpsColor.get()
+			TpsTier.CRITICAL -> criticalTpsColor.get()
+		}
+	}
 
-    override fun getLabel(): String = "TPS"
+	override fun render(ctx: AxoRenderContext, delta: Float) {
+		if (!showInSingleplayer.get() && client.`br$isLocalServer`()) {
+			return
+		}
+		super.render(ctx, delta)
+	}
 
-    override fun render(ctx: io.github.axolotlclient.bridge.render.AxoRenderContext, delta: Float) {
-        if (!showInSingleplayer.get() && client.`br$isLocalServer`()) {
-            return
-        }
-        super.render(ctx, delta)
-    }
+	override fun getConfigurationOptions(): MutableList<Option<*>> {
+		val options = super.getConfigurationOptions()
+		options.add(showInSingleplayer)
+		options.add(adaptiveColor)
+		options.add(highTpsColor)
+		options.add(mediumTpsColor)
+		options.add(lowTpsColor)
+		options.add(criticalTpsColor)
+		return options
+	}
 
-    override fun getTextColor(): Color {
-        if (!adaptiveColor.get() || tps < 0) {
-            return super.getTextColor()
-        }
-        if (tps >= 18.0) {
-            return highTpsColor.get()
-        }
-        if (tps >= 15.0) {
-            return mediumTpsColor.get()
-        }
-        if (tps >= 12.0) {
-            return lowTpsColor.get()
-        }
-        return criticalTpsColor.get()
-    }
+	companion object {
+		const val WINDOW_SIZE = TpsEstimator.WINDOW_SIZE
+		const val MIN_PACKETS_FOR_ESTIMATE = TpsEstimator.MIN_PACKETS_FOR_ESTIMATE
 
-    override fun getConfigurationOptions(): MutableList<Option<*>> {
-        val options = super.getConfigurationOptions()
-        options.add(adaptiveColor)
-        options.add(showInSingleplayer)
-        options.add(highTpsColor)
-        options.add(mediumTpsColor)
-        options.add(lowTpsColor)
-        options.add(criticalTpsColor)
-        return options
-    }
+		@JvmField
+		val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "tpshud")
+		private val FORMATTER: NumberFormat = DecimalFormat("#0.0")
 
-    companion object {
-        @JvmField
-        val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "tpshud")
-        private val FORMATTER: NumberFormat = DecimalFormat("#0.00")
+		/** Pure TPS estimate from a single delta (kept for compatibility). */
+		@JvmStatic
+		fun estimateTps(passedTicks: Int, elapsedMilli: Double): Double =
+			TpsEstimator.estimateTps(passedTicks, elapsedMilli)
 
-        /** Pure TPS estimate from a world-time packet window (spec #5): 20 * deltaTicks / deltaSeconds, clamped to [0, 20]. */
-        @JvmStatic
-        fun estimateTps(elapsedMilli: Double, passedTicks: Int): Double {
-            if (passedTicks <= 0 || elapsedMilli <= 0.0) return -1.0
-            val mspt = elapsedMilli / passedTicks
-            return Math.min(1000.0 / mspt, 20.0)
-        }
-    }
+		/** Pure TPS estimate over a rolling window of packet deltas. */
+		@JvmStatic
+		fun estimateTpsWindow(samples: List<TpsSample>): Double =
+			TpsEstimator.estimateTpsWindow(samples)
+
+		@JvmStatic
+		fun clampTps(value: Double): Double = TpsEstimator.clampTps(value)
+
+		@JvmStatic
+		fun tpsTier(tps: Double): TpsTier = TpsEstimator.tpsTier(tps)
+	}
+}
+
+data class TpsSample(val passedTicks: Int, val elapsedMilli: Double)
+
+enum class TpsTier { HIGH, MEDIUM, LOW, CRITICAL }
+
+/** Pure TPS calculation helpers with no Minecraft dependencies. */
+object TpsEstimator {
+	const val WINDOW_SIZE = 5
+	const val MIN_PACKETS_FOR_ESTIMATE = 2
+
+	/** Pure TPS estimate from a single delta. */
+	@JvmStatic
+	fun estimateTps(passedTicks: Int, elapsedMilli: Double): Double {
+		if (passedTicks <= 0 || elapsedMilli <= 0.0) return -1.0
+		return clampTps(passedTicks * 1000.0 / elapsedMilli)
+	}
+
+	/** Pure TPS estimate over a rolling window of packet deltas. */
+	@JvmStatic
+	fun estimateTpsWindow(samples: List<TpsSample>): Double {
+		if (samples.isEmpty()) return -1.0
+		var totalTicks = 0
+		var totalMillis = 0.0
+		for (s in samples) {
+			if (s.passedTicks <= 0 || s.elapsedMilli <= 0.0) continue
+			totalTicks += s.passedTicks
+			totalMillis += s.elapsedMilli
+		}
+		if (totalTicks <= 0 || totalMillis <= 0.0) return -1.0
+		return clampTps(totalTicks * 1000.0 / totalMillis)
+	}
+
+	@JvmStatic
+	fun clampTps(value: Double): Double = min(20.0, max(0.0, value))
+
+	@JvmStatic
+	fun tpsTier(tps: Double): TpsTier {
+		if (tps >= 19.5) return TpsTier.HIGH
+		if (tps >= 17.0) return TpsTier.MEDIUM
+		if (tps >= 14.0) return TpsTier.LOW
+		return TpsTier.CRITICAL
+	}
+}
+
+/**
+ * Rolling TPS estimator over world-time update packets. The first packet establishes
+ * a baseline; the second yields the first estimate. Keeps at most [maxSamples] deltas.
+ */
+class TpsWindow(private val maxSamples: Int = TpsEstimator.WINDOW_SIZE) {
+	private val samples = ArrayDeque<TpsSample>()
+	private var packetsReceived = 0
+	private var lastTick = -1L
+	private var lastUpdateNano = -1L
+
+	/** Feed a world-time packet. Returns current TPS estimate or -1 if not enough data. */
+	fun onTimeUpdate(ticks: Long, nowNano: Long): Double {
+		if (lastTick < 0) {
+			lastTick = ticks
+			lastUpdateNano = nowNano
+			packetsReceived = 1
+			return -1.0
+		}
+
+		val elapsedMilli = (nowNano - lastUpdateNano) / 1_000_000.0
+		val passedTicks = (ticks - lastTick).toInt()
+		lastTick = ticks
+		lastUpdateNano = nowNano
+		packetsReceived++
+
+		if (passedTicks > 0 && elapsedMilli > 0.0) {
+			samples.addLast(TpsSample(passedTicks, elapsedMilli))
+			while (samples.size > maxSamples) {
+				samples.removeFirst()
+			}
+		}
+
+		if (packetsReceived < TpsEstimator.MIN_PACKETS_FOR_ESTIMATE) return -1.0
+		return TpsEstimator.estimateTpsWindow(samples.toList())
+	}
+
+	fun packetsReceived(): Int = packetsReceived
+
+	fun samples(): List<TpsSample> = samples.toList()
+
+	fun reset() {
+		samples.clear()
+		packetsReceived = 0
+		lastTick = -1L
+		lastUpdateNano = -1L
+	}
 }

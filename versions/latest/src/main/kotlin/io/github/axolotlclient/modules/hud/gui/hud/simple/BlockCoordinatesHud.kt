@@ -62,7 +62,7 @@ class BlockCoordinatesHud : SimpleTextHudEntry(75, 13, true) {
 
         val hit = mc.hitResult
         if (hit == null || hit.type != HitResult.Type.BLOCK || hit !is BlockHitResult) {
-            return "-"
+            return "None"
         }
 
         val pos = hit.blockPos

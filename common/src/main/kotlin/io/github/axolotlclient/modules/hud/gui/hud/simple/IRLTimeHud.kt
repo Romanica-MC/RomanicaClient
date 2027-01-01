@@ -28,7 +28,8 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
-import io.github.axolotlclient.AxolotlClientConfig.impl.options.StringOption
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.EnumOption
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
 
@@ -39,54 +40,40 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>License: GPL-3.0</p>
  */
 class IRLTimeHud : SimpleTextHudEntry() {
-    // https://docs.oracle.com/javase/8/docs/api/java/time/format/DateTimeFormatter.html
-    private var formatter: DateTimeFormatter? = null
-    private var error = false
+    private val format: EnumOption<IrlTimeFormat> =
+        EnumOption("irltimehud.format", IrlTimeFormat::class.java, IrlTimeFormat.H24_SECONDS)
+    private val showDate: BooleanOption = BooleanOption("irltimehud.show_date", false)
 
-    private val format: StringOption = StringOption(
-        "dateformat",
-        "HH:mm:ss",
-        { value: String -> updateDateTimeFormatter(value) }
-    )
+    private var cachedFormatter: DateTimeFormatter? = null
+    private var cachedFormat: IrlTimeFormat? = null
+    private var cachedShowDate: Boolean? = null
 
     override fun getId(): AxoIdentifier = ID
-
-    private fun updateDateTimeFormatter(value: String) {
-        try {
-            formatter = DateTimeFormatter.ofPattern(value)
-            error = false
-        } catch (e: Exception) {
-            error = true
-            formatter = null
-        }
-    }
 
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(format)
+        options.add(showDate)
         return options
     }
 
-    override fun getValue(): String {
-        if (error) {
-            return "Error Compiling!"
-        }
-        if (formatter == null) {
-            updateDateTimeFormatter(format.get())
-            return getPlaceholderValue()
-        }
-        return formatter!!.format(ZonedDateTime.now())
-    }
+    override fun getValue(): String = currentFormatter().format(ZonedDateTime.now())
 
-    override fun getPlaceholderValue(): String {
-        if (error) {
-            return "Error Compiling!"
+    override fun getPlaceholderValue(): String =
+        currentFormatter().format(LocalDateTime.of(2020, Month.AUGUST, 22, 14, 28, 32, 1595135))
+
+    private fun currentFormatter(): DateTimeFormatter {
+        val f = format.get()
+        val d = showDate.get()
+        val cached = cachedFormatter
+        if (cached == null || cachedFormat != f || cachedShowDate != d) {
+            val built = f.formatter(d)
+            cachedFormat = f
+            cachedShowDate = d
+            cachedFormatter = built
+            return built
         }
-        if (formatter == null) {
-            updateDateTimeFormatter(format.get())
-            return getPlaceholderValue()
-        }
-        return formatter!!.format(LocalDateTime.of(2020, Month.AUGUST, 22, 14, 28, 32, 1595135))
+        return cached
     }
 
     companion object {

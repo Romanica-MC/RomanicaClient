@@ -71,25 +71,41 @@ class PlaytimeHud : SimpleTextHudEntry() {
         return options
     }
 
-    enum class TimeFormat(private val padHours: Boolean, private val placeholder: String) {
-        HH_MM_SS(true, "00:07:24"),
-        H_MM_SS(false, "0:07:24"),
-        MM_SS(false, "07:24");
+    enum class TimeFormat(private val placeholder: String) {
+        /** Spec #5: `1h 23m` */
+        H_M("1h 23m"),
+        /** Spec #5: `01:23:45` */
+        HH_MM_SS("01:23:45"),
+        /** Spec #5: `83m` */
+        MINUTES("83m"),
+        // Legacy values kept so existing configs deserialize.
+        H_MM_SS("0:07:24"),
+        MM_SS("07:24");
 
         fun placeholder(): String = placeholder
 
-        fun formatted(millis: Long): String {
-            val totalSeconds = millis / 1000
+        fun formatted(millis: Long): String = formatMillis(millis)
+
+        override fun toString(): String = "playtimehud.format." + name.lowercase(java.util.Locale.ROOT)
+
+        private fun formatMillis(millis: Long): String {
+            val totalSeconds = millis.coerceAtLeast(0) / 1000
             val hours = totalSeconds / 3600
             val minutes = (totalSeconds % 3600) / 60
             val seconds = totalSeconds % 60
-            if (this == MM_SS) {
-                return String.format(java.util.Locale.ROOT, "%02d:%02d", hours * 60 + minutes, seconds)
+            return when (this) {
+                H_M -> if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+                HH_MM_SS -> String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", hours, minutes, seconds)
+                MINUTES -> "${hours * 60 + minutes}m"
+                H_MM_SS -> String.format(java.util.Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+                MM_SS -> String.format(java.util.Locale.ROOT, "%02d:%02d", hours * 60 + minutes, seconds)
             }
-            return String.format(java.util.Locale.ROOT, (if (padHours) "%02d" else "%d") + ":%02d:%02d", hours, minutes, seconds)
         }
 
-        override fun toString(): String = "playtimehud.format." + name.lowercase(java.util.Locale.ROOT)
+        companion object {
+            @JvmStatic
+            fun format(millis: Long, format: TimeFormat): String = format.formatMillis(millis)
+        }
     }
 
     companion object {

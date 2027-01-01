@@ -22,6 +22,8 @@
 
 package io.github.axolotlclient.modules.hud.gui.hud.simple
 
+import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.bridge.AxoMinecraftClient
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
@@ -33,13 +35,69 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>License: GPL-3.0</p>
  */
 class FPSHud : SimpleTextHudEntry() {
+    private val showMinMax = BooleanOption("fpshud.show_min_max", false)
+
+    private val windowSeconds = 5
+    private val samples = IntArray(windowSeconds)
+    private var sampleCount = 0
+    private var sampleIndex = 0
+    private var ticks = 0
+
+    private var displayFps = 0
+    private var cachedShowMinMax = false
+    private var cachedValue = "0 FPS"
+
     override fun getId(): AxoIdentifier = ID
 
-    override fun getValue(): String = AxoMinecraftClient.getCurrentFps().toString()
+    override fun tickable(): Boolean = true
 
-    override fun getPlaceholderValue(): String = "60"
+    override fun tick() {
+        ticks++
+        if (ticks < 20 && sampleCount > 0) {
+            return
+        }
+        ticks = 0
+        val fps = AxoMinecraftClient.getCurrentFps()
+        displayFps = fps
+        samples[sampleIndex] = fps
+        sampleIndex = (sampleIndex + 1) % windowSeconds
+        if (sampleCount < windowSeconds) {
+            sampleCount++
+        }
+        cachedShowMinMax = showMinMax.get()
+        cachedValue = FpsFormatter.format(displayFps, samples, sampleCount, cachedShowMinMax)
+    }
 
-    override fun getLabel(): String = "FPS"
+    override fun getValue(): String {
+        if (sampleCount == 0) {
+            // First render before first tick sample.
+            val fps = AxoMinecraftClient.getCurrentFps()
+            displayFps = fps
+            samples[0] = fps
+            sampleIndex = 1
+            sampleCount = 1
+            cachedShowMinMax = showMinMax.get()
+            cachedValue = FpsFormatter.format(displayFps, samples, sampleCount, cachedShowMinMax)
+            return cachedValue
+        }
+        val wantMinMax = showMinMax.get()
+        if (wantMinMax != cachedShowMinMax) {
+            cachedShowMinMax = wantMinMax
+            cachedValue = FpsFormatter.format(displayFps, samples, sampleCount, wantMinMax)
+        }
+        return cachedValue
+    }
+
+    override fun getPlaceholderValue(): String =
+        if (showMinMax.get()) "60 FPS (58 1% low / 120 max)" else "60 FPS"
+
+    override fun getLabel(): String = ""
+
+    override fun getConfigurationOptions(): MutableList<Option<*>> {
+        val options = super.getConfigurationOptions()
+        options.add(showMinMax)
+        return options
+    }
 
     companion object {
         @JvmField

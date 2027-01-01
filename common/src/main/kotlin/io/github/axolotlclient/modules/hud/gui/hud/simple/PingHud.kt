@@ -23,7 +23,9 @@
 package io.github.axolotlclient.modules.hud.gui.hud.simple
 
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
+import io.github.axolotlclient.AxolotlClientConfig.api.util.Color
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.ColorOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.PlatformDispatch
 import io.github.axolotlclient.bridge.render.AxoRenderContext
@@ -41,8 +43,13 @@ import org.apache.commons.lang3.mutable.MutableInt
 
 // TODO: figure out how to implement this logic without exposing everything to bridge
 class PingHud : SimpleTextHudEntry() {
-    private val refreshDelay = IntegerOption("refreshTime", 4, 1, 15)
+    private val refreshDelay = IntegerOption("refreshTime", 1, 1, 15)
     private val hideInSingleplayer = BooleanOption("pinghud.hide_in_singleplayer", true)
+    private val colorTiers = BooleanOption("pinghud.color_tiers", false)
+    private val lowPingColor = ColorOption("pinghud.low_color", Color(0xFF55FF55.toInt()))
+    private val mediumPingColor = ColorOption("pinghud.medium_color", Color(0xFFFFFF55.toInt()))
+    private val highPingColor = ColorOption("pinghud.high_color", Color(0xFFFFAA00.toInt()))
+    private val veryHighPingColor = ColorOption("pinghud.very_high_color", Color(0xFFFF5555.toInt()))
     private val currentServerPing = MutableInt()
     private var second = 0
 
@@ -65,14 +72,32 @@ class PingHud : SimpleTextHudEntry() {
         val options = super.getConfigurationOptions()
         options.add(refreshDelay)
         options.add(hideInSingleplayer)
+        options.add(colorTiers)
+        options.add(lowPingColor)
+        options.add(mediumPingColor)
+        options.add(highPingColor)
+        options.add(veryHighPingColor)
         return options
     }
 
-    override fun getValue(): String = currentServerPing.getValue().toString()
+    override fun getValue(): String = "Ping: ${currentServerPing.getValue()} ms"
 
-    override fun getPlaceholderValue(): String = "68"
+    override fun getPlaceholderValue(): String = "Ping: 42 ms"
 
-    override fun getLabel(): String = "ms"
+    override fun getLabel(): String = ""
+
+    override fun getTextColor(): Color {
+        if (!colorTiers.get()) {
+            return super.getTextColor()
+        }
+        return PingTier.color(
+            currentServerPing.getValue(),
+            lowPingColor.get(),
+            mediumPingColor.get(),
+            highPingColor.get(),
+            veryHighPingColor.get(),
+        )
+    }
 
     override fun render(ctx: AxoRenderContext, delta: Float) {
         if (hideInSingleplayer.get() && client.`br$isLocalServer`()) {

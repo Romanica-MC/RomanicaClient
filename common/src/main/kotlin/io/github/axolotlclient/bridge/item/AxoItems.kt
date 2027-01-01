@@ -142,5 +142,9 @@ class AxoItems {
 		@RequiresImpl
 		@JvmField
 		val OBSIDIAN: AxoItem = BridgeUtil.noImplValue()
+
+		@RequiresImpl
+		@JvmField
+		val CRYING_OBSIDIAN: AxoItem = BridgeUtil.noImplValue()
 	}
 }
