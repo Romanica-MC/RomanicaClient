@@ -392,7 +392,7 @@
 	"imperium.menu.category.automation": "Automatisierung",
 	"imperium.hud_editor.title": "HUD-EDITOR",
 	"imperium.hud_editor.hint": "Ziehen zum Verschieben - Ecken ändern die Größe - Rechtsklick öffnet die Konfiguration",
-	"imperium.hud_editor.picker.title": "Element hinzuf�gen",
+	"imperium.hud_editor.picker.title": "Element hinzufügen",
 	"imperium.hud_editor.picker.custom": "Eigener Text",
 	"imperium.hud_editor.picker.hidden": "Ausgeblendete Elemente",
 	"imperium.hud_editor.picker.empty": "Nichts ausgeblendet",
