@@ -43,7 +43,7 @@ import kotlin.math.min
  *
  * <p>License: GPL-3.0</p>
  */
-class TPSHud : SimpleTextHudEntry(true) {
+class TPSHud : SimpleTextHudEntry() {
 	private val showInSingleplayer = BooleanOption("show_in_singleplayer", false)
 	// ADAPTIVE COLOUR TIERS (Alpine parity M2): green when healthy, degrading through
 	// yellow and orange to red as the server struggles. When disabled (or while the

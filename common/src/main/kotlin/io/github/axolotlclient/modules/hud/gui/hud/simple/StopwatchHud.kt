@@ -35,7 +35,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>Shows `mm:ss.SS` while under an hour, `h:mm:ss` after. It keeps running across
  * world changes and is driven by `System.nanoTime`, not ticks.</p>
  */
-class StopwatchHud : SimpleTextHudEntry(true) {
+class StopwatchHud : SimpleTextHudEntry() {
     /** Monotonic start of the current run; negative when the stopwatch is stopped. */
     private var startNanos = -1L
 

@@ -39,7 +39,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class IRLTimeHud : SimpleTextHudEntry(true) {
+class IRLTimeHud : SimpleTextHudEntry() {
     private val format: EnumOption<IrlTimeFormat> =
         EnumOption("irltimehud.format", IrlTimeFormat::class.java, IrlTimeFormat.H24_SECONDS)
     private val showDate: BooleanOption = BooleanOption("irltimehud.show_date", false)

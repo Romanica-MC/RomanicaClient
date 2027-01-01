@@ -39,7 +39,7 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class SpeedHud : SimpleTextHudEntry(true) {
+class SpeedHud : SimpleTextHudEntry() {
 	private val includeVerticalSpeed = BooleanOption("include_vertical_speed", false)
 	private val unit: EnumOption<SpeedUnit> = EnumOption("speedhud.unit", SpeedUnit::class.java, SpeedUnit.BPS)
 
