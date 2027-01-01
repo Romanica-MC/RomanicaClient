@@ -26,6 +26,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.imperium.emotes.EmoteDispatch
+import io.github.axolotlclient.imperium.grants.PurchaseGrantReceiver
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
@@ -49,6 +50,9 @@ import net.minecraft.resources.Identifier
  *  - `imperiumclient:cooldowns`:
  *    `{"cooldowns":[{"id":..,"name":..,"totalMs":..,"remainingMs":..},..]}` — replace
  *    semantics, entries expire lazily, drives [ServerCooldownsRegistry] and the cooldowns HUD.
+ *  - `imperiumclient:grant` (docs/purchase-grants.md, proposed — plugin channel pending):
+ *    `{"type":"grant","id":"<unique>","item":"<display name>"}` — de-duped by `id`, shows a
+ *    "your purchase arrived" toast, reset on disconnect; drives [PurchaseGrantReceiver].
  */
 object ImperiumChannels {
 
@@ -76,6 +80,7 @@ object ImperiumChannels {
 	private val LEGION = CustomPacketPayload.Type<ChannelPayload>(id("legion"))
 	private val BOOSTS = CustomPacketPayload.Type<ChannelPayload>(id("boosts"))
 	private val COOLDOWNS = CustomPacketPayload.Type<ChannelPayload>(id("cooldowns"))
+	private val GRANT = CustomPacketPayload.Type<ChannelPayload>(id(PurchaseGrantReceiver.CHANNEL_PATH))
 
 	private var initialized = false
 
@@ -90,6 +95,7 @@ object ImperiumChannels {
 		PayloadTypeRegistry.clientboundPlay().register(LEGION, ChannelPayload.codec("legion"))
 		PayloadTypeRegistry.clientboundPlay().register(BOOSTS, ChannelPayload.codec("boosts"))
 		PayloadTypeRegistry.clientboundPlay().register(COOLDOWNS, ChannelPayload.codec("cooldowns"))
+		PayloadTypeRegistry.clientboundPlay().register(GRANT, ChannelPayload.codec(PurchaseGrantReceiver.CHANNEL_PATH))
 
 		ClientPlayNetworking.registerGlobalReceiver(LEGION) { payload, ctx ->
 			ctx.client().execute(Runnable { applyLegion(payload.json()) })
@@ -100,11 +106,14 @@ object ImperiumChannels {
 		ClientPlayNetworking.registerGlobalReceiver(COOLDOWNS) { payload, ctx ->
 			ctx.client().execute(Runnable { applyCooldowns(payload.json()) })
 		}
+		ClientPlayNetworking.registerGlobalReceiver(GRANT) { payload, ctx ->
+			ctx.client().execute(Runnable { applyGrant(payload.json()) })
+		}
 
 		// Session state resets with the connection (same hooks ImperiumIntegration uses).
 		ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> handleDisconnect() }
 
-		AxolotlClientCommon.getInstance().logger.info("Romanica data channels ready (legion/boosts/cooldowns)")
+		AxolotlClientCommon.getInstance().logger.info("Romanica data channels ready (legion/boosts/cooldowns/grant)")
 	}
 
 	/**
@@ -118,6 +127,7 @@ object ImperiumChannels {
 		BoostRegistry.clear()
 		ServerCooldownsRegistry.clear()
 		EmoteDispatch.reset()
+		PurchaseGrantReceiver.reset()
 	}
 
 	private fun id(path: String): Identifier = Identifier.fromNamespaceAndPath(NAMESPACE, path)
@@ -215,6 +225,21 @@ object ImperiumChannels {
 			}
 		}
 		ServerCooldownsRegistry.put(entries, now)
+	}
+
+	/**
+	 * A purchase-grant delivery (proposed shape, docs/purchase-grants.md): parse + de-dup by id,
+	 * then show the "your purchase arrived" toast for a new grant. Malformed/duplicate payloads
+	 * are ignored (never throws).
+	 */
+	@JvmStatic
+	fun applyGrant(json: String) {
+		try {
+			val grant = PurchaseGrantReceiver.accept(json) ?: return
+			PurchaseGrantReceiver.show(grant)
+		} catch (e: Exception) {
+			AxolotlClientCommon.getInstance().logger.warn("Dropped malformed grant packet", e)
+		}
 	}
 
 }

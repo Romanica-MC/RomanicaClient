@@ -467,6 +467,8 @@
 	"imperium.theme.active": "Activo",
 	"imperium.toast.enabled": "Activado",
 	"imperium.toast.disabled": "Desactivado",
+	"imperium.grant.toast.title": "Tu compra ha llegado",
+	"imperium.grant.toast.body": "%s — abre Cuenta para verlo",
 	"imperium.mods.tag.core": "Core",
 	"imperium.mods.tag.rendering": "Rendering",
 	"imperium.mods.tag.utility": "Utility",

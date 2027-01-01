@@ -394,6 +394,8 @@
 	"imperium.social.hint": "Social features are coming soon, available when the Romanica social API exists.",
 	"imperium.toast.enabled": "Enabled",
 	"imperium.toast.disabled": "Disabled",
+	"imperium.grant.toast.title": "Your purchase arrived",
+	"imperium.grant.toast.body": "%s — open Account to view it",
 	"imperium.mods.tag.core": "Core",
 	"imperium.mods.tag.rendering": "Rendering",
 	"imperium.mods.tag.utility": "Utility",
