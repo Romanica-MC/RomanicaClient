@@ -917,7 +917,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 						.GET()
 						.build()
 					val response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString())
-					playerCount = parsePlayerCount(response.body())
+					playerCount = TitleStatus.playerCountLine(response.body())
 				} catch (e: Exception) {
 					// offline / slow / malformed: the play button simply carries no count
 					playerCount = null
@@ -927,16 +927,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		/** Reads players.online / players.max out of the status JSON without a JSON dependency. */
 		@JvmStatic
-		fun parsePlayerCount(body: String): String? {
-			val online = regexGroup(body, """"online"\s*:\s*(\d+)""") ?: return null
-			val max = regexGroup(body, """"max"\s*:\s*(\d+)""")
-			return if (max == null) online else "$online / $max"
-		}
-
-		private fun regexGroup(body: String, pattern: String): String? {
-			val m = java.util.regex.Pattern.compile(pattern).matcher(body)
-			return if (m.find()) m.group(1) else null
-		}
+		fun parsePlayerCount(body: String): String? = TitleStatus.playerCountLine(body)
 	}
 }
 
