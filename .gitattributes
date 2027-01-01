@@ -25,6 +25,7 @@ gradlew         text    eol=lf
 *.ear           binary
 *.jar           binary
 *.jks           binary
+*.jpg           binary
 *.png           binary
 *.so            binary
 *.war           binary

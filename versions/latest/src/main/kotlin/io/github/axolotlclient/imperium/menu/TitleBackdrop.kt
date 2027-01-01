@@ -32,9 +32,10 @@ import kotlin.math.min
  * used here, so the layout and blending are unit-testable without launching the game
  * ([TitleBackdropTest]).
  *
- * There is no background image: the repo's only art is the emblem, and no panorama asset may
- * be copied from another client. The sky is therefore generated in code, once per window size,
- * and cached by the title screen ([Frame]).
+ * The Romanica key art (issue #174, [TitleArt]) draws over this generated sky when it loads;
+ * the generated sky remains as the fallback. The cover-crop math ([coverCrop]) keeps the art
+ * filling the window without stretching or letterboxing. No asset from another client is
+ * used. The generated frame is computed once per window size and cached ([Frame]).
  */
 object TitleBackdrop {
 
@@ -193,6 +194,42 @@ object TitleBackdrop {
 		val top = (columnTop - COLUMN_PAD_Y).coerceIn(0, limit)
 		val bottom = (columnBottom + COLUMN_PAD_Y).coerceIn(top, limit)
 		return Rect(x, top, w, bottom - top)
+	}
+
+	// ── key art (issue #174) ───────────────────────────────────────────────────────────────
+
+	/**
+	 * The art's own baked-in wordmark and its busy foreground clutter (helmet, scrolls,
+	 * shield) sit below this fraction of its height; the cover crop only samples the
+	 * sky-and-fortress band above it, so the title screen's own crisp wordmark stays the
+	 * only one on screen.
+	 */
+	const val ART_USABLE_BOTTOM = 0.58f
+
+	/**
+	 * The source-rectangle crop that fills a [width]×[height] window with the key art
+	 * ([artWidth]×[artHeight]) the way CSS `object-fit: cover` does: scale to cover, never
+	 * stretch, and crop the overflow — but only from the usable band above the art's baked-in
+	 * wordmark, centred in both axes. Returns null when a dimension is not positive, or a
+	 * degenerate window would sample below one source pixel.
+	 */
+	fun coverCrop(width: Int, height: Int, artWidth: Int, artHeight: Int): Rect? {
+		if (width <= 0 || height <= 0 || artWidth <= 0 || artHeight <= 0) return null
+		val bandH = max(1, (artHeight * ART_USABLE_BOTTOM).toInt())
+		val scale = max(width.toDouble() / artWidth, height.toDouble() / bandH)
+		var cropW = width / scale
+		var cropH = height / scale
+		if (cropW < 1.0 || cropH < 1.0) return null
+		// rounding must never push the crop outside the band
+		cropW = cropW.coerceAtMost(artWidth.toDouble())
+		cropH = cropH.coerceAtMost(bandH.toDouble())
+		// Integral source coordinates, rounded: the art is photographic, a half-pixel sample
+		// would blur it, and truncation would drift the centre by a pixel.
+		val w0 = Math.round(cropW).toInt().coerceIn(1, artWidth)
+		val h0 = Math.round(cropH).toInt().coerceIn(1, bandH)
+		val x0 = Math.round((artWidth - w0) / 2.0).toInt().coerceIn(0, artWidth - w0)
+		val y0 = Math.round((bandH - h0) / 2.0).toInt().coerceIn(0, bandH - h0)
+		return Rect(x0, y0, w0, h0)
 	}
 
 	// ── frame ──────────────────────────────────────────────────────────────────────────────
