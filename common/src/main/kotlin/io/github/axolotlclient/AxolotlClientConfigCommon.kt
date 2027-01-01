@@ -491,6 +491,35 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val optimizeEntityCollisions = BooleanOption("optimize_entity_collisions", false)
 
+    // --- GitHub issue #191: block & block-entity render optimizations (performance) ---
+    // Signs: the lettering submitted by the sign renderer (the wood is chunk-meshed).
+    // hide_sign_text drops all lettering/glow; hide_off_screen_sign_text culls lettering
+    // outside the camera frustum; disable_sign_text_glow draws glowing text as ordinary
+    // coloured text; disable_sign_text_outline drops the outline; sign_render_distance is
+    // a second sign-only distance rule (0 = off), the stricter of it and
+    // text_render_distance applies to sign text.
+    @JvmField
+    val hideSignText = BooleanOption("hide_sign_text", false)
+    @JvmField
+    val hideOffScreenSignText = BooleanOption("hide_off_screen_sign_text", false)
+    @JvmField
+    val disableSignTextGlow = BooleanOption("disable_sign_text_glow", false)
+    @JvmField
+    val disableSignTextOutline = BooleanOption("disable_sign_text_outline", false)
+    @JvmField
+    val signRenderDistance = IntegerOption("sign_render_distance", 0, 0, 128)
+    // Chests (normal, trapped, ender): a chest that is not fully open renders with the
+    // static shut lid pose.
+    @JvmField
+    val optimizeChests = BooleanOption("optimize_chests", false)
+    // Fluids and placed hopper blocks are chunk-compiled, so toggling these re-meshes the
+    // world (same hook as the farming render-hides).
+    @JvmField
+    val hideWater = BooleanOption("hide_water", false) { onFarmingRenderHidesChanged() }
+    @JvmField
+    val hideLava = BooleanOption("hide_lava", false) { onFarmingRenderHidesChanged() }
+    // --- end GitHub issue #191 ---
+
     @JvmField
     val compactChat = BooleanOption("compact_chat", false)
 
@@ -820,6 +849,10 @@ abstract class AxolotlClientConfigCommon {
             hideHolograms, hologramRenderDistance, optimizeHolograms,
             hideMobs, mobRenderDistance, hideMobNametags, disableUpsideDownChecks,
             optimizeDisplayName, optimizeEntityCollisions
+        )
+        performance.add(
+            hideSignText, hideOffScreenSignText, disableSignTextGlow, disableSignTextOutline, signRenderDistance,
+            optimizeChests, hideWater, hideLava
         )
         config.add(performance)
 

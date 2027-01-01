@@ -22,6 +22,8 @@
 
 package io.github.axolotlclient.util
 
+import java.util.concurrent.atomic.AtomicInteger
+
 /**
  * Counters the M3 performance mixins bump when they actually suppress work, so the gametest
  * and the benchmark can prove a toggle did something instead of passing vacuously. Render
@@ -49,6 +51,15 @@ object PerformanceStats {
     private var displayNameCacheHits = 0
     private var displayNamesRecomputed = 0
     private var entityCollisionsSkipped = 0
+    private var signTextHidden = 0
+    private var signTextOffScreenSkipped = 0
+    private var signTextGlowDisabled = 0
+    private var signTextOutlineDisabled = 0
+    private var chestStaticPose = 0
+    // chunk-section compile runs on the chunk-build worker threads, so these three are atomic.
+    private val waterSkipped = AtomicInteger(0)
+    private val lavaSkipped = AtomicInteger(0)
+    private val hopperBlockSkipped = AtomicInteger(0)
 
     @JvmStatic
     fun signTextSkipped() {
@@ -211,6 +222,70 @@ object PerformanceStats {
     fun entityCollisionsSkippedCount(): Int = entityCollisionsSkipped
 
     @JvmStatic
+    fun signTextHidden() {
+        signTextHidden++
+    }
+
+    @JvmStatic
+    fun signTextHiddenCount(): Int = signTextHidden
+
+    @JvmStatic
+    fun signTextOffScreenSkipped() {
+        signTextOffScreenSkipped++
+    }
+
+    @JvmStatic
+    fun signTextOffScreenSkippedCount(): Int = signTextOffScreenSkipped
+
+    @JvmStatic
+    fun signTextGlowDisabled() {
+        signTextGlowDisabled++
+    }
+
+    @JvmStatic
+    fun signTextGlowDisabledCount(): Int = signTextGlowDisabled
+
+    @JvmStatic
+    fun signTextOutlineDisabled() {
+        signTextOutlineDisabled++
+    }
+
+    @JvmStatic
+    fun signTextOutlineDisabledCount(): Int = signTextOutlineDisabled
+
+    @JvmStatic
+    fun chestStaticPose() {
+        chestStaticPose++
+    }
+
+    @JvmStatic
+    fun chestStaticPoseCount(): Int = chestStaticPose
+
+    @JvmStatic
+    fun waterSkipped() {
+        waterSkipped.incrementAndGet()
+    }
+
+    @JvmStatic
+    fun waterSkippedCount(): Int = waterSkipped.get()
+
+    @JvmStatic
+    fun lavaSkipped() {
+        lavaSkipped.incrementAndGet()
+    }
+
+    @JvmStatic
+    fun lavaSkippedCount(): Int = lavaSkipped.get()
+
+    @JvmStatic
+    fun hopperBlockSkipped() {
+        hopperBlockSkipped.incrementAndGet()
+    }
+
+    @JvmStatic
+    fun hopperBlockSkippedCount(): Int = hopperBlockSkipped.get()
+
+    @JvmStatic
     fun reset() {
         signTextSkipped = 0
         nameTagsSkipped = 0
@@ -232,5 +307,13 @@ object PerformanceStats {
         displayNameCacheHits = 0
         displayNamesRecomputed = 0
         entityCollisionsSkipped = 0
+        signTextHidden = 0
+        signTextOffScreenSkipped = 0
+        signTextGlowDisabled = 0
+        signTextOutlineDisabled = 0
+        chestStaticPose = 0
+        waterSkipped.set(0)
+        lavaSkipped.set(0)
+        hopperBlockSkipped.set(0)
     }
 }
