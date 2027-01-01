@@ -27,11 +27,13 @@ import java.text.DecimalFormat
 import java.util.function.BiConsumer
 
 import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
+import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.IntegerOption
 import io.github.axolotlclient.bridge.Platform
 import io.github.axolotlclient.bridge.entity.AxoEntity
 import io.github.axolotlclient.bridge.events.Events
 import io.github.axolotlclient.bridge.math.Vec3
+import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.bridge.util.AxoI18n
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
@@ -39,7 +41,8 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
 // https://github.com/AxolotlClient/AxolotlClient-mod/blob/4ae2678bfe9e0908be1a7a34e61e689c8005ae0a/src/main/java/io/github/axolotlclient/modules/hud/gui/hud/ReachDisplayHud.java
 // https://github.com/DarkKronicle/KronHUD/blob/703b87a7c938ba25da9105d731b70d3bc66efd1e/src/main/java/io/github/darkkronicle/kronhud/gui/hud/simple/ReachHud.java
 class ReachHud : SimpleTextHudEntry() {
-    private val decimalPlaces = IntegerOption("decimalplaces", 0, 0, 15)
+    private val decimalPlaces = IntegerOption("decimalplaces", 2, 0, 15)
+    private val hideWhenNoHit = BooleanOption("reachhud.hide_when_no_hit", false)
 
     private var currentDist: String? = null
     private var lastTime = 0L
@@ -67,29 +70,36 @@ class ReachHud : SimpleTextHudEntry() {
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
         options.add(decimalPlaces)
+        options.add(hideWhenNoHit)
         return options
     }
 
+    private fun hasRecentHit(now: Long = Platform.getMeasuringTimeMs()): Boolean {
+        return currentDist != null && lastTime + 3000 >= now
+    }
+
     override fun getValue(): String {
-        if (currentDist == null) {
-            return "0"
-        } else if (lastTime + DISPLAY_DURATION_MS < Platform.getMeasuringTimeMs()) {
+        if (!hasRecentHit()) {
             currentDist = null
             return "0"
         }
         return currentDist!!
     }
 
-    override fun getPlaceholderValue(): String = "3.45"
+    override fun getPlaceholderValue(): String = "3.02"
 
     override fun getLabel(): String = AxoI18n.translate("blocks")
+
+    override fun render(ctx: AxoRenderContext, delta: Float) {
+        if (hideWhenNoHit.get() && !hasRecentHit()) {
+            return
+        }
+        super.render(ctx, delta)
+    }
 
     companion object {
         @JvmField
         val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "reachhud")
-
-        /** Spec #5: keep the last hit reach visible for 3 seconds. */
-        private const val DISPLAY_DURATION_MS = 3000L
 
         private fun getAttackDistance(attacking: AxoEntity, receiving: AxoEntity): Double {
             val recHitboxRadii = receiving.`br$getBoundingBoxHalfDimensions`()
@@ -100,7 +110,7 @@ class ReachHud : SimpleTextHudEntry() {
 
         // The distance to a box defined by its radii (half side length). Also known as the distance field. Remember?
         // See https://iquilezles.org/articles/distfunctions/
-        fun distToBox(pos: Vec3, boxRadii: Vec3): Double {
+        private fun distToBox(pos: Vec3, boxRadii: Vec3): Double {
             val q = pos.abs().sub(boxRadii)
             return q.max(0.0).len() + Math.min(Math.max(q.x, Math.max(q.y, q.z)), 0.0)
         }

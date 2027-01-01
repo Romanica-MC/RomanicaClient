@@ -30,9 +30,9 @@ import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.EnumOption
 import io.github.axolotlclient.bridge.entity.AxoPlayer
-import io.github.axolotlclient.bridge.math.Vec3
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
+import io.github.axolotlclient.modules.hud.util.RollingAverage
 
 /**
  * This implementation of Hud modules is based on KronHUD.
@@ -41,29 +41,38 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  * <p>License: GPL-3.0</p>
  */
 class SpeedHud : SimpleTextHudEntry() {
-    private val horizontal = BooleanOption("horizontal", true)
+    private val includeVertical = BooleanOption("speedhud.include_vertical", false)
     private val unit: EnumOption<SpeedUnit> = EnumOption("speedhud.unit", SpeedUnit::class.java, SpeedUnit.BPS)
+    private val average = RollingAverage(window = 10)
+    private var averagedPerTickSpeed: Double = 0.0
 
     override fun getId(): AxoIdentifier = ID
 
+    override fun tickable(): Boolean = true
+
+    override fun tick() {
+        val player: AxoPlayer = client.`br$getPlayer`() ?: run {
+            averagedPerTickSpeed = 0.0
+            average.reset()
+            return
+        }
+        val entity = player.`br$getVehicle`() ?: player
+        var vec = entity.`br$getVelocity`()
+        if (!includeVertical.get()) {
+            vec = vec.y(0.0)
+        }
+        averagedPerTickSpeed = average.add(vec.len())
+    }
+
     override fun getConfigurationOptions(): MutableList<Option<*>> {
         val options = super.getConfigurationOptions()
-        options.add(horizontal)
+        options.add(includeVertical)
         options.add(unit)
         return options
     }
 
     override fun getValue(): String {
-        val player: AxoPlayer = client.`br$getPlayer`() ?: return getPlaceholderValue()
-
-        val entity = player.`br$getVehicle`() ?: player
-
-        var vec = entity.`br$getVelocity`()
-        if (horizontal.get() || entity.`br$isOnGround`() && vec.y < 0) {
-            vec = vec.y(0.0)
-        }
-
-        return FORMATTER.format(vec.len() * unit.get().perTickToUnit)
+        return FORMATTER.format(averagedPerTickSpeed * unit.get().perTickToUnit)
     }
 
     override fun getPlaceholderValue(): String = "4.35"
