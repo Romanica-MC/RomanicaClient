@@ -30,7 +30,6 @@ import io.github.axolotlclient.AxolotlClientConfig.api.options.Option
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.BooleanOption
 import io.github.axolotlclient.AxolotlClientConfig.impl.options.EnumOption
 import io.github.axolotlclient.bridge.entity.AxoPlayer
-import io.github.axolotlclient.bridge.math.Vec3
 import io.github.axolotlclient.bridge.util.AxoIdentifier
 import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
 
@@ -40,48 +39,112 @@ import io.github.axolotlclient.modules.hud.gui.entry.SimpleTextHudEntry
  *
  * <p>License: GPL-3.0</p>
  */
-class SpeedHud : SimpleTextHudEntry() {
-    private val horizontal = BooleanOption("horizontal", true)
-    private val unit: EnumOption<SpeedUnit> = EnumOption("speedhud.unit", SpeedUnit::class.java, SpeedUnit.BPS)
+class SpeedHud : SimpleTextHudEntry(true) {
+	private val includeVerticalSpeed = BooleanOption("include_vertical_speed", false)
+	private val unit: EnumOption<SpeedUnit> = EnumOption("speedhud.unit", SpeedUnit::class.java, SpeedUnit.BPS)
 
-    override fun getId(): AxoIdentifier = ID
+	private val samples = ArrayDeque<Double>(SpeedEstimator.SAMPLE_WINDOW)
+	private var currentSpeedBlocksPerTick = 0.0
 
-    override fun getConfigurationOptions(): MutableList<Option<*>> {
-        val options = super.getConfigurationOptions()
-        options.add(horizontal)
-        options.add(unit)
-        return options
-    }
+	override fun getId(): AxoIdentifier = ID
 
-    override fun getValue(): String {
-        val player: AxoPlayer = client.`br$getPlayer`() ?: return getPlaceholderValue()
+	override fun tickable(): Boolean = true
 
-        val entity = player.`br$getVehicle`() ?: player
+	override fun tick() {
+		val player: AxoPlayer? = client.`br$getPlayer`()
+		if (player == null) {
+			samples.clear()
+			currentSpeedBlocksPerTick = 0.0
+			return
+		}
 
-        var vec = entity.`br$getVelocity`()
-        if (horizontal.get() || entity.`br$isOnGround`() && vec.y < 0) {
-            vec = vec.y(0.0)
-        }
+		val entity = player.`br$getVehicle`() ?: player
+		var vec = entity.`br$getVelocity`()
+		if (!includeVerticalSpeed.get() || (entity.`br$isOnGround`() && vec.y < 0)) {
+			vec = vec.y(0.0)
+		}
 
-        return FORMATTER.format(vec.len() * unit.get().perTickToUnit)
-    }
+		SpeedEstimator.pushSample(samples, vec.len(), SpeedEstimator.SAMPLE_WINDOW)
+		currentSpeedBlocksPerTick = SpeedEstimator.averageSpeed(samples)
+	}
 
-    override fun getPlaceholderValue(): String = "4.35"
+	override fun getConfigurationOptions(): MutableList<Option<*>> {
+		val options = super.getConfigurationOptions()
+		options.add(includeVerticalSpeed)
+		options.add(unit)
+		return options
+	}
 
-    override fun getLabel(): String = unit.get().label
+	override fun getValue(): String = formatSpeed(currentSpeedBlocksPerTick, unit.get())
 
-    /** Display units (Alpine "unit", M6). Blocks are metres, so BPS and MPS differ only in label.  */
-    enum class SpeedUnit(@JvmField val label: String, @JvmField val perTickToUnit: Double) {
-        BPS("BPS", 20.0),
-        MPS("m/s", 20.0),
-        KMH("km/h", 72.0),
-        MPH("mph", 44.7387);
+	override fun getPlaceholderValue(): String = "4.35"
 
-        override fun toString(): String = "speedhud.unit." + name.lowercase(Locale.ROOT)
-    }
+	override fun getLabel(): String = unit.get().label
 
-    companion object {
-        private val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "speedhud")
-        private val FORMATTER: NumberFormat = DecimalFormat("#0.00")
-    }
+	companion object {
+		const val SAMPLE_WINDOW = SpeedEstimator.SAMPLE_WINDOW
+
+		private val ID: AxoIdentifier = AxoIdentifier.of("kronhud", "speedhud")
+		private val FORMATTER: NumberFormat = DecimalFormat("#0.00")
+
+		/** Average horizontal/selected speed over the collected per-tick samples. */
+		@JvmStatic
+		fun averageSpeed(samples: Collection<Double>): Double = SpeedEstimator.averageSpeed(samples)
+
+		/** Adds a sample and keeps only the last [windowSize] values. */
+		@JvmStatic
+		fun pushSample(samples: ArrayDeque<Double>, value: Double, windowSize: Int) {
+			SpeedEstimator.pushSample(samples, value, windowSize)
+		}
+
+		/** Converts blocks/tick to the selected display unit. */
+		@JvmStatic
+		fun speedPerSecond(blocksPerTick: Double, unit: SpeedUnit): Double =
+			SpeedEstimator.speedPerSecond(blocksPerTick, unit.perTickToUnit)
+
+		/** Formats a blocks/tick speed in the selected unit. */
+		@JvmStatic
+		fun formatSpeed(blocksPerTick: Double, unit: SpeedUnit): String =
+			FORMATTER.format(SpeedEstimator.speedPerSecond(blocksPerTick, unit.perTickToUnit))
+	}
+}
+
+/** Display units (Alpine "unit", M6). */
+enum class SpeedUnit(@JvmField val label: String, @JvmField val perTickToUnit: Double) {
+	BPS("blocks/s", 20.0),
+	MPS("m/s", 20.0),
+	KMH("km/h", 72.0),
+	MPH("mph", 44.7387);
+
+	override fun toString(): String = "speedhud.unit." + name.lowercase(Locale.ROOT)
+}
+
+/** Pure speed calculation helpers with no Minecraft dependencies. */
+object SpeedEstimator {
+	const val SAMPLE_WINDOW = 10
+
+	/** Average horizontal/selected speed over the collected per-tick samples. */
+	@JvmStatic
+	fun averageSpeed(samples: Collection<Double>): Double {
+		if (samples.isEmpty()) return 0.0
+		return samples.sum() / samples.size
+	}
+
+	/** Adds a sample and keeps only the last [windowSize] values. */
+	@JvmStatic
+	fun pushSample(samples: ArrayDeque<Double>, value: Double, windowSize: Int) {
+		samples.addLast(value)
+		while (samples.size > windowSize) {
+			samples.removeFirst()
+		}
+	}
+
+	/** Converts blocks/tick to the selected display unit. */
+	@JvmStatic
+	fun speedPerSecond(blocksPerTick: Double, perTickToUnit: Double): Double = blocksPerTick * perTickToUnit
+
+	/** Formats a blocks/tick speed in the selected unit. */
+	@JvmStatic
+	fun formatSpeed(blocksPerTick: Double, perTickToUnit: Double, formatter: NumberFormat = DecimalFormat("#0.00")): String =
+		formatter.format(speedPerSecond(blocksPerTick, perTickToUnit))
 }
