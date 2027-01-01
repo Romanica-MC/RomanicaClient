@@ -32,6 +32,7 @@ import java.util.UUID
 
 import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
+import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
 import io.github.axolotlclient.imperium.mods.ModsScreen
@@ -85,6 +86,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	private val pressT = HashMap<String, Float>()
 	private var pressedKey: String? = null
 	private var focusIndex: Int = -1
+	private val focusables: List<String> = TitleFocusOrder.of(CIRCLE_ACTIONS.size)
 	private var lastFrameMs = 0L
 
 	// the backdrop depends only on the window size, so it is generated once and reused
@@ -266,6 +268,35 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		if (ChangelogService.hasUnread()) {
 			graphics.fill(layout.whatsNewX - DOT_CLEARANCE, textY + 2, layout.whatsNewX - DOT_CLEARANCE + 4, textY + 6, Theme.TEXT_ACCENT)
 		}
+
+		drawFocusRing(graphics)
+	}
+
+	/** The 2 px accent-hot ring around whichever control keyboard focus currently sits on. */
+	private fun drawFocusRing(graphics: GuiGraphicsExtractor) {
+		val key = focusables.getOrNull(focusIndex) ?: return
+		val ctx = graphics as AxoRenderContext
+		when {
+			key == "account" -> focusRing(ctx, accountX(), accountY(), accountW(), ACCOUNT_H, ACCOUNT_H / 2f)
+			key.startsWith("circle") -> {
+				val i = key.removePrefix("circle").toIntOrNull() ?: return
+				if (i !in CIRCLE_ACTIONS.indices) return
+				val x = circleX(CIRCLE_ACTIONS.size - 1 - i)
+				focusRing(ctx, x, circleY(), CIRCLE_D, CIRCLE_D, CIRCLE_D / 2f)
+			}
+			key == "play" -> focusRing(ctx, playX(), playY(), PLAY_W, playH(), PLAY_RADIUS_F)
+			key == "options" -> focusRing(ctx, optionX(), rowY(), ROW_BTN_W, rowH(), ROW_RADIUS_F)
+			key == "quit" -> focusRing(ctx, quitX(), rowY(), ROW_BTN_W, rowH(), ROW_RADIUS_F)
+			key == "whatsnew" -> focusRing(ctx, whatsNewX() - DOT_CLEARANCE, whatsNewY() - 1, whatsNewW(), font.lineHeight + 2, 3f)
+		}
+	}
+
+	private fun focusRing(ctx: AxoRenderContext, x: Int, y: Int, w: Int, h: Int, radius: Float) {
+		val rw = ButtonVisualState.FOCUS_RING_WIDTH
+		val r = radius + rw
+		ctx.`br$outlineRectRoundVarying`(
+			x - rw, y - rw, w + rw * 2, h + rw * 2, Theme.ACCENT_HOT, r, r, r, r, rw.toFloat()
+		)
 	}
 
 	/**
@@ -498,6 +529,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
 		val mx = event.x().toInt()
 		val my = event.y().toInt()
+		focusIndex = -1
 
 		if (mx >= accountX() && mx < accountX() + accountW() && my >= accountY() && my < accountY() + ACCOUNT_H) {
 			pressedKey = "account"
@@ -581,22 +613,18 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {
-		val focusables = mutableListOf("account")
-		for (i in CIRCLE_ACTIONS.indices) focusables.add("circle$i")
-		focusables += listOf("play", "options", "quit", "whatsnew")
 		when (event.key()) {
 			InputConstants.KEY_TAB -> {
-				val delta = if (event.hasShiftDown()) -1 else 1
-				focusIndex = if (focusIndex < 0) 0 else (focusIndex + delta).mod(focusables.size)
+				val shift = event.hasShiftDown() || minecraft.hasShiftDown()
+				focusIndex = TitleFocusOrder.step(focusIndex, if (shift) -1 else 1, focusables.size)
 				return true
 			}
 			InputConstants.KEY_RETURN, InputConstants.KEY_SPACE -> {
-				if (focusIndex in focusables.indices) {
-					pressedKey = focusables[focusIndex]
-					activate(focusables[focusIndex])
-					pressedKey = null
-					return true
-				}
+				val focused = focusables.getOrNull(focusIndex) ?: return super.keyPressed(event)
+				pressedKey = focused
+				activate(focused)
+				pressedKey = null
+				return true
 			}
 		}
 		return super.keyPressed(event)
@@ -648,6 +676,24 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	fun accountSubtitleText(): String = accountSubtitle()
 
 	fun accountCenter(): IntArray = intArrayOf(accountX() + accountW() / 2, accountY() + ACCOUNT_H / 2)
+
+	/** Number of top-right quick action circles (issue #228). */
+	fun quickCircleCount(): Int = CIRCLE_ACTIONS.size
+
+	/** Circle diameter in GUI px: the mockup's 44 px circle at the half-scale convention. */
+	fun quickCircleDiameter(): Int = CIRCLE_D
+
+	/** Centre of the index-th quick circle in [CIRCLE_ACTIONS] order (0 Modules … 4 Vanilla). */
+	fun quickCircleCenter(index: Int): IntArray {
+		val x = circleX(CIRCLE_ACTIONS.size - 1 - index)
+		return intArrayOf(x + CIRCLE_D / 2, circleY() + CIRCLE_D / 2)
+	}
+
+	/** The focusable key keyboard focus currently sits on, or null when nothing is focused. */
+	fun focusedControl(): String? = focusables.getOrNull(focusIndex)
+
+	/** The keyboard focus order: account chip, the five quick circles, Play, Options, Quit, What's new. */
+	fun focusOrder(): List<String> = focusables
 
 	// ── What's new (issue #28) ───────────────────────────────────────────────────────────────
 
@@ -891,5 +937,25 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val m = java.util.regex.Pattern.compile(pattern).matcher(body)
 			return if (m.find()) m.group(1) else null
 		}
+	}
+}
+
+/** The title screen's keyboard focus order and Tab cycling, kept free of Minecraft types. */
+internal object TitleFocusOrder {
+
+	fun of(circleCount: Int): List<String> = buildList {
+		add("account")
+		for (i in 0 until circleCount) add("circle$i")
+		add("play")
+		add("options")
+		add("quit")
+		add("whatsnew")
+	}
+
+	/** Next focus index for a Tab ([delta] 1) or Shift+Tab ([delta] -1); wraps both ways. */
+	fun step(current: Int, delta: Int, size: Int): Int {
+		if (size <= 0) return -1
+		if (current !in 0 until size) return if (delta < 0) size - 1 else 0
+		return (current + delta).mod(size)
 	}
 }
