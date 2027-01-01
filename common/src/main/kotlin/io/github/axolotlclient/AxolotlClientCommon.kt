@@ -140,6 +140,18 @@ abstract class AxolotlClientCommon {
         addBuiltinCommonModules()
 
         initialized = true
+        val migrationResult = io.github.axolotlclient.config.migration.ConfigDirMigration.migrateIfNeeded(
+            net.fabricmc.loader.api.FabricLoader.getInstance().configDir,
+            CONFIG_DIR,
+            LEGACY_CONFIG_DIRS,
+        )
+        when (migrationResult) {
+            io.github.axolotlclient.config.migration.ConfigDirMigration.Result.MIGRATED ->
+                logger.info("Migrated legacy config directory to {}", CONFIG_DIR)
+            io.github.axolotlclient.config.migration.ConfigDirMigration.Result.FAILED ->
+                logger.warn("Legacy config migration to {} failed; legacy directory was left intact", CONFIG_DIR)
+            else -> {}
+        }
         Profiles.getInstance().loadProfiles()
 
         this.notificationProviderField = provider
@@ -216,8 +228,11 @@ abstract class AxolotlClientCommon {
     companion object {
         const val MODID: String = "axolotlclient"
 
-        // Separate from MODID (which is also the asset namespace) so Imperium Client never reads or moves upstream AxolotlClient's config.
-        const val CONFIG_DIR: String = "imperiumclient"
+        // Target config dir for Stage B (#207). Legacy Imperium config is migrated on first run.
+        const val CONFIG_DIR: String = "romanicaclient"
+
+        // Old config dirs to copy from on first run (never overwrite an existing target dir).
+        val LEGACY_CONFIG_DIRS: List<String> = listOf("imperiumclient")
 
         @JvmField
         val BADGE_PATH: AxoIdentifier = AxoIdentifier.of(MODID, "textures/badge.png")
