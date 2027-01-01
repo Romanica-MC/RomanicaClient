@@ -86,7 +86,7 @@ class ImperiumColorPickerScreen(
 			Theme.roundRect(graphics, bounds[0], bounds[1], bounds[2], bounds[3], colour, 4f)
 			Theme.roundOutline(
 				graphics, bounds[0], bounds[1], bounds[2], bounds[3],
-				if (hovered || colour == picked) Theme.TEXT_ACCENT else Theme.COMPONENT, 4f
+				if (hovered || colour == picked) Theme.TEXT_ACCENT else Theme.BORDER, 4f
 			)
 		}
 
@@ -103,11 +103,12 @@ class ImperiumColorPickerScreen(
 
 	private fun drawPill(graphics: GuiGraphicsExtractor, bounds: IntArray, label: String, mouseX: Int, mouseY: Int) {
 		val hovered = hit(bounds, mouseX, mouseY)
+		Theme.roundRect(graphics, bounds[0], bounds[1] + 1, bounds[2], bounds[3], Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), 6f)
 		Theme.roundRect(
 			graphics, bounds[0], bounds[1], bounds[2], bounds[3],
-			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 9f
+			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 6f
 		)
-		Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], Theme.OVERLAY_BORDER, 9f)
+		Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], Theme.OVERLAY_BORDER, 6f)
 		graphics.text(font, ImperiumFonts.semibold(label), bounds[0] + 8, bounds[1] + 5, Theme.OVERLAY_TEXT, false)
 	}
 

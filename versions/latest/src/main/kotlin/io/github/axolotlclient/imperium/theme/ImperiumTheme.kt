@@ -269,6 +269,13 @@ object ImperiumTheme {
 
 	// ── drawing helpers ─────────────────────────────────────────────────────────────────────
 
+	/** [color] with its alpha scaled by [fraction] (0..1), for soft shadows from a theme token. */
+	@JvmStatic
+	fun withAlpha(color: Int, fraction: Float): Int {
+		val alpha = (((color ushr 24) and 0xFF) * fraction.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+		return (alpha shl 24) or (color and 0x00FFFFFF)
+	}
+
 	/** Fills a rounded rectangle with smooth corners (bridge renderer, not fill-built). */
 	@JvmStatic
 	fun roundRect(graphics: GuiGraphicsExtractor, x: Int, y: Int, width: Int, height: Int, color: Int, radius: Float) {

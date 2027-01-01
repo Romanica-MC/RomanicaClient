@@ -81,7 +81,7 @@ object TitleBackdrop {
 	// button-column scrim: the theme field navy #0B1526, 50 % at the top and 72 % at the bottom
 	const val PANEL_TOP = 0x800B1526.toInt()
 	const val PANEL_BOTTOM = 0xB80B1526.toInt()
-	const val PANEL_RADIUS = 14f
+	const val PANEL_RADIUS = 11f
 
 	// ── colour math ─────────────────────────────────────────────────────────────────────────
 

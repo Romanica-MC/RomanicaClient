@@ -458,6 +458,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		pose.translate((x + w / 2).toFloat(), (y + h / 2).toFloat())
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
+		// soft v4 shadow behind the control
+		Theme.roundRect(graphics, x, y + 1, w, h, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), ROW_RADIUS_F)
 		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.LAYER_HOVER, t), ROW_RADIUS_F)
 		Theme.roundOutline(graphics, x, y, w, h, lerpColor(Theme.BORDER, Theme.BORDER_STRONG, t), ROW_RADIUS_F)
 		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD)

@@ -85,8 +85,9 @@ class ImperiumThemesScreen(private val parent: Screen?) :
 			val theme = items[i]
 			val active = theme.id == ThemeManager.activeId
 			val hovered = hit(bounds, mouseX, mouseY)
-			Theme.roundRect(graphics, bounds[0], bounds[1], bounds[2], bounds[3], if (active) Theme.CARD_ON_BG else if (hovered) Theme.CARD_HOVER_BG else Theme.CARD_BG, 6f)
-			Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], if (active) Theme.CARD_ON_BORDER else Theme.CARD_BORDER, 6f)
+			Theme.roundRect(graphics, bounds[0], bounds[1] + 1, bounds[2], bounds[3], Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), 8f)
+			Theme.roundRect(graphics, bounds[0], bounds[1], bounds[2], bounds[3], if (active) Theme.CARD_ON_BG else if (hovered) Theme.CARD_HOVER_BG else Theme.CARD_BG, 8f)
+			Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], if (active) Theme.CARD_ON_BORDER else if (hovered) Theme.BORDER_STRONG else Theme.BORDER, 8f)
 			graphics.text(
 				font, ImperiumFonts.semibold(theme.name), bounds[0] + 8, bounds[1] + (ROW_H - font.lineHeight + 1) / 2,
 				if (active || hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
@@ -108,11 +109,12 @@ class ImperiumThemesScreen(private val parent: Screen?) :
 
 	private fun drawPill(graphics: GuiGraphicsExtractor, bounds: IntArray, label: String, mouseX: Int, mouseY: Int) {
 		val hovered = hit(bounds, mouseX, mouseY)
+		Theme.roundRect(graphics, bounds[0], bounds[1] + 1, bounds[2], bounds[3], Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), 6f)
 		Theme.roundRect(
 			graphics, bounds[0], bounds[1], bounds[2], bounds[3],
-			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 9f
+			if (hovered) Theme.OVERLAY_CONTROL_HOVER else Theme.OVERLAY_CONTROL, 6f
 		)
-		Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], Theme.OVERLAY_BORDER, 9f)
+		Theme.roundOutline(graphics, bounds[0], bounds[1], bounds[2], bounds[3], Theme.OVERLAY_BORDER, 6f)
 		graphics.text(font, ImperiumFonts.semibold(label), bounds[0] + 8, bounds[1] + 5, Theme.OVERLAY_TEXT, false)
 	}
 
