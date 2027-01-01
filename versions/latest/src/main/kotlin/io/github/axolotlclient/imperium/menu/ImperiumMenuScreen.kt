@@ -25,6 +25,7 @@ package io.github.axolotlclient.imperium.menu
 import kotlin.math.max
 import kotlin.math.min
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
 
 import com.mojang.blaze3d.platform.InputConstants
 import io.github.axolotlclient.AxolotlClient
@@ -40,7 +41,16 @@ import io.github.axolotlclient.config.profiles.Profiles
 import io.github.axolotlclient.imperium.AfkAcknowledgement
 import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
+import io.github.axolotlclient.imperium.account.AccountOverviewApi
+import io.github.axolotlclient.imperium.account.AccountOverviewLoader
+import io.github.axolotlclient.imperium.account.AccountOverviewState
 import io.github.axolotlclient.imperium.account.AccountScreen
+import io.github.axolotlclient.imperium.account.CosmeticsPageContent
+import io.github.axolotlclient.imperium.account.CosmeticsPageModel
+import io.github.axolotlclient.imperium.account.CosmeticsSummary
+import io.github.axolotlclient.imperium.account.LiveAccountOverviewApi
+import io.github.axolotlclient.imperium.account.SectionState
+import io.github.axolotlclient.imperium.account.UnavailableReason
 import io.github.axolotlclient.imperium.hud.ImperiumHudEditScreen
 import io.github.axolotlclient.imperium.social.SocialScreen
 import io.github.axolotlclient.imperium.legion.LegionScreen
@@ -78,7 +88,10 @@ import org.jetbrains.annotations.VisibleForTesting
  * The older CARVED (chiseled stone, [CarvedTheme]) and CLASSIC (flat dark-and-gold) themes
  * keep their original centered-panel rendering as fallbacks.
  */
-class ImperiumMenuScreen(private val parent: Screen?) :
+class ImperiumMenuScreen @JvmOverloads constructor(
+	private val parent: Screen?,
+	private val accountApi: AccountOverviewApi = LiveAccountOverviewApi,
+) :
 	Screen(Component.translatable("imperium.menu.title")) {
 	// CLASSIC palette
 	private val bg = 0xE6100D10.toInt()
@@ -110,6 +123,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private lateinit var accountButton: ImperiumButton
 	private lateinit var legionButton: ImperiumButton
 	private lateinit var storeButton: ImperiumButton
+	private lateinit var cosmeticsButton: ImperiumButton
 
 	// v3 adaptive metrics (recomputed in init: the sidebar compresses on short windows and the
 	// segment chips wrap when the content column cannot hold them in one row).
@@ -119,6 +133,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private var footerCompact = false
 	private var navScroll = 0.0
 	private var segmentBands = 1
+	private var footerRectsCache: List<FooterPillLayout.Rect> = emptyList()
+	private var footerBlockHeightCache = 0
 
 	/** x/y of each segment chip, indexed by [MenuCategory] ordinal. */
 	private var segmentPos = arrayOfNulls<IntArray>(0)
@@ -165,6 +181,18 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	// The inline profiles page (replaces the card grid). Renders the profile list and
 	// actions inside the shell; back returns to the module grid.
 	private var profilesPageOpen = false
+
+	// The in-shell Cosmetics page: read-only equipped slots and owned cosmetics from the
+	// account overview API. Independent of the settings/profiles pages; back returns to grid.
+	private var cosmeticsPageOpen = false
+	private var cosmeticsState: SectionState<CosmeticsSummary> = SectionState.Loading
+	private var cosmeticsContent: CosmeticsPageContent = CosmeticsPageContent.Loading
+	private val cosmeticsRows = ArrayList<CosmeticsDisplayRow>()
+	private var cosmeticsScroll = 0.0
+
+	/** Drops completions superseded by a newer refresh or by closing the page. */
+	private var cosmeticsGeneration = 0
+	private var cosmeticsLoads = 0
 	private val profileNameBoxes = ArrayList<EditBox>()
 	private var profilesScroll = 0.0
 	private var pendingDeleteProfile: Profiles.Profile? = null
@@ -194,6 +222,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		panelH = min(height - 24, 340)
 		panelX = (width - panelW) / 2
 		panelY = (height - panelH) / 2
+		headerCacheW = -1
 
 		if (v3()) {
 			layoutV3Sidebar()
@@ -212,7 +241,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				scroll = 0.0
 				refilter()
 			}
-			if (settingsEntry == null && !profilesPageOpen && searchVisible()) {
+			if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && searchVisible()) {
 				addRenderableWidget(search)
 				// Typing should search straight away.
 				setInitialFocus(search)
@@ -227,6 +256,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				rebuildProfileNameBoxes()
 				clampProfilesScroll()
 				layoutProfileNameBoxes()
+			} else if (cosmeticsPageOpen) {
+				rebuildCosmeticsRows()
+				clampCosmeticsScroll()
 			}
 			refilter()
 			openPendingHudEntrySettings()
@@ -263,8 +295,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		storeButton = ImperiumButton(
 			buttonX, secondaryButtonY, 80, 20, Component.translatable("imperium.menu.store")
 		) { StoreLinks.open(this, Auth.getInstance().getCurrent()) }
+		val tertiaryButtonY = panelY + LegacyMenuLayout.actionY(panelH, 2)
+		cosmeticsButton = ImperiumButton(
+			buttonX, tertiaryButtonY, 80, 20, Component.translatable("imperium.menu.cosmetics")
+		) { openCosmeticsPage() }
 
-		if (settingsEntry == null && !profilesPageOpen) {
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen) {
 			addRenderableWidget(search)
 			setInitialFocus(search)
 			addRenderableWidget(editHudButton)
@@ -273,21 +309,33 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			addRenderableWidget(accountButton)
 			addRenderableWidget(legionButton)
 			addRenderableWidget(storeButton)
+			addRenderableWidget(cosmeticsButton)
 		} else if (settingsEntry != null) {
 			buildSettingsRows(settingsEntry!!.settings())
 			addSettingsWidgets()
 			clampSettingsScroll()
 			layoutSettingsWidgets()
-		} else {
+		} else if (profilesPageOpen) {
 			// profiles page open: keep footer buttons available but rebuild name boxes
 			addRenderableWidget(editHudButton)
 			addRenderableWidget(profilesButton)
 			addRenderableWidget(allSettingsButton)
 			addRenderableWidget(accountButton)
 			addRenderableWidget(storeButton)
+			addRenderableWidget(cosmeticsButton)
 			rebuildProfileNameBoxes()
 			clampProfilesScroll()
 			layoutProfileNameBoxes()
+		} else {
+			// cosmetics page open: keep the legacy footer buttons available
+			addRenderableWidget(editHudButton)
+			addRenderableWidget(profilesButton)
+			addRenderableWidget(allSettingsButton)
+			addRenderableWidget(accountButton)
+			addRenderableWidget(legionButton)
+			addRenderableWidget(storeButton)
+			addRenderableWidget(cosmeticsButton)
+			clampCosmeticsScroll()
 		}
 
 		refilter()
@@ -463,7 +511,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		navTop = V3_PAD + V3_HEADER_H + V3_NAV_TOP
 		val navCount = MenuCategory.entries.size
 		footerCompact = height < 460
-		val footerBlock = if (footerCompact) V3_PILL_COMPACT else V3_FOOTER_PILLS * V3_PILL_H + (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
+		updateFooterLayout()
+		val footerBlock = footerBlockHeight()
 		val available = height - navTop - footerBlock - V3_PILL_TOP - V3_PAD
 		var itemH = V3_NAV_H
 		var gap = V3_NAV_GAP
@@ -553,7 +602,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private fun listTopInset(): Int {
 		// The settings page's back pill shares the segment line: keep at least one band so
 		// the live preview never covers it when the chips are collapsed (#57).
-		val bands = if (settingsEntry != null) max(1, segmentBands) else segmentBands
+		val bands = if (settingsEntry != null || cosmeticsPageOpen) max(1, segmentBands) else segmentBands
 		return V3_CONTENT_PAD_TOP + bands * (V3_SEG_H + V3_SEG_GAP) + 6
 	}
 
@@ -625,8 +674,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun navItemY(index: Int): Int = navTop + index * (navItemH + navGap)
 
-	private fun navClipBottom(): Int = if (footerCompact) height - V3_PAD - V3_PILL_COMPACT - V3_PILL_TOP
-	else height - V3_PAD - (V3_FOOTER_PILLS * V3_PILL_H + (V3_FOOTER_PILLS - 1) * V3_PILL_GAP) - V3_PILL_TOP
+	private fun navClipBottom(): Int = height - V3_PAD - footerBlockHeight() - V3_PILL_TOP
 
 	private fun maxNavScroll(): Double {
 		val navBottom = navTop + MenuCategory.entries.size * navItemH + (MenuCategory.entries.size - 1) * navGap
@@ -708,101 +756,73 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	@VisibleForTesting
 	fun maxScrollAmount(): Double = maxScroll()
 
+	/** Geometry of the v3 footer pills, shared by rendering, hit tests and tests. */
+	private fun updateFooterLayout() {
+		footerRectsCache = if (footerCompact) {
+			FooterPillLayout.compactRects(V3_FOOTER_PILLS, height, V3_SIDEBAR_W, V3_PAD, V3_PILL_COMPACT, V3_SEG_GAP)
+		} else {
+			FooterPillLayout.fullRects(V3_FOOTER_PILLS, height, V3_PAD, V3_SIDEBAR_W - V3_PAD * 2, V3_PILL_H, V3_PILL_GAP)
+		}
+		footerBlockHeightCache = if (footerCompact) {
+			FooterPillLayout.compactHeight(V3_FOOTER_PILLS, V3_SIDEBAR_W, V3_PAD, V3_PILL_COMPACT, V3_SEG_GAP)
+		} else {
+			FooterPillLayout.fullHeight(V3_FOOTER_PILLS, V3_PILL_H, V3_PILL_GAP)
+		}
+	}
+
+	private fun footerPillRects(): List<FooterPillLayout.Rect> {
+		if (footerRectsCache.isEmpty()) updateFooterLayout()
+		return footerRectsCache
+	}
+
+	private fun footerBlockHeight(): Int {
+		if (footerBlockHeightCache == 0) updateFooterLayout()
+		return footerBlockHeightCache
+	}
+
+	private fun footerPillCenter(index: Int): IntArray {
+		val rect = footerPillRects().getOrNull(index) ?: return intArrayOf(0, 0)
+		return intArrayOf(rect.centerX(), rect.centerY())
+	}
+
+	/** Bounds (x, y, w, h) of a footer pill, or null when the index is out of range. */
+	@VisibleForTesting
+	fun footerPillBounds(index: Int): IntArray? =
+		footerPillRects().getOrNull(index)?.let { intArrayOf(it.x, it.y, it.w, it.h) }
+
+	@VisibleForTesting
+	fun footerPillCount(): Int = V3_FOOTER_PILLS
+
+	@VisibleForTesting
+	fun sidebarWidthPx(): Int = V3_SIDEBAR_W
+
 	/** Centre of the footer Legion pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun legionPillCenter(): IntArray = if (footerCompact) {
-		val index = 3
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 3
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun legionPillCenter(): IntArray = footerPillCenter(3)
 
 	/** Centre of the footer Social pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun socialPillCenter(): IntArray = if (footerCompact) {
-		val index = 4
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 4
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun socialPillCenter(): IntArray = footerPillCenter(4)
 
 	/** Centre of the footer Account pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun accountPillCenter(): IntArray = if (footerCompact) {
-		val index = 5
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 5
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun accountPillCenter(): IntArray = footerPillCenter(5)
 
 	/** Centre of the footer Store pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun storePillCenter(): IntArray = if (footerCompact) {
-		val index = 6
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 6
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun storePillCenter(): IntArray = footerPillCenter(6)
 
 	/** Centre of the footer Mods pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun modsPillCenter(): IntArray = if (footerCompact) {
-		val index = 7
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 7
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun modsPillCenter(): IntArray = footerPillCenter(7)
 
 	/** Centre of the footer Profiles pill, in GUI coordinates. */
 	@VisibleForTesting
-	fun profilesPillCenter(): IntArray = if (footerCompact) {
-		val index = 1
-		val x = V3_PAD + index * (V3_PILL_COMPACT + V3_SEG_GAP)
-		val y = height - V3_PAD - V3_PILL_COMPACT
-		intArrayOf(x + V3_PILL_COMPACT / 2, y + V3_PILL_COMPACT / 2)
-	} else {
-		val index = 1
-		val top = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-		intArrayOf(
-			V3_PAD + (V3_SIDEBAR_W - V3_PAD * 2) / 2,
-			top + index * (V3_PILL_H + V3_PILL_GAP) + V3_PILL_H / 2,
-		)
-	}
+	fun profilesPillCenter(): IntArray = footerPillCenter(1)
+
+	/** Centre of the footer Cosmetics pill, in GUI coordinates. */
+	@VisibleForTesting
+	fun cosmeticsPillCenter(): IntArray = footerPillCenter(8)
 
 	/** Centre of the inline page back pill (settings/profiles), in GUI coordinates. */
 	@VisibleForTesting
@@ -1019,6 +1039,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		if (profilesPageOpen) {
 			closeProfilesPage()
 		}
+		if (cosmeticsPageOpen) {
+			closeCosmeticsPage()
+		}
 		if (settingsEntry != null) {
 			stripSettingsWidgets()
 		} else {
@@ -1093,6 +1116,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	fun openProfilesPage() {
 		if (profilesPageOpen) return
 		if (settingsEntry != null) closeSettingsPanel()
+		if (cosmeticsPageOpen) closeCosmeticsPage()
 		// Park the search box while the profiles page owns the content area.
 		removeWidget(search)
 		clearFocus()
@@ -1121,6 +1145,254 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun isProfilesPageOpen(): Boolean = profilesPageOpen
+
+	// ── Cosmetics page ────────────────────────────────────────────────────────────────────────
+
+	/** Opens the in-shell Cosmetics page, closing the settings or profiles page first. */
+	@VisibleForTesting
+	fun openCosmeticsPage() {
+		if (cosmeticsPageOpen) return
+		if (profilesPageOpen) closeProfilesPage()
+		if (settingsEntry != null) closeSettingsPanel()
+		if (::search.isInitialized) removeWidget(search)
+		clearFocus()
+		cosmeticsPageOpen = true
+		cosmeticsScroll = 0.0
+		headerCacheW = -1
+		refreshCosmetics()
+	}
+
+	/** Closes the Cosmetics page and restores the module grid. */
+	@VisibleForTesting
+	fun closeCosmeticsPage() {
+		if (!cosmeticsPageOpen) return
+		cosmeticsPageOpen = false
+		cosmeticsScroll = 0.0
+		headerCacheW = -1
+		cosmeticsGeneration++
+		if (::search.isInitialized) {
+			if (v3()) {
+				if (searchVisible()) {
+					addRenderableWidget(search)
+					setInitialFocus(search)
+				}
+			} else {
+				addRenderableWidget(search)
+				setInitialFocus(search)
+			}
+		}
+	}
+
+	@VisibleForTesting
+	fun isCosmeticsPageOpen(): Boolean = cosmeticsPageOpen
+
+	private fun refreshCosmetics() {
+		val current = ++cosmeticsGeneration
+		cosmeticsLoads++
+		applyCosmeticsState(SectionState.Loading)
+		val future = try {
+			AccountOverviewLoader.load(accountApi)
+		} catch (ignored: Exception) {
+			CompletableFuture.completedFuture(
+				AccountOverviewState(
+					SectionState.Unavailable(UnavailableReason.SERVER),
+					SectionState.Unavailable(UnavailableReason.SERVER),
+				)
+			)
+		}
+		future.whenComplete { loaded, _ ->
+			val next = loaded?.cosmetics ?: SectionState.Unavailable(UnavailableReason.SERVER)
+			val client = minecraft
+			if (client == null) {
+				if (current == cosmeticsGeneration && cosmeticsPageOpen) {
+					applyCosmeticsState(next)
+				}
+				return@whenComplete
+			}
+			client.execute {
+				if (current == cosmeticsGeneration && cosmeticsPageOpen) {
+					applyCosmeticsState(next)
+				}
+			}
+		}
+	}
+
+	private fun applyCosmeticsState(next: SectionState<CosmeticsSummary>) {
+		cosmeticsState = next
+		cosmeticsContent = CosmeticsPageModel.from(next)
+		rebuildCosmeticsRows()
+	}
+
+	/** Resolves the page's translated rows once per state change/resize, never per frame. */
+	private fun rebuildCosmeticsRows() {
+		cosmeticsRows.clear()
+		when (val content = cosmeticsContent) {
+			CosmeticsPageContent.Loading ->
+				addCosmeticsMessage(translateCosmeticsKey(CosmeticsPageModel.KEY_LOADING), Theme.TEXT_SECONDARY)
+			CosmeticsPageContent.Empty ->
+				addCosmeticsMessage(translateCosmeticsKey(CosmeticsPageModel.KEY_EMPTY), Theme.TEXT_SECONDARY)
+			is CosmeticsPageContent.Unavailable ->
+				addCosmeticsMessage(
+					translateCosmeticsKey(CosmeticsPageModel.unavailableKey(content.reason)),
+					if (content.reason == UnavailableReason.OFFLINE) Theme.TEXT_SECONDARY else Theme.BLOCKED_TAG,
+				)
+			is CosmeticsPageContent.Ready -> {
+				cosmeticsRows.add(
+					CosmeticsDisplayRow(
+						CosmeticsRowKind.SECTION,
+						translateCosmeticsKey(CosmeticsPageModel.KEY_EQUIPPED),
+						color = Theme.TEXT_ACCENT,
+					)
+				)
+				for (slot in content.equipped) {
+					val value = slot.display ?: translateCosmeticsKey(slot.emptyKey ?: CosmeticsPageModel.KEY_NONE)
+					cosmeticsRows.add(
+						CosmeticsDisplayRow(
+							CosmeticsRowKind.ROW,
+							translateCosmeticsKey(slot.slotKey),
+							rightText = value,
+							color = Theme.TEXT_SECONDARY,
+							rightColor = if (slot.id == null) Theme.TEXT_TERTIARY else Theme.TEXT,
+						)
+					)
+				}
+				if (content.owned.isNotEmpty()) {
+					cosmeticsRows.add(
+						CosmeticsDisplayRow(
+							CosmeticsRowKind.SECTION,
+							translateCosmeticsKey(CosmeticsPageModel.KEY_OWNED),
+							color = Theme.TEXT_ACCENT,
+						)
+					)
+					for (group in content.owned) {
+						cosmeticsRows.add(
+							CosmeticsDisplayRow(
+								CosmeticsRowKind.GROUP,
+								translateCosmeticsKey(group.labelKey),
+								rightText = group.ids.size.toString(),
+								color = Theme.TEXT,
+								rightColor = Theme.TEXT_SECONDARY,
+							)
+						)
+						for (item in group.items) {
+							cosmeticsRows.add(
+								CosmeticsDisplayRow(
+									CosmeticsRowKind.ROW,
+									"- " + item.display,
+									rightText = item.activeKey?.let { translateCosmeticsKey(it) },
+									color = if (item.active) Theme.TEXT_ACCENT else Theme.TEXT_SECONDARY,
+									rightColor = Theme.TEXT_ACCENT,
+									active = item.active,
+									indent = 6,
+								)
+							)
+						}
+					}
+				}
+			}
+		}
+		clampCosmeticsScroll()
+	}
+
+	private fun translateCosmeticsKey(key: String): String =
+		try {
+			Component.translatable(key).string
+		} catch (_: Exception) {
+			key
+		}
+
+	private fun addCosmeticsMessage(message: String, color: Int) {
+		val maxWidth = max(40, contentW() - 16)
+		var remaining = message.trim()
+		while (remaining.isNotEmpty()) {
+			val fit = ImperiumFonts.truncateWords(font, remaining, maxWidth)
+			if (fit.isEmpty()) {
+				cosmeticsRows.add(
+					CosmeticsDisplayRow(
+						CosmeticsRowKind.MESSAGE,
+						ImperiumFonts.truncate(font, remaining, maxWidth),
+						color = color,
+					)
+				)
+				break
+			}
+			cosmeticsRows.add(CosmeticsDisplayRow(CosmeticsRowKind.MESSAGE, fit, color = color))
+			remaining = remaining.substring(fit.length).trimStart()
+		}
+	}
+
+	private fun cosmeticsTop(): Int = contentY() + listTopInset()
+
+	private fun cosmeticsBottom(): Int = contentY() + contentH()
+
+	private fun cosmeticsContentHeight(): Int {
+		var h = 0
+		for (row in cosmeticsRows) {
+			h += cosmeticsRowAdvance(row)
+		}
+		return h
+	}
+
+	private fun cosmeticsRowAdvance(row: CosmeticsDisplayRow): Int = when (row.kind) {
+		CosmeticsRowKind.SECTION -> COSMETICS_SECTION_H
+		CosmeticsRowKind.GROUP -> COSMETICS_GROUP_H
+		CosmeticsRowKind.MESSAGE -> COSMETICS_MESSAGE_H
+		CosmeticsRowKind.ROW -> COSMETICS_ROW_H + COSMETICS_ROW_GAP
+	}
+
+	private fun maxCosmeticsScroll(): Double =
+		max(0.0, (cosmeticsContentHeight() - (cosmeticsBottom() - cosmeticsTop())).toDouble())
+
+	private fun clampCosmeticsScroll() {
+		cosmeticsScroll = Mth.clamp(cosmeticsScroll, 0.0, maxCosmeticsScroll())
+	}
+
+	private fun legacyCosmeticsRefreshX(): Int = settingsBackX() - SETTINGS_BACK_W - 4
+
+	private fun overCosmeticsRefresh(mx: Int, my: Int): Boolean =
+		if (v3()) {
+			val x = contentX() + contentW() - V3_REFRESH_W
+			val y = bandY() - 2
+			mx >= x && mx < x + V3_REFRESH_W && my >= y && my < y + V3_SEG_H + 2
+		} else {
+			val x = legacyCosmeticsRefreshX()
+			val y = settingsBackY()
+			mx >= x && mx < x + SETTINGS_BACK_W && my >= y && my < y + SETTINGS_BACK_H
+		}
+
+	// Cosmetics page gametest hooks
+
+	@VisibleForTesting
+	fun cosmeticsStateName(): String = stateName(cosmeticsState)
+
+	@VisibleForTesting
+	fun cosmeticsEquippedRowCount(): Int =
+		(cosmeticsContent as? CosmeticsPageContent.Ready)?.equipped?.size ?: 0
+
+	@VisibleForTesting
+	fun cosmeticsOwnedGroupCount(): Int =
+		(cosmeticsContent as? CosmeticsPageContent.Ready)?.owned?.size ?: 0
+
+	@VisibleForTesting
+	fun cosmeticsActiveMarkerCount(): Int =
+		(cosmeticsContent as? CosmeticsPageContent.Ready)?.owned?.sumOf { group -> group.items.count { it.active } } ?: 0
+
+	@VisibleForTesting
+	fun cosmeticsLoadCount(): Int = cosmeticsLoads
+
+	@VisibleForTesting
+	fun cosmeticsBand(): IntArray = intArrayOf(cosmeticsTop(), cosmeticsBottom())
+
+	@VisibleForTesting
+	fun cosmeticsRefreshCenter(): IntArray =
+		if (v3()) {
+			intArrayOf(
+				contentX() + contentW() - V3_REFRESH_W / 2,
+				bandY() - 2 + (V3_SEG_H + 2) / 2,
+			)
+		} else {
+			intArrayOf(legacyCosmeticsRefreshX() + SETTINGS_BACK_W / 2, settingsBackY() + SETTINGS_BACK_H / 2)
+		}
 
 	/** Number of option rows (one per option, sub-category headers excluded). */
 	@VisibleForTesting
@@ -1626,19 +1898,19 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		graphics.fill(0, 0, width, height, Theme.SURFACE)
 
-		// sidebar layer and its 1px component border
-		graphics.fill(0, 0, V3_SIDEBAR_W, height, Theme.LAYER)
-		graphics.fill(V3_SIDEBAR_W, 0, V3_SIDEBAR_W + 1, height, Theme.COMPONENT)
+		// sidebar surface (v4: translucent navy) and its 1px hairline border
+		graphics.fill(0, 0, V3_SIDEBAR_W, height, Theme.FIELD)
+		graphics.fill(V3_SIDEBAR_W, 0, V3_SIDEBAR_W + 1, height, Theme.BORDER)
 
-		// search pill under the (borderless) EditBox
+		// search pill under the (borderless) EditBox: v4 field fill, hairline border
 		if (searchVisible()) {
-			Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT_BG, V3_SEARCH_H / 2f)
-			Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.COMPONENT, V3_SEARCH_H / 2f)
+			Theme.roundRect(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.FIELD, V3_SEARCH_H / 2f)
+			Theme.roundOutline(graphics, searchX(), searchY(), V3_SEARCH_W, V3_SEARCH_H, Theme.BORDER, V3_SEARCH_H / 2f)
 		}
 
 		if (settingsEntry != null) {
 			extractSettingsRowsBackgroundV3(graphics)
-		} else {
+		} else if (!cosmeticsPageOpen) {
 			extractCardsBackgroundV3(graphics)
 		}
 	}
@@ -1674,9 +1946,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				}
 				else -> {
 					body = lerpColor(Theme.CARD_BG, Theme.CARD_HOVER_BG, t)
-					border = lerpColor(Theme.CARD_BORDER, Theme.ACCENT_SOFT, t)
+					border = lerpColor(Theme.BORDER, Theme.BORDER_STRONG, t)
 				}
 			}
+			// soft v4 shadow behind the card
+			Theme.roundRect(graphics, x, y + 1, cardW(), cardH(), Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.35f), V3_CARD_R)
 			Theme.roundRect(graphics, x, y, cardW(), cardH(), body, V3_CARD_R)
 			Theme.roundOutline(graphics, x, y, cardW(), cardH(), border, V3_CARD_R)
 			val well = when {
@@ -1709,7 +1983,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			Theme.roundRect(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ROW_BG, V3_ROW_R)
 			Theme.roundOutline(
 				graphics, rect[0], y, rect[1], SETTINGS_ROW_H,
-				if (isRowSearchHit(row)) Theme.ACCENT_HALF else Theme.CARD_BORDER, V3_ROW_R
+				if (isRowSearchHit(row)) Theme.ACCENT_HALF else Theme.BORDER, V3_ROW_R
 			)
 			y += rowAdvance(row)
 		}
@@ -1753,6 +2027,20 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			}
 			extractSidebar(graphics, mouseX, mouseY)
 			extractProfilesPageLegacy(graphics, mouseX, mouseY)
+			return
+		}
+		if (cosmeticsPageOpen) {
+			super.extractRenderState(graphics, mouseX, mouseY, delta)
+			if (carved()) {
+				CarvedTheme.engravedCaps(
+					graphics, font, Component.translatable("imperium.menu.title").string,
+					panelX + 10, panelY + 11, CarvedTheme.BRONZE_LIGHT
+				)
+			} else {
+				graphics.text(font, Component.translatable("imperium.menu.title"), panelX + 10, panelY + 11, gold, false)
+			}
+			extractSidebar(graphics, mouseX, mouseY)
+			extractCosmeticsPageLegacy(graphics, mouseX, mouseY)
 			return
 		}
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
@@ -2133,11 +2421,20 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			accountButton.visible = false
 			legionButton.visible = false
 			storeButton.visible = false
+			cosmeticsButton.visible = false
 		}
-		val panelOpen = settingsEntry != null || profilesPageOpen
+		val panelOpen = settingsEntry != null || profilesPageOpen || cosmeticsPageOpen
 		if (panelOpen) {
-			val top = if (profilesPageOpen) profilesTop() else settingsScrollTop()
-			val bottom = if (profilesPageOpen) profilesBottom() else settingsScrollBottom()
+			val top = when {
+				settingsEntry != null -> settingsScrollTop()
+				profilesPageOpen -> profilesTop()
+				else -> cosmeticsTop()
+			}
+			val bottom = when {
+				settingsEntry != null -> settingsScrollBottom()
+				profilesPageOpen -> profilesBottom()
+				else -> cosmeticsBottom()
+			}
 			graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
 		}
 		super.extractRenderState(graphics, mouseX, mouseY, delta)
@@ -2151,6 +2448,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			extractSettingsPanelV3(graphics, mouseX, mouseY)
 		} else if (profilesPageOpen) {
 			extractProfilesPageV3(graphics, mouseX, mouseY)
+		} else if (cosmeticsPageOpen) {
+			extractCosmeticsPageV3(graphics, mouseX, mouseY)
 		} else {
 			extractSegmentsV3(graphics, mouseX, mouseY)
 			extractCardsV3(graphics, mouseX, mouseY)
@@ -2159,7 +2458,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	private fun extractSidebarV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
 		// header: emblem and the two-line wordmark
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 128, 128, 128, 128)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, V3_PAD, V3_PAD, 0f, 0f, V3_HEADER_H, V3_HEADER_H, 256, 256, 256, 256)
 		Theme.trackedCaps(graphics, font, "ROMANICA", V3_PAD + V3_HEADER_H + 6, V3_PAD + 4, Theme.TEXT_ACCENT)
 		Theme.trackedCaps(graphics, font, "CLIENT", V3_PAD + V3_HEADER_H + 6, V3_PAD + 15, Theme.TEXT_SECONDARY)
 
@@ -2176,33 +2475,42 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 		// nav items (clipped when a very short window compresses them toward the footer)
 		graphics.enableScissor(0, navTop - 4, V3_SIDEBAR_W, navClipBottom() + 4)
-		// the sliding pill: soft glow ring, primary fill, secondary border
+		// the sliding active indicator: v4 accent-tinted 14 px rounded fill under a hairline border
 		val pillX = V3_PAD
 		val pillW = V3_SIDEBAR_W - V3_PAD * 2
-		Theme.roundRect(graphics, pillX - 2, pillY.toInt() - 1, pillW + 4, navItemH + 2, Theme.SECONDARY, (navItemH + 2) / 2f)
-		Theme.roundRect(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.PRIMARY, navItemH / 2f)
-		Theme.roundOutline(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.SECONDARY, navItemH / 2f)
+		Theme.roundRect(graphics, pillX - 2, pillY.toInt() - 1, pillW + 4, navItemH + 2, Theme.CARD_ON_BG, V3_NAV_R + 1f)
+		Theme.roundRect(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.CARD_ON_BG, V3_NAV_R)
+		Theme.roundOutline(graphics, pillX, pillY.toInt(), pillW, navItemH, Theme.CARD_ON_BORDER, V3_NAV_R)
+		// v4 active rail: a short accent bar to the left of the active item
+		Theme.roundRect(graphics, max(2, pillX - 7), pillY.toInt() + 5, 2, navItemH - 10, Theme.ACCENT, 1f)
 		for (i in MenuCategory.entries.indices) {
 			val c = MenuCategory.entries[i]
 			val y = navItemY(i) - navScroll.toInt()
 			if (y + navItemH < navTop - 2 || y > navClipBottom() + 2) continue
 			val selected = i == selectedIndex
-			val hovered = mouseX < V3_SIDEBAR_W && mouseY >= y && mouseY < y + navItemH
+			val hovered = mouseX < V3_SIDEBAR_W && mouseY >= y && mouseY < y + navItemH &&
+				y + navItemH > navTop - 2 && y < navClipBottom() + 2
+			if (hovered && !selected) {
+				Theme.roundRect(graphics, pillX, y, pillW, navItemH, Theme.LAYER, V3_NAV_R)
+			}
 			val icon = iconFor(c)
 			val iconX = V3_PAD + 10
 			val iconY = y + (navItemH - ImperiumIcons.iconSize()) / 2
-			ImperiumIcons.draw(graphics, icon, iconX, iconY, if (selected) Theme.TEXT else Theme.TEXT_SECONDARY)
+			ImperiumIcons.draw(
+				graphics, icon, iconX, iconY,
+				if (selected) Theme.TEXT_ACCENT else if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY
+			)
 			val label = Component.translatable(c.translationKey()).string
 			val labelX = iconX + 13
 			val labelY = y + (navItemH - font.lineHeight + 1) / 2
 			val text = ImperiumFonts.truncate(font, label, V3_SIDEBAR_W - V3_PAD - labelX - 4)
 			graphics.text(
 				font, ImperiumFonts.label(text), labelX, labelY,
-				if (selected || hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
+				if (selected) Theme.TEXT_ACCENT else if (hovered) Theme.TEXT else Theme.TEXT_SECONDARY, false
 			)
 			if (focusZone == FocusZone.NAV && focusedNav == i) {
 				val rw = ButtonVisualState.FOCUS_RING_WIDTH
-				val radius = navItemH / 2f
+				val radius = V3_NAV_R
 				graphics.`br$outlineRectRoundVarying`(
 					pillX - rw, y - rw, pillW + rw * 2, navItemH + rw * 2,
 					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
@@ -2211,7 +2519,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		graphics.disableScissor()
 
-		// footer pills: edit hud / profiles / all settings / legion / account / store
+		// footer pills: edit hud / profiles / all settings / legion / social / account / store /
+		// mods / cosmetics
 		val actions = arrayOf(
 			Component.translatable("imperium.menu.edit_hud").string to ImperiumIcons.Icon.HUD,
 			Component.translatable("imperium.menu.profiles").string to ImperiumIcons.Icon.PERSON,
@@ -2220,42 +2529,29 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			Component.translatable("imperium.menu.social").string to ImperiumIcons.Icon.PERSON,
 			Component.translatable("imperium.menu.account").string to ImperiumIcons.Icon.PERSON,
 			Component.translatable("imperium.menu.store").string to ImperiumIcons.Icon.STORE,
-			Component.translatable("imperium.menu.mods").string to ImperiumIcons.Icon.MENU
+			Component.translatable("imperium.menu.mods").string to ImperiumIcons.Icon.MENU,
+			Component.translatable("imperium.menu.cosmetics").string to ImperiumIcons.Icon.COSMETICS
 		)
-		if (footerCompact) {
-			val y = height - V3_PAD - V3_PILL_COMPACT
-			var x = V3_PAD
-			for (i in actions.indices) {
-				val (_, icon) = actions[i]
-				val hovered = mxInPill(mouseX, mouseY, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT)
-				val t = controlFade("pill:$i", hovered)
-				val scale = controlScale(t, pressFade("pill:$i"))
-				poseScale(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, scale) {
-					Theme.roundRect(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_PILL_COMPACT / 2f)
-					Theme.roundOutline(graphics, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), V3_PILL_COMPACT / 2f)
-					ImperiumIcons.draw(graphics, icon, x + (V3_PILL_COMPACT - ImperiumIcons.iconSize()) / 2, y + (V3_PILL_COMPACT - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
-				}
-				x += V3_PILL_COMPACT + V3_SEG_GAP
-			}
-		} else {
-			val w = V3_SIDEBAR_W - V3_PAD * 2
-			var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-			for (i in actions.indices) {
-				val (label, icon) = actions[i]
-				val hovered = mxInPill(mouseX, mouseY, V3_PAD, y, w, V3_PILL_H)
-				val t = controlFade("pill:$i", hovered)
-				val scale = controlScale(t, pressFade("pill:$i"))
-				poseScale(graphics, V3_PAD, y, w, V3_PILL_H, scale) {
-					Theme.roundRect(graphics, V3_PAD, y, w, V3_PILL_H, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_PILL_H / 2f)
-					Theme.roundOutline(graphics, V3_PAD, y, w, V3_PILL_H, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), V3_PILL_H / 2f)
-					ImperiumIcons.draw(graphics, icon, V3_PAD + 8, y + (V3_PILL_H - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
-					val text = ImperiumFonts.truncate(font, label, V3_SIDEBAR_W - V3_PAD - (V3_PAD + 22) - 4)
+		val pillRects = footerPillRects()
+		for (i in actions.indices) {
+			val rect = pillRects.getOrNull(i) ?: continue
+			val (label, icon) = actions[i]
+			val hovered = rect.contains(mouseX, mouseY)
+			val t = controlFade("pill:$i", hovered)
+			val scale = controlScale(t, pressFade("pill:$i"))
+			poseScale(graphics, rect.x, rect.y, rect.w, rect.h, scale) {
+				Theme.roundRect(graphics, rect.x, rect.y, rect.w, rect.h, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), rect.h / 2f)
+				Theme.roundOutline(graphics, rect.x, rect.y, rect.w, rect.h, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, t), rect.h / 2f)
+				if (footerCompact) {
+					ImperiumIcons.draw(graphics, icon, rect.x + (rect.w - ImperiumIcons.iconSize()) / 2, rect.y + (rect.h - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
+				} else {
+					ImperiumIcons.draw(graphics, icon, rect.x + 8, rect.y + (rect.h - ImperiumIcons.iconSize()) / 2, if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY)
+					val text = ImperiumFonts.truncate(font, label, rect.w - 22 - 4)
 					graphics.text(
-						font, ImperiumFonts.semibold(text), V3_PAD + 22, y + (V3_PILL_H - font.lineHeight + 1) / 2,
+						font, ImperiumFonts.semibold(text), rect.x + 22, rect.y + (rect.h - font.lineHeight + 1) / 2,
 						if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
 					)
 				}
-				y += V3_PILL_H + V3_PILL_GAP
 			}
 		}
 	}
@@ -2263,7 +2559,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** Width the content header can use: up to the badge/search pill, or the content edge. */
 	private fun headerWidth(): Int {
 		val headerRight = when {
-			settingsEntry != null || !searchVisible() -> width - V3_CONTENT_PAD
+			settingsEntry != null || cosmeticsPageOpen || !searchVisible() -> width - V3_CONTENT_PAD
 			enabledBadgeVisible() -> badgeX() - 4
 			else -> searchX() - 6
 		}
@@ -2282,6 +2578,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		} else if (profilesPageOpen) {
 			title = Component.translatable("profiles.title").string
 			description = Component.translatable("profiles.configure.list").string
+		} else if (cosmeticsPageOpen) {
+			title = translateCosmeticsKey(CosmeticsPageModel.KEY_TITLE)
+			description = translateCosmeticsKey(CosmeticsPageModel.KEY_DESCRIPTION)
 		} else {
 			title = Component.translatable("imperium.menu.header.title").string
 			description = Component.translatable("imperium.menu.header.description").string
@@ -2295,7 +2594,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	/** The badge only renders when it leaves a usable title beside it (#57). */
 	private fun enabledBadgeVisible(): Boolean =
-		settingsEntry == null && !profilesPageOpen && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
+		settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && searchVisible() && badgeX() - 4 - contentX() >= V3_MIN_HEADER_W
 
 	private fun enabledBadgeWidth(): Int =
 		ImperiumFonts.width(font, enabledBadgeText(), ImperiumFonts.BARLOW_SEMIBOLD) + 28
@@ -2314,15 +2613,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		graphics.text(font, ImperiumFonts.semibold(headerTitleTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y, Theme.TEXT, false)
 		graphics.text(font, ImperiumFonts.label(headerDescriptionTrunc), V3_SIDEBAR_W + V3_CONTENT_PAD, V3_HEADER_Y + 11, Theme.TEXT_SECONDARY, false)
 
-		if (settingsEntry != null || profilesPageOpen) return
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen) return
 		// search affordance over the pill + the enabled-count badge
 		if (searchVisible()) {
 			ImperiumIcons.draw(graphics, ImperiumIcons.Icon.SEARCH, searchX() + 7, searchY() + 4, Theme.TEXT_TERTIARY)
 		}
 		val badge = enabledBadgeBounds() ?: return
 		val text = enabledBadgeText()
-		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.SECONDARY, V3_BADGE_H / 2f)
-		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.ACCENT_SOFT, V3_BADGE_H / 2f)
+		Theme.roundRect(graphics, badge[0], badge[1], badge[2], badge[3], Theme.CARD_ON_BG, V3_BADGE_H / 2f)
+		Theme.roundOutline(graphics, badge[0], badge[1], badge[2], badge[3], Theme.CARD_ON_BORDER, V3_BADGE_H / 2f)
 		ImperiumIcons.draw(
 			graphics, ImperiumIcons.Icon.BOLT, badge[0] + 6,
 			badge[1] + (V3_BADGE_H - ImperiumIcons.iconSize()) / 2, Theme.TEXT_ACCENT
@@ -2348,15 +2647,15 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val scale = controlScale(t, pressFade("seg:$i"))
 			poseScale(graphics, x, y, w, V3_SEG_H, scale) {
 				if (selected) {
-					Theme.roundRect(graphics, x, y, w, V3_SEG_H, Theme.PRIMARY, V3_SEG_H / 2f)
-					Theme.roundOutline(graphics, x + 1, y + 1, w - 2, V3_SEG_H - 2, Theme.ACCENT_SOFT, (V3_SEG_H - 2) / 2f)
+					Theme.roundRect(graphics, x, y, w, V3_SEG_H, Theme.CARD_ON_BG, V3_SEG_H / 2f)
+					Theme.roundOutline(graphics, x + 1, y + 1, w - 2, V3_SEG_H - 2, Theme.CARD_ON_BORDER, (V3_SEG_H - 2) / 2f)
 				} else {
-					Theme.roundRect(graphics, x, y, w, V3_SEG_H, lerpColor(0x00000000.toInt(), Theme.PRIMARY_HOVER, t), V3_SEG_H / 2f)
-					Theme.roundOutline(graphics, x, y, w, V3_SEG_H, lerpColor(0x00000000.toInt(), Theme.COMPONENT, t * 0.6f), V3_SEG_H / 2f)
+					Theme.roundRect(graphics, x, y, w, V3_SEG_H, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, t), V3_SEG_H / 2f)
+					Theme.roundOutline(graphics, x, y, w, V3_SEG_H, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, t), V3_SEG_H / 2f)
 				}
 				graphics.text(
 					font, ImperiumFonts.semibold(labels[i]), x + V3_SEG_PAD, y + (V3_SEG_H - font.lineHeight + 1) / 2,
-					if (selected || t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
+					if (selected) Theme.TEXT_ACCENT else if (t > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
 				)
 			}
 		}
@@ -2429,7 +2728,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 			if (focusZone == FocusZone.GRID && focusedCard == i) {
 				val rw = ButtonVisualState.FOCUS_RING_WIDTH
-				val radius = 6f
+				val radius = V3_CARD_R
 				graphics.`br$outlineRectRoundVarying`(
 					x - rw, y - rw, cardW() + rw * 2, cardH() + rw * 2,
 					Theme.ACCENT_HOT, radius + rw, radius + rw, radius + rw, radius + rw, rw.toFloat()
@@ -2458,8 +2757,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		val bt = controlFade("back", backHovered)
 		val bScale = controlScale(bt, pressFade("back"))
 		poseScale(graphics, bx, by, bw, bh, bScale) {
-			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
-			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), V3_CONTROL_R)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, bt), V3_CONTROL_R)
 			val text = ImperiumFonts.truncate(font, "< " + Component.translatable("imperium.menu.settings_back").string, bw - 12, ImperiumFonts.BARLOW_SEMIBOLD)
 			graphics.text(
 				font, ImperiumFonts.semibold(text), bx + 8,
@@ -2490,7 +2789,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val hovered = mxInPill(mouseX, mouseY, rect[0], y, rect[1], SETTINGS_ROW_H)
 			if (hovered) {
 				Theme.roundRect(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ROW_HOVER_BG, V3_ROW_R)
-				Theme.roundOutline(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.ACCENT_SOFT, V3_ROW_R)
+				Theme.roundOutline(graphics, rect[0], y, rect[1], SETTINGS_ROW_H, Theme.BORDER_STRONG, V3_ROW_R)
 			}
 			val labelX = rect[0] + 8 + row.indent * SETTINGS_INDENT
 			val resetX = rect[0] + rect[1] - V3_RESET_W - 7
@@ -2535,8 +2834,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		val bt = controlFade("back", backHovered)
 		val bScale = controlScale(bt, pressFade("back"))
 		poseScale(graphics, bx, by, bw, bh, bScale) {
-			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
-			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), V3_CONTROL_R)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.BORDER, Theme.ACCENT_SOFT, bt), V3_CONTROL_R)
 			val text = ImperiumFonts.truncate(font, "< " + Component.translatable("imperium.menu.settings_back").string, bw - 12, ImperiumFonts.BARLOW_SEMIBOLD)
 			graphics.text(
 				font, ImperiumFonts.semibold(text), bx + 8,
@@ -2562,7 +2861,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				val isCurrent = current === profile
 				val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= rowY && mouseY < rowY + rowH
 				Theme.roundRect(graphics, contentX(), rowY, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
-				Theme.roundOutline(graphics, contentX(), rowY, contentW(), rowH, if (isCurrent) Theme.ACCENT_HALF else if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+				Theme.roundOutline(graphics, contentX(), rowY, contentW(), rowH, if (isCurrent) Theme.ACCENT_HALF else if (hovered) Theme.BORDER_STRONG else Theme.BORDER, V3_ROW_R)
 
 				// active marker
 				val markerX = contentX() + 4
@@ -2587,17 +2886,17 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 					val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
 					val danger = action.id == "delete" || action.id == "delete_confirm"
 					val fill = when {
-						ah && danger -> 0x40E05A5A.toInt()
+						ah && danger -> Theme.withAlpha(Theme.ERROR, 0.25f)
 						ah -> Theme.PRIMARY_HOVER
 						else -> Theme.LAYER
 					}
 					val border = when {
 						danger -> Theme.ERROR
 						ah -> Theme.ACCENT_SOFT
-						else -> Theme.COMPONENT
+						else -> Theme.BORDER
 					}
-					Theme.roundRect(graphics, action.x, action.y, action.w, action.h, fill, action.h / 2f)
-					Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, border, action.h / 2f)
+					Theme.roundRect(graphics, action.x, action.y, action.w, action.h, fill, V3_CONTROL_R)
+					Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, border, V3_CONTROL_R)
 					graphics.text(
 						font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2,
 						if (danger) Theme.ERROR else if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false
@@ -2613,8 +2912,8 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		val footerY = y + 8
 		for (action in profilesFooterActions(footerY)) {
 			val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
-			Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
-			Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+			Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, V3_CONTROL_R)
+			Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.BORDER, V3_CONTROL_R)
 			graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
 		}
 
@@ -2628,13 +2927,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				if (py + rowH >= top && py <= bottom) {
 					val hovered = mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= py && mouseY < py + rowH
 					Theme.roundRect(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ROW_HOVER_BG else Theme.ROW_BG, V3_ROW_R)
-					Theme.roundOutline(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.ACCENT_SOFT else Theme.CARD_BORDER, V3_ROW_R)
+					Theme.roundOutline(graphics, contentX(), py, contentW(), rowH, if (hovered) Theme.BORDER_STRONG else Theme.BORDER, V3_ROW_R)
 					val label = ImperiumFonts.truncate(font, preset.info.name, contentW() - 170)
 					graphics.text(font, ImperiumFonts.label(label), contentX() + 10, py + (rowH - font.lineHeight + 1) / 2, Theme.TEXT, false)
 					for (action in presetActions(preset, py)) {
 						val ah = mouseX >= action.x && mouseX < action.x + action.w && mouseY >= action.y && mouseY < action.y + action.h
-						Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, action.h / 2f)
-						Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.COMPONENT, action.h / 2f)
+						Theme.roundRect(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.PRIMARY_HOVER else Theme.LAYER, V3_CONTROL_R)
+						Theme.roundOutline(graphics, action.x, action.y, action.w, action.h, if (ah) Theme.ACCENT_SOFT else Theme.BORDER, V3_CONTROL_R)
 						graphics.text(font, ImperiumFonts.semibold(action.label), action.x + 5, action.y + (action.h - font.lineHeight + 1) / 2, if (ah) Theme.TEXT else Theme.TEXT_SECONDARY, false)
 					}
 				}
@@ -2655,9 +2954,224 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 	}
 
+	// ── Cosmetics page rendering ──────────────────────────────────────────────────────────────
+
+	private fun extractCosmeticsPageV3(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		// back pill on the segment line
+		val bx = contentX()
+		val by = bandY() - 2
+		val bw = 44
+		val bh = V3_SEG_H + 2
+		val backHovered = mxInPill(mouseX, mouseY, bx, by, bw, bh)
+		val bt = controlFade("back", backHovered)
+		val bScale = controlScale(bt, pressFade("back"))
+		poseScale(graphics, bx, by, bw, bh, bScale) {
+			Theme.roundRect(graphics, bx, by, bw, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, bt), bh / 2f)
+			Theme.roundOutline(graphics, bx, by, bw, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, bt), bh / 2f)
+			val text = ImperiumFonts.truncate(
+				font, "< " + translateCosmeticsKey(CosmeticsPageModel.KEY_BACK), bw - 12, ImperiumFonts.BARLOW_SEMIBOLD
+			)
+			graphics.text(
+				font, ImperiumFonts.semibold(text), bx + 8,
+				by + (bh - font.lineHeight) / 2, if (bt > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			)
+		}
+
+		// refresh pill, right-aligned on the same line
+		val rx = contentX() + contentW() - V3_REFRESH_W
+		val ry = bandY() - 2
+		val refreshHovered = mxInPill(mouseX, mouseY, rx, ry, V3_REFRESH_W, bh)
+		val rt = controlFade("refresh", refreshHovered)
+		val rScale = controlScale(rt, pressFade("refresh"))
+		poseScale(graphics, rx, ry, V3_REFRESH_W, bh, rScale) {
+			Theme.roundRect(graphics, rx, ry, V3_REFRESH_W, bh, lerpColor(Theme.LAYER, Theme.PRIMARY_HOVER, rt), bh / 2f)
+			Theme.roundOutline(graphics, rx, ry, V3_REFRESH_W, bh, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, rt), bh / 2f)
+			val text = ImperiumFonts.truncate(
+				font, translateCosmeticsKey(CosmeticsPageModel.KEY_REFRESH), V3_REFRESH_W - 12, ImperiumFonts.BARLOW_SEMIBOLD
+			)
+			graphics.text(
+				font, ImperiumFonts.semibold(text), rx + 8,
+				ry + (bh - font.lineHeight) / 2, if (rt > 0.5f) Theme.TEXT else Theme.TEXT_SECONDARY, false
+			)
+		}
+
+		val top = cosmeticsTop()
+		val bottom = cosmeticsBottom()
+		graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
+		var y = top - cosmeticsScroll.toInt()
+		for (row in cosmeticsRows) {
+			val advance = cosmeticsRowAdvance(row)
+			if (y + advance >= top && y <= bottom) {
+				drawCosmeticsRowV3(graphics, row, y)
+			}
+			y += advance
+		}
+		graphics.disableScissor()
+
+		val maxS = maxCosmeticsScroll()
+		if (maxS > 0) {
+			val trackX = contentX() + contentW() - 2
+			val bandH = bottom - top
+			val thumbH = max(16, (bandH * (bandH / (bandH + maxS))).toInt())
+			val thumbY = top + ((bandH - thumbH) * (cosmeticsScroll / maxS)).toInt()
+			Theme.roundRect(graphics, trackX, thumbY, 2, thumbH, Theme.ACCENT_HALF, 1f)
+		}
+	}
+
+	private fun drawCosmeticsRowV3(graphics: GuiGraphicsExtractor, row: CosmeticsDisplayRow, y: Int) {
+		when (row.kind) {
+			CosmeticsRowKind.SECTION -> {
+				graphics.fill(contentX() + 2, y + 4, contentX() + 16, y + 6, Theme.TEXT_ACCENT)
+				graphics.text(font, ImperiumFonts.semibold(row.label.uppercase(Locale.ROOT)), contentX() + 21, y + 1, row.color, false)
+			}
+			CosmeticsRowKind.GROUP -> {
+				val label = ImperiumFonts.truncate(font, row.label, contentW() - 40)
+				graphics.text(font, ImperiumFonts.semibold(label), contentX() + 2, y + 3, row.color, false)
+				val right = row.rightText ?: return
+				val rightW = ImperiumFonts.width(font, right, ImperiumFonts.BARLOW_SEMIBOLD)
+				graphics.text(font, ImperiumFonts.semibold(right), contentX() + contentW() - 8 - rightW, y + 3, row.rightColor, false)
+			}
+			CosmeticsRowKind.MESSAGE -> {
+				val label = ImperiumFonts.truncate(font, row.label, contentW() - 8)
+				graphics.text(font, ImperiumFonts.label(label), contentX() + 4, y + 2, row.color, false)
+			}
+			CosmeticsRowKind.ROW -> {
+				val rowH = COSMETICS_ROW_H
+				val x = contentX() + row.indent
+				val w = contentW() - row.indent
+				Theme.roundRect(graphics, x, y, w, rowH, Theme.ROW_BG, V3_ROW_R)
+				Theme.roundOutline(graphics, x, y, w, rowH, if (row.active) Theme.ACCENT_HALF else Theme.CARD_BORDER, V3_ROW_R)
+				val right = row.rightText
+				val rightW = if (right == null) 0 else ImperiumFonts.width(font, right)
+				val rightGap = if (right == null) 0 else 6
+				val label = ImperiumFonts.truncate(font, row.label, w - 16 - rightW - rightGap)
+				graphics.text(font, ImperiumFonts.label(label), x + 8, y + (rowH - font.lineHeight + 1) / 2, row.color, false)
+				if (right != null) {
+					graphics.text(
+						font, ImperiumFonts.label(right), x + w - 8 - rightW,
+						y + (rowH - font.lineHeight + 1) / 2, row.rightColor, false
+					)
+				}
+			}
+		}
+	}
+
+	private fun extractCosmeticsPageLegacy(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		val ctx = graphics as AxoRenderContext
+		val carved = carved()
+		val top = cosmeticsTop()
+		val bottom = cosmeticsBottom()
+
+		val title = translateCosmeticsKey(CosmeticsPageModel.KEY_TITLE)
+		if (carved) {
+			CarvedTheme.engravedCaps(graphics, font, title, contentX() + 8, contentY() + 6, CarvedTheme.BRONZE_LIGHT)
+			CarvedTheme.carvedRule(graphics, contentX() + 2, contentY() + SETTINGS_TITLE_H - 2, contentW() - 4)
+		} else {
+			graphics.text(font, title, contentX() + 8, contentY() + 6, gold, false)
+			graphics.fill(contentX() + 4, contentY() + SETTINGS_TITLE_H - 1, contentX() + contentW() - 4, contentY() + SETTINGS_TITLE_H, crimson)
+		}
+
+		// back button (right side of the legacy title band)
+		val backHovered = overSettingsBack(mouseX.toDouble(), mouseY.toDouble())
+		val bx = settingsBackX()
+		val by = settingsBackY()
+		val backLabel = "< " + translateCosmeticsKey(CosmeticsPageModel.KEY_BACK)
+		if (carved) {
+			CarvedTheme.raisedTile(graphics, bx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, backHovered, false)
+			CarvedTheme.engravedText(graphics, font, backLabel, bx + 6, by + 3, if (backHovered) CarvedTheme.BRONZE_LIGHT else CarvedTheme.MUTED)
+		} else {
+			ctx.`br$fillRectRound`(bx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, if (backHovered) cardHover else card, 3f)
+			graphics.text(font, backLabel, bx + 6, by + 3, if (backHovered) gold else textColor, false)
+		}
+
+		// refresh button, left of back
+		val rx = legacyCosmeticsRefreshX()
+		val refreshHovered = overCosmeticsRefresh(mouseX, mouseY)
+		val refreshLabel = ImperiumFonts.truncate(font, translateCosmeticsKey(CosmeticsPageModel.KEY_REFRESH), SETTINGS_BACK_W - 8)
+		if (carved) {
+			CarvedTheme.raisedTile(graphics, rx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, refreshHovered, false)
+			CarvedTheme.engravedText(graphics, font, refreshLabel, rx + 4, by + 3, if (refreshHovered) CarvedTheme.BRONZE_LIGHT else CarvedTheme.MUTED)
+		} else {
+			ctx.`br$fillRectRound`(rx, by, SETTINGS_BACK_W, SETTINGS_BACK_H, if (refreshHovered) cardHover else card, 3f)
+			graphics.text(font, refreshLabel, rx + 4, by + 3, if (refreshHovered) gold else textColor, false)
+		}
+
+		graphics.enableScissor(contentX(), top, contentX() + contentW(), bottom)
+		var y = top - cosmeticsScroll.toInt()
+		for (row in cosmeticsRows) {
+			val advance = cosmeticsRowAdvance(row)
+			if (y + advance >= top && y <= bottom) {
+				drawCosmeticsRowLegacy(graphics, row, y, carved)
+			}
+			y += advance
+		}
+		graphics.disableScissor()
+
+		val maxS = maxCosmeticsScroll()
+		if (maxS > 0) {
+			val trackX = contentX() + contentW() - 2
+			val bandH = bottom - top
+			val thumbH = max(16, (bandH * (bandH / (bandH + maxS))).toInt())
+			val thumbY = top + ((bandH - thumbH) * (cosmeticsScroll / maxS)).toInt()
+			if (carved) {
+				graphics.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, CarvedTheme.BRONZE_DARK)
+				graphics.fill(trackX, thumbY, trackX + 1, thumbY + thumbH, CarvedTheme.BRONZE)
+			} else {
+				graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, 0x80D4AF37.toInt())
+			}
+		}
+	}
+
+	private fun drawCosmeticsRowLegacy(graphics: GuiGraphicsExtractor, row: CosmeticsDisplayRow, y: Int, carved: Boolean) {
+		val ctx = graphics as AxoRenderContext
+		when (row.kind) {
+			CosmeticsRowKind.SECTION -> {
+				val label = row.label.uppercase(Locale.ROOT)
+				if (carved) CarvedTheme.engravedText(graphics, font, label, contentX() + 4, y + 2, CarvedTheme.BRONZE)
+				else graphics.text(font, label, contentX() + 4, y + 2, gold, false)
+			}
+			CosmeticsRowKind.GROUP -> {
+				val label = ImperiumFonts.truncate(font, row.label, contentW() - 40)
+				graphics.text(font, label, contentX() + 2, y + 3, if (carved) CarvedTheme.MARBLE else textColor, false)
+				val right = row.rightText ?: return
+				val rightW = font.width(right)
+				graphics.text(font, right, contentX() + contentW() - 8 - rightW, y + 3, if (carved) CarvedTheme.MUTED else muted, false)
+			}
+			CosmeticsRowKind.MESSAGE -> {
+				val label = ImperiumFonts.truncate(font, row.label, contentW() - 8)
+				graphics.text(font, label, contentX() + 4, y + 2, if (carved) CarvedTheme.MUTED else textColor, false)
+			}
+			CosmeticsRowKind.ROW -> {
+				val rowH = COSMETICS_ROW_H
+				val x = contentX() + row.indent
+				val w = contentW() - row.indent
+				if (carved) {
+					CarvedTheme.raisedTile(graphics, x, y, w, rowH, row.active, row.active)
+				} else {
+					ctx.`br$fillRectRound`(x, y, w, rowH, if (row.active) cardHover else card, 4f)
+					if (row.active) ctx.`br$outlineRectRound`(x, y, w, rowH, gold, 4f)
+				}
+				val right = row.rightText
+				val rightW = if (right == null) 0 else font.width(right)
+				val rightGap = if (right == null) 0 else 6
+				val label = ImperiumFonts.truncate(font, row.label, w - 16 - rightW - rightGap)
+				val labelColor = when {
+					row.active -> if (carved) CarvedTheme.BRONZE_LIGHT else gold
+					carved -> CarvedTheme.MARBLE
+					else -> textColor
+				}
+				graphics.text(font, label, x + 8, y + (rowH - 8) / 2, labelColor, false)
+				if (right != null) {
+					graphics.text(font, right, x + w - 8 - rightW, y + (rowH - 8) / 2, if (carved) CarvedTheme.BRONZE else gold, false)
+				}
+			}
+		}
+	}
+
 	/** The settings page's live-preview band: checkerboard, then the element centred in it. */
 	private fun drawPreview(graphics: GuiGraphicsExtractor, hud: HudEntry, px: Int, py: Int, pw: Int, ph: Int) {
-		Theme.roundRect(graphics, px, py, pw, ph, Theme.FIELD, 6f)
+		Theme.roundRect(graphics, px, py + 1, pw, ph, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), V3_PANEL_R)
+		Theme.roundRect(graphics, px, py, pw, ph, Theme.FIELD, V3_PANEL_R)
 		graphics.enableScissor(px + 1, py + 1, px + pw - 1, py + ph - 1)
 		var cy = py + 1
 		var row = 0
@@ -2689,7 +3203,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		pose.popMatrix()
 		graphics.disableScissor()
 
-		Theme.roundOutline(graphics, px, py, pw, ph, Theme.COMPONENT, 6f)
+		Theme.roundOutline(graphics, px, py, pw, ph, Theme.BORDER, V3_PANEL_R)
 		val label = Component.translatable("imperium.menu.live_preview").string
 		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) + 8
 		val lx = px + pw - labelW - 4
@@ -2750,7 +3264,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			return
 		}
 		val targets = LinkedHashMap<String, Float>()
-		if (settingsEntry == null && visible.isNotEmpty()) {
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen && visible.isNotEmpty()) {
 			for (i in visible.indices) {
 				val entry = visible[i]
 				val x = cardX(i)
@@ -2767,21 +3281,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				targets["seg:$i"] = if (category != MenuCategory.entries[i] && mxInPill(mouseX, mouseY, pos[0], pos[1], w, V3_SEG_H)) 1f else 0f
 			}
 		}
-		if (settingsEntry != null) {
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen) {
 			targets["back"] = if (overBackPillV3(mouseX, mouseY)) 1f else 0f
-		} else if (footerCompact) {
-			val y = height - V3_PAD - V3_PILL_COMPACT
-			for (i in 0 until V3_FOOTER_PILLS) {
-				val x = V3_PAD + i * (V3_PILL_COMPACT + V3_SEG_GAP)
-				targets["pill:$i"] = if (mxInPill(mouseX, mouseY, x, y, V3_PILL_COMPACT, V3_PILL_COMPACT)) 1f else 0f
-			}
-		} else {
-			val w = V3_SIDEBAR_W - V3_PAD * 2
-			var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-			for (i in 0 until V3_FOOTER_PILLS) {
-				targets["pill:$i"] = if (mxInPill(mouseX, mouseY, V3_PAD, y, w, V3_PILL_H)) 1f else 0f
-				y += V3_PILL_H + V3_PILL_GAP
-			}
+		}
+		if (cosmeticsPageOpen) {
+			targets["refresh"] = if (overCosmeticsRefresh(mouseX, mouseY)) 1f else 0f
+		}
+		val pillRects = footerPillRects()
+		for (i in pillRects.indices) {
+			val rect = pillRects[i]
+			targets["pill:$i"] = if (rect.contains(mouseX, mouseY)) 1f else 0f
 		}
 		for ((key, target) in targets) {
 			val t = hoverT[key] ?: 0f
@@ -2857,6 +3366,16 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 				if (super.mouseClicked(event, doubleClick)) return true
 			}
 			if (super.mouseClicked(event, doubleClick)) return true
+		} else if (cosmeticsPageOpen) {
+			if (overSettingsBack(mx, my)) {
+				closeCosmeticsPage()
+				return true
+			}
+			if (overCosmeticsRefresh(mx.toInt(), my.toInt())) {
+				refreshCosmetics()
+				return true
+			}
+			if (super.mouseClicked(event, doubleClick)) return true
 		} else if (settingsEntry != null) {
 			// the back button wins over any row scrolled under it
 			if (overSettingsBack(mx, my)) {
@@ -2871,6 +3390,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		for (c in MenuCategory.entries) {
 			if (mx >= panelX && mx < panelX + SIDEBAR_W && my >= y && my < y + ROW_H) {
 				if (profilesPageOpen) closeProfilesPage()
+				if (cosmeticsPageOpen) closeCosmeticsPage()
 				if (settingsEntry != null) closeSettingsPanel()
 				category = c
 				lastCategory = c
@@ -2881,7 +3401,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			y += ROW_H
 		}
 
-		if (settingsEntry != null || profilesPageOpen || !inContent(mx, my)) return false
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen || !inContent(mx, my)) return false
 		for (i in visible.indices) {
 			val x = cardX(i)
 			val cy = cardY(i)
@@ -2901,7 +3421,18 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	}
 
 	private fun mouseClickedV3(event: MouseButtonEvent, mx: Int, my: Int): Boolean {
-		if (profilesPageOpen) {
+		if (cosmeticsPageOpen) {
+			if (overBackPillV3(mx, my)) {
+				pressedKey = "back"
+				closeCosmeticsPage()
+				return true
+			}
+			if (overCosmeticsRefresh(mx, my)) {
+				pressedKey = "refresh"
+				refreshCosmetics()
+				return true
+			}
+		} else if (profilesPageOpen) {
 			if (overBackPillV3(mx, my)) {
 				pressedKey = "back"
 				closeProfilesPage()
@@ -2931,8 +3462,9 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		// sidebar nav items
 		for (i in MenuCategory.entries.indices) {
 			val y = navItemY(i) - navScroll.toInt()
-			if (mx < V3_SIDEBAR_W && my >= y && my < y + navItemH) {
+			if (mx < V3_SIDEBAR_W && my >= navTop - 4 && my < navClipBottom() && my >= y && my < y + navItemH) {
 				if (profilesPageOpen) closeProfilesPage()
+				if (cosmeticsPageOpen) closeCosmeticsPage()
 				if (settingsEntry != null) closeSettingsPanel()
 				selectCategory(MenuCategory.entries[i])
 				return true
@@ -2940,70 +3472,27 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 
 		// footer action pills
-		if (mx < V3_SIDEBAR_W && mx >= V3_PAD) {
-			if (footerCompact) {
-				val y = height - V3_PAD - V3_PILL_COMPACT
-				if (my >= y && my < y + V3_PILL_COMPACT && mx < V3_PAD + V3_FOOTER_PILLS * V3_PILL_COMPACT + (V3_FOOTER_PILLS - 1) * V3_SEG_GAP) {
-					pressedKey = "pill:" + (mx - V3_PAD) / (V3_PILL_COMPACT + V3_SEG_GAP)
-					when ((mx - V3_PAD) / (V3_PILL_COMPACT + V3_SEG_GAP)) {
-						0 -> {
-							minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
-							return true
-						}
-						1 -> {
-							openProfilesPage()
-							return true
-						}
-						2 -> {
-							openGeneralSettings()
-							return true
-						}
-						3 -> {
-							minecraft!!.gui.setScreen(LegionScreen(this))
-							return true
-						}
-						4 -> {
-							minecraft!!.gui.setScreen(SocialScreen(this))
-							return true
-						}
-						5 -> {
-							minecraft!!.gui.setScreen(AccountScreen(this))
-							return true
-						}
-						6 -> {
-							StoreLinks.open(this, Auth.getInstance().getCurrent())
-							return true
-						}
-						7 -> {
-							minecraft!!.gui.setScreen(ModsScreen(this))
-							return true
-						}
-					}
-				}
-			} else {
-				var y = height - V3_PAD - V3_FOOTER_PILLS * V3_PILL_H - (V3_FOOTER_PILLS - 1) * V3_PILL_GAP
-				for (i in 0 until V3_FOOTER_PILLS) {
-					if (my >= y && my < y + V3_PILL_H) {
-						pressedKey = "pill:$i"
-						when (i) {
-							0 -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
-							1 -> openProfilesPage()
-							2 -> openGeneralSettings()
-							3 -> minecraft!!.gui.setScreen(LegionScreen(this))
-							4 -> minecraft!!.gui.setScreen(SocialScreen(this))
-							5 -> minecraft!!.gui.setScreen(AccountScreen(this))
-							6 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
-							7 -> minecraft!!.gui.setScreen(ModsScreen(this))
-						}
-						return true
-					}
-					y += V3_PILL_H + V3_PILL_GAP
-				}
+		val pillRects = footerPillRects()
+		for (i in pillRects.indices) {
+			val rect = pillRects[i]
+			if (!rect.contains(mx, my)) continue
+			pressedKey = "pill:$i"
+			when (i) {
+				0 -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
+				1 -> openProfilesPage()
+				2 -> openGeneralSettings()
+				3 -> minecraft!!.gui.setScreen(LegionScreen(this))
+				4 -> minecraft!!.gui.setScreen(SocialScreen(this))
+				5 -> minecraft!!.gui.setScreen(AccountScreen(this))
+				6 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
+				7 -> minecraft!!.gui.setScreen(ModsScreen(this))
+				8 -> openCosmeticsPage()
 			}
+			return true
 		}
 
 		// category segments
-		if (settingsEntry == null && !profilesPageOpen) {
+		if (settingsEntry == null && !profilesPageOpen && !cosmeticsPageOpen) {
 			for (i in MenuCategory.entries.indices) {
 				val pos = segmentPos[i] ?: continue
 				val w = segmentWidth(i) + V3_SEG_PAD * 2
@@ -3015,7 +3504,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			}
 		}
 
-		if (settingsEntry != null || profilesPageOpen || !inContent(mx.toDouble(), my.toDouble())) return false
+		if (settingsEntry != null || profilesPageOpen || cosmeticsPageOpen || !inContent(mx.toDouble(), my.toDouble())) return false
 		for (i in visible.indices) {
 			val x = cardX(i)
 			val cy = cardY(i)
@@ -3114,6 +3603,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	}
 
 	override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
+		if (cosmeticsPageOpen) {
+			if (mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= cosmeticsTop() && mouseY < cosmeticsBottom()) {
+				cosmeticsScroll = Mth.clamp(cosmeticsScroll - scrollY * COSMETICS_SCROLL_STEP, 0.0, maxCosmeticsScroll())
+				return true
+			}
+			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+		}
 		if (profilesPageOpen) {
 			if (mouseX >= contentX() && mouseX < contentX() + contentW() && mouseY >= profilesTop() && mouseY < profilesBottom()) {
 				profilesScroll = Mth.clamp(profilesScroll - scrollY * (profileRowH() + 4) / 2, 0.0, maxProfilesScroll())
@@ -3142,7 +3638,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {
-		// The first Escape closes the settings/profiles panel; only the second closes the menu.
+		// The first Escape closes the settings/profiles/cosmetics panel; only the second closes the menu.
+		if (cosmeticsPageOpen && event.isEscape) {
+			closeCosmeticsPage()
+			return true
+		}
 		if (profilesPageOpen && event.isEscape) {
 			closeProfilesPage()
 			return true
@@ -3151,7 +3651,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			closeSettingsPanel()
 			return true
 		}
-		if (settingsEntry == null && handleMenuNavigation(event)) {
+		if (settingsEntry == null && !cosmeticsPageOpen && handleMenuNavigation(event)) {
 			return true
 		}
 		return super.keyPressed(event)
@@ -3214,6 +3714,25 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	}
 
 	override fun isPauseScreen(): Boolean = false
+
+	private fun stateName(section: SectionState<*>): String = when (section) {
+		SectionState.Loading -> "loading"
+		is SectionState.Ready -> "ready"
+		SectionState.Empty -> "empty"
+		is SectionState.Unavailable -> "unavailable:" + section.reason.name
+	}
+
+	private enum class CosmeticsRowKind { SECTION, GROUP, ROW, MESSAGE }
+
+	private class CosmeticsDisplayRow(
+		val kind: CosmeticsRowKind,
+		val label: String,
+		val rightText: String? = null,
+		val color: Int,
+		val rightColor: Int = color,
+		val active: Boolean = false,
+		val indent: Int = 0,
+	)
 
 	/** One row of the settings panel: either a sub-category header or an option with its widget. */
 	private class SettingsRow(
@@ -3286,7 +3805,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_PILL_GAP = 5
 		private const val V3_PILL_TOP = 6
 		private const val V3_PILL_COMPACT = 14
-		private const val V3_FOOTER_PILLS = 8
+		private const val V3_FOOTER_PILLS = 9
+		private const val V3_REFRESH_W = 56
+		private const val COSMETICS_SECTION_H = 14
+		private const val COSMETICS_GROUP_H = 16
+		private const val COSMETICS_ROW_H = 18
+		private const val COSMETICS_ROW_GAP = 2
+		private const val COSMETICS_MESSAGE_H = 12
+		private const val COSMETICS_SCROLL_STEP = 32.0
 		private const val V3_CONTENT_PAD = 22       // 44 px content padding
 		private const val V3_CONTENT_PAD_TOP = 4
 		private const val V3_HEADER_Y = 15          // content header at 314/30 -> +22/+15
@@ -3294,18 +3820,21 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		private const val V3_SEG_H = 18             // 36 px category segments, radius 18 -> 9
 		private const val V3_SEG_PAD = 8
 		private const val V3_SEG_GAP = 2
-		private const val V3_CARD_H = 39            // 78 px cards, radius 22 -> 11
+		private const val V3_CARD_H = 39            // 78 px cards
 		private const val V3_CARD_H_TAG_ROW = 50    // narrow cards: one extra line for the tag (issue #97)
-		private const val V3_CARD_R = 11f
+		private const val V3_CARD_R = 8f            // 16 px cards (v4)
 		private const val V3_CARD_GAP = 8           // 16 px grid gap
 		private const val V3_WELL = 23              // 46 px icon well, radius 14 -> 7
 		private const val V3_WELL_R = 7f
+		private const val V3_NAV_R = 7f             // 14 px nav items (v4)
+		private const val V3_CONTROL_R = 6f         // 12 px controls / buttons (v4)
+		private const val V3_PANEL_R = 11f          // 22 px panels (v4)
 		private const val V3_SEARCH_W = 150         // 300 px search pill, height 36 -> 18
 		private const val V3_SEARCH_H = 18
 		private const val V3_SEARCH_ICON_W = 9
 		private const val V3_MIN_HEADER_W = 60      // narrowest header that still reads before hiding the search/badge (#57)
 		private const val V3_BADGE_H = 16
-		private const val V3_ROW_R = 6f             // 44 px rows, radius 12 -> 6
+		private const val V3_ROW_R = 7f             // 14 px rows (v4)
 		private const val V3_SETTINGS_HEADER_H = 10 // 28x2 accent dash + 14 px label
 		private const val V3_PAIR_GAP = 6
 		private const val V3_CHECK_W = 36

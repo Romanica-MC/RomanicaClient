@@ -71,7 +71,7 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | **inventory_tweaks/inventory_search** | InventorySearch | ✅ search bar with slot highlight |
 | **inventory_tweaks/scrollable_tooltips** | ScrollableTooltips | ✅ smooth scroll (eased offsets), activation key (none/shift/control/alt) |
 | inventory_tweaks | InventoryTweaks | ✅ hide potion effects (`hide_vanilla_potion_hud`, HUD corner + inventory panel), keep centred (`keep_centered`, panel suppressed + leftPos recompute), compact item counts (1.2k) |
-| **factions** (+ breadcrumbs, cannon_playback, cannon_view, explosion_boxes, patchcrumbs, status HUD) | Legions tooling: LegionHud + LegionStateRegistry, BreadcrumbsHud + BreadcrumbManager, ExplosionBoxes | 🟡 reimplemented for ImperiumMC Legions (docs/legions-tooling.md): status HUD shell (waits on `imperiumclient:legion` channel), breadcrumbs with age/auto-expire, explosion boxes; cannon_view/cannon_playback built (M5: `CannonTrajectory` — vanilla-accurate TNT arc while holding TNT + live primed-TNT prediction, blast box at the landing site; frame-stepped playback wired with keybinds, ghost markers and cached HUD line), patchcrumbs ride the breadcrumb mechanism once sieges exist <!-- gen: BreadcrumbsHud, LegionHud registered; re-review partial note --> |
+| **factions** (+ breadcrumbs, cannon_playback, cannon_view, explosion_boxes, patchcrumbs, status HUD) | Legions tooling: LegionHud + LegionStateRegistry, BreadcrumbsHud + BreadcrumbManager, ExplosionBoxes | 🟡 reimplemented for ImperiumMC Legions (docs/legions-tooling.md): status HUD shell (waits on `imperiumclient:legion` channel), breadcrumbs with age/auto-expire, explosion boxes; cannon_view/cannon_playback built (M5: `CannonTrajectory` — vanilla-accurate TNT arc while holding TNT + live primed-TNT prediction, blast box at the landing site; frame-stepped playback wired with keybinds, ghost markers and cached HUD line), patchcrumbs ride the breadcrumb mechanism once sieges exist <!-- gen: BreadcrumbsHud, CannonTrajectory, ExplosionBoxes, LegionHud registered; re-review partial note --> |
 | **enchantedmc** / boosts | BoostsHud + BoostRegistry | 🟡 HUD shell (registry waits on the server boost channel) <!-- gen: BoostsHud registered; re-review partial note --> |
 | **enchantedmc/fishing** | AutoFish | ✅ server-gated (`auto_fish`) |
 | enchantedmc/clicking | AutoClick | ✅ server-gated (`auto_click`) |
@@ -99,9 +99,11 @@ an HTML comment. `gen:` comments flag rows worth a human look; they are regenera
 | chunk_borders | `chunkBorders` options (M3) | ✅ world-space gizmo lines (the vanilla F3+G path): current chunk 16x16 outline plus optional 512-block region outline, configurable colours and line thickness, toggle keybind, radius 1-8, mode (horizontal/vertical/both), y_offset, lock_y, see_through |
 | worldedit_cui | WorldEditCui module | ✅ `worldedit:cui` protocol client (cuboid + ellipsoid), gizmo-rendered grid, convex selections parsed; server guide: docs/wecui-server.md |
 | spotify_state | NowPlayingHud (W5-B) | 🟡 registry shell + best-effort Spotify desktop local-endpoint poller (default off, loopback only, no OAuth); display_timestamp (elapsed/total) and scrolling track name (marquee, configurable speed); docs/media-and-emotes.md <!-- gen: NowPlayingHud registered; re-review partial note --> |
-| discord_rpc | DiscordRPC | ✅ server IP toggle |
+| discord_rpc | DiscordRPC | 🟡 server IP toggle <!-- gen: DiscordRPC registered; re-review partial note --> |
 | emotes | Emote wheel (W5-A) | 🟡 full client shell: carved radial wheel, 8 config slots, 4 built-ins, dispatcher seam; animation + broadcast wait on the `imperiumclient:cosmetics` channel |
-| motion_blur | MotionBlur | ✅; auto-skipped when Iris shaders are in use |
+| — (HUD entries beyond Alpine's audited list) | ActionBarHud, ArrowHud, CannonPlaybackHud, DebugCountersHud, HotbarHud, IconHud, InventoryHud, ItemUpdateHud, MouseMovementHud, PlayerCountHud, PlayerHud, SubtitlesHudHud, XPHud | ✅ HUD entries with no Alpine counterpart to audit, styled by the shared HUD style block |
+| motion_blur | MotionBlur | ✅ ; auto-skipped when Iris shaders are in use |
+| — (client modules beyond Alpine's audited list) | APIOptions, Auth, AutoArmor, AutoEat, AutoReconnect, AutoTool, AutoWalk, BeaconBeam, BetterTabCompat, ChatPersistence, ClickInputTracker, Hitboxes, HudBlur, HudManager, HypixelMods, Macros, QuickPhrases, ScreenshotUtils | ✅ client-side modules with no Alpine counterpart to audit; settings live in the menu search |
 
 ## Menu
 

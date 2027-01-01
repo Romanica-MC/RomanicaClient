@@ -33,6 +33,7 @@ import io.github.axolotlclient.imperium.ImperiumClientSession;
 import io.github.axolotlclient.imperium.UrlOpener;
 import io.github.axolotlclient.imperium.account.AccountScreen;
 import io.github.axolotlclient.imperium.account.FakeAccountOverviewApi;
+import io.github.axolotlclient.AxolotlClientCommon;
 import io.github.axolotlclient.imperium.online.ClientApi;
 import io.github.axolotlclient.imperium.theme.ImperiumFonts;
 import io.github.axolotlclient.imperium.theme.ImperiumTheme;
@@ -57,8 +58,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
-import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
 import net.minecraft.network.chat.Component;
 import com.mojang.blaze3d.platform.InputConstants;
 import kotlin.Unit;
@@ -120,6 +120,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			storePillOpensTheStore(context);
 			accountPillOpensTheAccountScreen(context);
 			profilesPageInPlace(context);
+			cosmeticsPageInPlace(context);
 			layoutProblems.addAll(context.computeOnClient(mc -> headerProblems(menu(mc), "scale 2")));
 
 			int total = context.computeOnClient(mc -> menu(mc).visibleEntries().size());
@@ -207,11 +208,12 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				// #57: the chips must not exhaust the list and the first card must be in frame.
 				layoutProblems.addAll(context.computeOnClient(mc -> narrowLayoutProblems(menu(mc), "scale 3")));
 				// Category filtering still works at this width through the sidebar nav (the chip
-				// row is collapsed here), then back to ALL for the search that follows.
-				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.CHAT)));
+				// row is collapsed here), then back to ALL for the search that follows. RENDER is
+				// inside the clipped nav band at scale 3; the 9-pill footer wraps to two rows.
+				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.RENDER)));
 				context.waitTicks(3);
 				check(context.computeOnClient(mc -> menu(mc).visibleEntries().stream()
-					.allMatch(e -> e.category() == MenuCategory.CHAT)), "the sidebar nav should filter at GUI scale 3");
+					.allMatch(e -> e.category() == MenuCategory.RENDER)), "the sidebar nav should filter at GUI scale 3");
 				clickGui(context, context.computeOnClient(mc -> menu(mc).categoryCenter(MenuCategory.ALL)));
 				context.waitTicks(3);
 				context.runOnClient(mc -> menu(mc).setSearchQuery("fps"));
@@ -501,6 +503,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		int navAfterDown = context.computeOnClient(mc -> menu(mc).focusedSidebarIndex());
 		check(navAfterDown >= 0, "Down should move sidebar focus, got " + navAfterDown);
+		// #240: capture the re-skinned sidebar focus ring over the v4 nav pill.
+		context.takeScreenshot("imperium-menu-sidebar-focus");
 
 		context.getInput().pressKey(InputConstants.KEY_RIGHT);
 		context.waitTicks(2);
@@ -752,6 +756,182 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
+	 * Issue #160: the Cosmetics footer pill opens the read-only Cosmetics page inside the
+	 * Imperium shell, rendering the four equipped slots and owned groups from the injected
+	 * AccountOverviewApi, with back/escape returning to the grid and honest error states.
+	 */
+	private void cosmeticsPageInPlace(ClientGameTestContext context) {
+		ClientApi.CosmeticsSnapshot snapshot = new ClientApi.CosmeticsSnapshot(
+			List.of("hat_crown", "hat_halo", "trail_flame", "kill_boom", "mystery"),
+			"trail_flame", "hat_crown", "kill_boom", null);
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(1234.5, 20.0, 0.0, 3.25);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+
+		// Footer geometry: every pill stays inside the sidebar at the default (compact) scale.
+		assertFooterPillsContained(context, "scale 2 compact");
+
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Cosmetics pill must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"Cosmetics pill must open the in-shell Cosmetics page");
+		check(!context.computeOnClient(mc -> menu(mc).isSettingsPanelOpen()),
+			"the Cosmetics page must not open the settings panel");
+		check(!context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+			"the Cosmetics page must not open the profiles page");
+		check("ready".equals(context.computeOnClient(mc -> menu(mc).cosmeticsStateName())),
+			"successful cosmetics must map to the ready state, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsStateName()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()) == 4,
+			"the Cosmetics page must render all four equipped slots, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsEquippedRowCount()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()) == 4,
+			"the seeded cosmetics must render 4 owned groups, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsOwnedGroupCount()));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsActiveMarkerCount()) == 3,
+			"each active owned cosmetic must carry its marker, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsActiveMarkerCount()));
+		int[] band = context.computeOnClient(mc -> menu(mc).cosmeticsBand());
+		check(band[1] > band[0],
+			"the Cosmetics page row band must have positive height, got " + java.util.Arrays.toString(band));
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()) == 1,
+			"opening the Cosmetics page must load once, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()));
+		context.takeScreenshot("imperium-menu-cosmetics");
+
+		// Refresh calls the API again and returns to the ready state.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsRefreshCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()) == 2,
+			"the Refresh pill must trigger another load, got "
+				+ context.computeOnClient(mc -> menu(mc).cosmeticsLoadCount()));
+		check("ready".equals(context.computeOnClient(mc -> menu(mc).cosmeticsStateName())),
+			"Refresh must end in the ready state");
+
+		// Scale 3: the page and the wrapped footer survive the narrowest frame.
+		withGuiScale(context, 3, () -> {
+			context.waitTicks(5);
+			assertFooterPillsContained(context, "scale 3 compact");
+			context.takeScreenshot("imperium-menu-cosmetics-scale3");
+		});
+
+		// Back returns to the module grid on the same screen.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"Back must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"Back must return to the Imperium module grid (same shell)");
+
+		// First Escape closes the page; the menu stays open.
+		clickGui(context, context.computeOnClient(mc -> menu(mc).cosmeticsPillCenter()));
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()), "the Cosmetics page must reopen");
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"the first ESC must close the Cosmetics page");
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"the first ESC must leave the shell open");
+
+		// Honest states: not signed in, unreachable, server error, malformed and empty.
+		checkCosmeticsState(context, ClientApi.FetchResult.AuthUnavailable.INSTANCE, "unavailable:OFFLINE",
+			"imperium-menu-cosmetics-offline");
+		checkCosmeticsState(context, ClientApi.FetchResult.NetworkError.INSTANCE, "unavailable:NETWORK", null);
+		checkCosmeticsState(context, new ClientApi.FetchResult.HttpError(503), "unavailable:SERVER", null);
+		checkCosmeticsState(context, ClientApi.FetchResult.Malformed.INSTANCE, "unavailable:MALFORMED", null);
+		checkCosmeticsState(context,
+			new ClientApi.FetchResult.Ok<>(new ClientApi.CosmeticsSnapshot(List.of(), null, null, null, null)),
+			"empty", "imperium-menu-cosmetics-empty");
+
+		// Full footer layout on a tall window: pills stay inside the sidebar.
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] gui = context.computeOnClient(mc -> new int[]{
+			mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight()});
+		context.runOnClient(mc -> menu(mc).resize(gui[0], 540));
+		context.waitTicks(3);
+		assertFooterPillsContained(context, "full layout");
+		int[] firstPill = context.computeOnClient(mc -> menu(mc).footerPillBounds(0));
+		check(firstPill != null && firstPill[3] == 16,
+			"the full footer must use 16px labelled pills, got " + java.util.Arrays.toString(firstPill));
+		context.runOnClient(mc -> menu(mc).resize(gui[0], gui[1]));
+		context.waitTicks(3);
+
+		// Legacy themes: the Cosmetics button opens the same in-shell page, back returns to the grid.
+		setTheme(context, MenuTheme.CARVED);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			new ClientApi.FetchResult.Ok<>(snapshot), new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+		int[] legacyCosmeticsPos = context.computeOnClient(mc -> {
+			ImperiumMenuScreen m = menu(mc);
+			for (var child : m.children()) {
+				if (child instanceof net.minecraft.client.gui.components.AbstractWidget w
+						&& w.getMessage().getString().equals(Component.translatable("imperium.menu.cosmetics").getString())) {
+					return new int[] { w.getX() + w.getWidth() / 2, w.getY() + w.getHeight() / 2 };
+				}
+			}
+			return null;
+		});
+		check(legacyCosmeticsPos != null, "legacy Cosmetics footer button not found");
+		clickGui(context, legacyCosmeticsPos);
+		context.waitTicks(5);
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof ImperiumMenuScreen,
+			"legacy Cosmetics button must stay inside the Imperium shell");
+		check(context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"legacy Cosmetics button must open the in-shell Cosmetics page");
+		clickGui(context, context.computeOnClient(mc -> menu(mc).backPillCenter()));
+		context.waitTicks(3);
+		check(!context.computeOnClient(mc -> menu(mc).isCosmeticsPageOpen()),
+			"back must close the legacy Cosmetics page");
+
+		// Restore v3 theme and menu for the rest of the suite.
+		setTheme(context, MenuTheme.IMPERIUM);
+		context.setScreen(() -> new ImperiumMenuScreen(null));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(5);
+	}
+
+	@SuppressWarnings({"rawtypes", "unchecked"})
+	private void checkCosmeticsState(ClientGameTestContext context, ClientApi.FetchResult cosmetics,
+			String expectedState, String screenshot) {
+		ClientApi.BalancesSnapshot balances = new ClientApi.BalancesSnapshot(0.0, 0.0, 0.0, 0.0);
+		context.setScreen(() -> new ImperiumMenuScreen(null, new FakeAccountOverviewApi(
+			cosmetics, new ClientApi.FetchResult.Ok<>(balances))));
+		context.waitForScreen(ImperiumMenuScreen.class);
+		context.waitTicks(3);
+		context.runOnClient(mc -> menu(mc).openCosmeticsPage());
+		context.waitTicks(5);
+		String actual = context.computeOnClient(mc -> menu(mc).cosmeticsStateName());
+		check(expectedState.equals(actual), "cosmetics state must be " + expectedState + ", got " + actual);
+		if (screenshot != null) context.takeScreenshot(screenshot);
+	}
+
+	private static void assertFooterPillsContained(ClientGameTestContext context, String where) {
+		int count = context.computeOnClient(mc -> menu(mc).footerPillCount());
+		int sidebar = context.computeOnClient(mc -> menu(mc).sidebarWidthPx());
+		int guiH = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
+		for (int i = 0; i < count; i++) {
+			final int index = i;
+			int[] r = context.computeOnClient(mc -> menu(mc).footerPillBounds(index));
+			check(r != null && r[2] > 0 && r[3] > 0, where + ": footer pill " + i + " must have bounds");
+			check(r[0] >= 0 && r[0] + r[2] <= sidebar,
+				where + ": footer pill " + i + " at " + java.util.Arrays.toString(r)
+					+ " escapes the sidebar width " + sidebar);
+			check(r[1] >= 0 && r[1] + r[3] <= guiH,
+				where + ": footer pill " + i + " at " + java.util.Arrays.toString(r)
+					+ " escapes the window height " + guiH);
+		}
+	}
+
+	/**
 	 * Issue #145: the Profiles footer pill opens the profiles page in place inside the
 	 * Imperium shell (v3 and legacy), back returns to the module grid, and the page lists
 	 * profiles with the active marker and mutates only through Profiles.getInstance().
@@ -908,7 +1088,7 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * The v3 title shell: constructing a vanilla TitleScreen must swap in the Imperium layout
+	 * The v4 title shell: constructing a vanilla TitleScreen must swap in the Imperium layout
 	 * (TitleScreenMixin), and the live player-count parser handles real and broken payloads.
 	 */
 	private void titleShellScreenshot(ClientGameTestContext context) {
@@ -918,24 +1098,49 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			check(context.computeOnClient(mc -> mc.gui.screen() instanceof ImperiumTitleScreen),
 				"a vanilla TitleScreen should be swapped for the Imperium title shell");
 			context.waitTicks(10);
-			context.takeScreenshot("imperium-title");
+			// Issue #174: the key art must have loaded once and be registered under its id
+			// (a load failure latches and the screen falls back to the generated sky).
+			check(context.computeOnClient(mc -> io.github.axolotlclient.imperium.menu.TitleArt.isLoaded()),
+				"the title key art should load on the first title frame");
+			check(context.computeOnClient(mc -> io.github.axolotlclient.imperium.menu.TitleArt.texture())
+					!= null,
+				"the title key art texture id should be available after load");
+			java.nio.file.Path titleShot = context.takeScreenshot("imperium-title");
+			// Pixel proof the art is actually visible and not hidden under the generated sky:
+			// this patch is sunlit sky in the art's upper-left band, left of the wordmark and
+			// below the account pill, clear of every widget, the vignette and the button
+			// scrim; the art is bright there (~196/255) while the generated fallback sky is
+			// near-black (~28/255).
+			try {
+				double artLuminance = meanLuminance(titleShot, 130, 125, 160, 155);
+				check(artLuminance > 90.0,
+					"the key art should be visible behind the title UI, but the sample patch luminance is "
+						+ String.format("%.1f", artLuminance) + " (the generated sky fallback would be ~28)");
+			} catch (java.io.IOException e) {
+				throw new AssertionError("could not read the title screenshot for the key-art check", e);
+			}
 			String parsed = ImperiumTitleScreen.parsePlayerCount("{\"players\":{\"online\":12,\"max\":50}}");
 			check("12 / 50".equals(parsed), "the status parser should read players.online/max, got " + parsed);
 			check(ImperiumTitleScreen.parsePlayerCount("<html>offline</html>") == null,
 				"the status parser should fail gracefully on a non-JSON body");
 			titleButtonsAndAccountPill(context);
+			// The vanilla-menu circle stays as the route to Singleplayer/Multiplayer: clicking
+			// it must land on the real vanilla TitleScreen (not swapped back to the Imperium
+			// shell, thanks to the one-shot showVanillaMenu flag).
+			clickGui(context, context.computeOnClient(mc -> requireTitle(mc).vanillaCircleCenter()));
+			context.waitTicks(5);
+			check(context.computeOnClient(mc -> mc.gui.screen() instanceof TitleScreen
+					&& !(mc.gui.screen() instanceof ImperiumTitleScreen)),
+				"the vanilla-menu circle must open the vanilla TitleScreen, got "
+					+ context.computeOnClient(mc -> mc.gui.screen()));
+			resetToTitle(context);
+
 			// GUI scale 3 (the gametest window is only ~160 GUI px tall there, so this also
-			// pins the small-height fit): same order, stack above the footer, and the
-			// Singleplayer button still opens the world list.
+			// pins the small-height fit): same order, stack above the footer.
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
 				checkTitleGeometry(context, "GUI scale 3");
 				context.takeScreenshot("imperium-title-column-scale3");
-				clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
-				context.waitTicks(5);
-				check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
-					"Singleplayer at GUI scale 3 must open SelectWorldScreen, got "
-						+ context.computeOnClient(mc -> mc.gui.screen()));
 				context.setScreen(ImperiumTitleScreen::new);
 				context.waitForScreen(ImperiumTitleScreen.class);
 				context.waitTicks(5);
@@ -945,6 +1150,28 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(5);
 				context.takeScreenshot("imperium-title-scale3");
+			});
+
+			// The footer strings (acceptance: version left, Mojang disclaimer centred) only fit
+			// whole in a wide window, so assert them untruncated at GUI scale 1 (854 GUI px).
+			withGuiScale(context, 1, () -> {
+				context.waitTicks(5);
+				String version = context.computeOnClient(mc -> requireTitle(mc).footerVersionText());
+				check(version.equals("Romanica Client " + AxolotlClientCommon.VERSION),
+					"the footer must show the client version, got '" + version + "'");
+				String disclaimer = context.computeOnClient(mc -> requireTitle(mc).footerDisclaimerText());
+				String expected = Component.translatable("imperium.title.disclaimer").getString();
+				check(expected.equals(disclaimer),
+					"the footer must carry the full Mojang disclaimer, got '" + disclaimer + "'");
+				int centerX = context.computeOnClient(mc -> requireTitle(mc).footerDisclaimerCenterX());
+				int guiWidth = context.computeOnClient(mc -> mc.getWindow().getGuiScaledWidth());
+				// the disclaimer centres on the window when it fits (mockup footer is
+				// space-between, so side labels can nudge it); 2% of the width is tight
+				// enough to prove real centring, loose enough for the clamps that keep
+				// it clear of the version and the site label
+				check(Math.abs(centerX - guiWidth / 2) <= guiWidth / 50,
+					"the disclaimer must sit centred in the footer (centre " + centerX + " of " + guiWidth + ")");
+				context.takeScreenshot("imperium-title-footer-scale1");
 			});
 
 			// The client-settings circle opens the general options page INSIDE the menu
@@ -965,27 +1192,25 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	}
 
 	/**
-	 * Issue #59: the centre column carries Play Romanica, Singleplayer, Multiplayer, then
-	 * Options/Quit (mockup 04 order); Singleplayer/Multiplayer open the vanilla lists with the
-	 * title as parent; the account pill reads the account type, and clicking it still opens
-	 * account switching. Before this change none of these buttons/hooks existed.
+	 * Issue #226: the v4 centre column carries Play, then an Options/Quit row (mockup
+	 * 01-main-menu order); Options opens the vanilla options screen, the tagline reads the
+	 * new lang key, the account pill reads the account type, and clicking it still opens
+	 * account switching. Singleplayer/Multiplayer are no longer on the screen.
 	 */
 	private void titleButtonsAndAccountPill(ClientGameTestContext context) {
 		checkTitleGeometry(context, "GUI scale 2");
 		context.waitTicks(5);
 		context.takeScreenshot("imperium-title-column");
 
-		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()));
-		context.waitTicks(5);
-		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof SelectWorldScreen,
-			"clicking Singleplayer must open SelectWorldScreen, got "
-				+ context.computeOnClient(mc -> mc.gui.screen()));
-		resetToTitle(context);
+		String tagline = context.computeOnClient(mc -> requireTitle(mc).taglineText());
+		String expectedTagline = Component.translatable("imperium.title.tagline").getString();
+		check(expectedTagline.equals(tagline),
+			"the tagline must read the imperium.title.tagline key, got '" + tagline + "'");
 
-		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()));
+		clickGui(context, context.computeOnClient(mc -> requireTitle(mc).optionsCenter()));
 		context.waitTicks(5);
-		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof JoinMultiplayerScreen,
-			"clicking Multiplayer must open JoinMultiplayerScreen, got "
+		check(context.computeOnClient(mc -> mc.gui.screen()) instanceof OptionsScreen,
+			"clicking Options must open OptionsScreen, got "
 				+ context.computeOnClient(mc -> mc.gui.screen()));
 		resetToTitle(context);
 
@@ -1006,17 +1231,20 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 	/** Column order + footer clearance + account-type subtitle, at the current GUI scale. */
 	private static void checkTitleGeometry(ClientGameTestContext context, String where) {
 		int playY = context.computeOnClient(mc -> requireTitle(mc).playCenter()[1]);
-		int singleY = context.computeOnClient(mc -> requireTitle(mc).singleplayerCenter()[1]);
-		int multiY = context.computeOnClient(mc -> requireTitle(mc).multiplayerCenter()[1]);
 		int optionsY = context.computeOnClient(mc -> requireTitle(mc).optionsCenter()[1]);
-		check(playY < singleY && singleY < multiY && multiY < optionsY,
-			where + ": centre column must read Play, Singleplayer, Multiplayer, Options (got playY="
-				+ playY + ", singleY=" + singleY + ", multiY=" + multiY + ", optionsY=" + optionsY + ")");
+		int quitY = context.computeOnClient(mc -> requireTitle(mc).quitCenter()[1]);
+		check(playY < optionsY,
+			where + ": centre column must read Play, then the Options/Quit row (got playY="
+				+ playY + ", optionsY=" + optionsY + ")");
+		check(optionsY == quitY,
+			where + ": Options and Quit must share one row (optionsY=" + optionsY + ", quitY=" + quitY + ")");
 		int bottom = context.computeOnClient(mc -> requireTitle(mc).titleStackBottom());
 		int guiHeight = context.computeOnClient(mc -> mc.getWindow().getGuiScaledHeight());
-		// ImperiumTitleScreen FOOTER_H = 14: the stack must end above the footer/'What's new' line.
-		check(bottom <= guiHeight - 14,
-			where + ": title stack bottom " + bottom + " must clear the footer (height " + guiHeight + ")");
+		int footerH = context.computeOnClient(mc -> requireTitle(mc).footerHeight());
+		// the stack must end above the footer / What's new line, never over it
+		check(bottom <= guiHeight - footerH,
+			where + ": title stack bottom " + bottom + " must clear the footer (height " + guiHeight
+				+ ", footer " + footerH + ")");
 
 		String expectedType = context.computeOnClient(mc -> {
 			var current = Auth.getInstance().getCurrent();
@@ -1227,8 +1455,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,
@@ -1263,6 +1491,25 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		}
 	}
 
+	/** Mean perceived luminance (0-255) of a rectangle in a saved screenshot PNG. */
+	private static double meanLuminance(java.nio.file.Path png, int x0, int y0, int x1, int y1)
+			throws java.io.IOException {
+		java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+		if (img == null) {
+			throw new AssertionError("screenshot could not be decoded: " + png);
+		}
+		double sum = 0;
+		int n = 0;
+		for (int y = y0; y < y1; y++) {
+			for (int x = x0; x < x1; x++) {
+				int c = img.getRGB(x, y);
+				sum += 0.2126 * ((c >> 16) & 0xFF) + 0.7152 * ((c >> 8) & 0xFF) + 0.0722 * (c & 0xFF);
+				n++;
+			}
+		}
+		return sum / n;
+	}
+
 	/**
 	 * Issue #172: with the real ImperiumTheme palette the button draws with, the default,
 	 * hovered, pressed, disabled and focused states must be pairwise distinct, and only
@@ -1273,8 +1520,8 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 			ImperiumTheme.LAYER,
 			ImperiumTheme.PRIMARY_HOVER,
 			ImperiumTheme.PANEL_RAISED,
-			ImperiumTheme.COMPONENT,
-			ImperiumTheme.ACCENT_SOFT,
+			ImperiumTheme.BORDER,
+			ImperiumTheme.BORDER_STRONG,
 			ImperiumTheme.ACCENT_HOT,
 			ImperiumTheme.TEXT,
 			ImperiumTheme.TEXT_SECONDARY,

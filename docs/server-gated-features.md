@@ -69,6 +69,9 @@ After hello the server also sends the player's donor rank and the client perks i
 - Validation matches the features packet: rank a non-blank string, perks an array of
   strings (absent = none), version numeric when present. A malformed rank packet leaves the
   previous rank, perks and grants intact.
+- A payload may carry an optional string `type` (`"features"` or `"perks"`). Any other
+  type, or an object with none of the grant fields (`allow`/`limited`/`deny`/`limits`) and
+  no `rank`, is an unknown payload and is ignored as a no-op; it never wipes the grants.
 - Rank/perk state resets on disconnect like the grants.
 
 ## Gated module IDs
