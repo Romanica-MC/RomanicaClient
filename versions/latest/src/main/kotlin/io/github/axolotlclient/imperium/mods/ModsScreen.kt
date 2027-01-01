@@ -29,7 +29,9 @@ import kotlin.math.min
 import java.nio.file.Path
 
 import com.google.gson.JsonParser
+import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.NativeImage
+import io.github.axolotlclient.imperium.menu.ButtonVisualState
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.util.notifications.Notifications
@@ -38,6 +40,7 @@ import net.fabricmc.loader.api.ModContainer
 import net.fabricmc.loader.api.metadata.ModMetadata
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
@@ -74,6 +77,8 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private var folderButtonLabel = ""
 	private var problemText = ""
 	private var bannerLayout: ModsBannerLayout? = null
+	private var filterBar: ModsFilterBarLayout? = null
+	private var filterLabels: Map<ModsCatalog.Filter, String> = emptyMap()
 
 	private var loadedMods: List<ModInfo> = emptyList()
 	private var cards: List<Card> = emptyList()
@@ -83,13 +88,19 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private var lastToastDesc: String? = null
 	private var problemsOverlayOpen: Boolean = false
 
+	private var searchBox: EditBox? = null
+	private var searchText = ""
+	private var currentFilter = ModsCatalog.Filter.ALL
+	private var filterCounts: Map<ModsCatalog.Filter, Int> = emptyMap()
+	private var activeControl: String? = null
+
 	override fun init() {
 		super.init()
 		titleText = title.string
 		backLabel = Component.translatable("imperium.mods.back").string
 		stateEnabled = Component.translatable("imperium.mods.state.enabled").string
 		stateDisabled = Component.translatable("imperium.mods.state.disabled").string
-		stateCore = Component.translatable("imperium.mods.state.core").string
+		stateCore = Component.translatable("imperium.mods.tag.core").string
 		stateRendering = Component.translatable("imperium.mods.tag.rendering").string
 		stateUtility = Component.translatable("imperium.mods.tag.utility").string
 		stateYourOwn = Component.translatable("imperium.mods.tag.your_own_mod").string
@@ -98,10 +109,30 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		bannerTitle = Component.translatable(ModsBannerText.TITLE).string
 		bannerGuide = Component.translatable(ModsBannerText.GUIDE).string
 		folderButtonLabel = Component.translatable(ModsBannerText.OPEN_FOLDER).string
+		filterLabels = linkedMapOf(
+			ModsCatalog.Filter.ALL to Component.translatable("imperium.mods.filter.all").string,
+			ModsCatalog.Filter.ENABLED to Component.translatable("imperium.mods.filter.enabled").string,
+			ModsCatalog.Filter.DISABLED to Component.translatable("imperium.mods.filter.disabled").string,
+			ModsCatalog.Filter.INCOMPATIBLE to Component.translatable("imperium.mods.filter.incompatible").string,
+		)
 		val backW = ImperiumFonts.width(font, backLabel, ImperiumFonts.BARLOW_SEMIBOLD) + 16
 		backBounds = intArrayOf(INSET, HEADER_H / 2 - 9, backW, 18)
+
+		val box = EditBox(font, 0, 0, 100, 10, Component.translatable("imperium.mods.search"))
+		box.setHint(Component.translatable("imperium.mods.search"))
+		box.setBordered(false)
+		box.setTextColor(Theme.TEXT)
+		box.setValue(searchText)
+		box.setResponder { value: String ->
+			searchText = value
+			scroll = 0.0
+			layoutContent()
+		}
+		searchBox = box
+		addRenderableWidget(box)
 		rebuild()
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+		applyFocus()
 	}
 
 	override fun resize(width: Int, height: Int) {
@@ -111,8 +142,6 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	}
 
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, delta: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, delta)
-
 		Theme.roundRect(graphics, 0, 0, width, height, Theme.OVERLAY_SHADOW, 0f)
 
 		graphics.text(
@@ -122,19 +151,80 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		)
 
 		drawPill(graphics, backBounds, backLabel, mouseX, mouseY)
+		if (activeControl == CONTROL_BACK) {
+			drawFocusRing(graphics, backBounds[0], backBounds[1], backBounds[2], backBounds[3], 9f)
+		}
 
-		val top = HEADER_H + 4
+		drawFilterBar(graphics, mouseX, mouseY)
+
+		val top = contentTop()
 		val bottom = height - FOOTER_H
 		graphics.enableScissor(0, top, width, bottom)
 		drawBanner(graphics, mouseX, mouseY, top, bottom)
-		for (card in cards) {
+		for ((visibleIndex, card) in cards.withIndex()) {
 			val y = card.y - scroll.toInt()
 			if (y + card.height < top || y > bottom) continue
 			drawCard(graphics, card, y, mouseX, mouseY)
+			if (activeControl == cardControl(visibleIndex)) {
+				drawFocusRing(graphics, card.x, y, card.w, card.height, 8f)
+			}
 		}
 		graphics.disableScissor()
-		if (problemsOverlayOpen) drawProblemsOverlay(graphics, mouseX, mouseY)
 		drawScrollbar(graphics, top, bottom)
+
+		// Render the search EditBox above the pill we draw beneath it.
+		super.extractRenderState(graphics, mouseX, mouseY, delta)
+
+		if (problemsOverlayOpen) drawProblemsOverlay(graphics, mouseX, mouseY)
+	}
+
+	private fun drawFilterBar(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		val bar = filterBar ?: return
+		val sb = bar.searchBounds
+		Theme.roundRect(graphics, sb[0], sb[1], sb[2], sb[3], Theme.FIELD, sb[3] / 2f)
+		Theme.roundOutline(graphics, sb[0], sb[1], sb[2], sb[3], Theme.BORDER, sb[3] / 2f)
+		if (activeControl == CONTROL_SEARCH) {
+			drawFocusRing(graphics, sb[0], sb[1], sb[2], sb[3], sb[3] / 2f)
+		}
+		for ((i, filter) in ModsCatalog.Filter.values().withIndex()) {
+			val b = bar.chipBoundsAt(i)
+			if (b.isEmpty()) continue
+			val active = filter == currentFilter
+			val hovered = hit(b, mouseX, mouseY)
+			val fill = when {
+				active -> Theme.withAlpha(Theme.ACCENT, 0.14f)
+				hovered -> Theme.LAYER_HOVER
+				else -> Theme.LAYER
+			}
+			val border = when {
+				active -> Theme.withAlpha(Theme.ACCENT, 0.45f)
+				hovered -> Theme.BORDER_STRONG
+				else -> Theme.BORDER
+			}
+			val textColor = if (active) Theme.TEXT_ACCENT else Theme.TEXT_SECONDARY
+			Theme.roundRect(graphics, b[0], b[1], b[2], b[3], fill, b[3] / 2f)
+			Theme.roundOutline(graphics, b[0], b[1], b[2], b[3], border, b[3] / 2f)
+			val label = filterLabel(filter)
+			val count = (filterCounts[filter] ?: 0).toString()
+			val ty = b[1] + (b[3] - 8) / 2
+			graphics.text(font, ImperiumFonts.semibold(label), b[0] + CHIP_PAD_X, ty, textColor, false)
+			val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD)
+			graphics.text(
+				font, ImperiumFonts.semibold(count),
+				b[0] + CHIP_PAD_X + labelW + CHIP_COUNT_GAP, ty, textColor, false,
+			)
+			if (activeControl == chipControl(filter)) {
+				drawFocusRing(graphics, b[0], b[1], b[2], b[3], b[3] / 2f)
+			}
+		}
+	}
+
+	private fun drawFocusRing(graphics: GuiGraphicsExtractor, x: Int, y: Int, w: Int, h: Int, radius: Float) {
+		val rw = ButtonVisualState.FOCUS_RING_WIDTH
+		graphics.`br$outlineRectRoundVarying`(
+			x - rw, y - rw, w + rw * 2, h + rw * 2,
+			Theme.ACCENT_HOT, radius, radius, radius, radius, rw.toFloat(),
+		)
 	}
 
 	private fun drawBanner(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, clipTop: Int, clipBottom: Int) {
@@ -364,26 +454,165 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 	}
 
 	private fun layoutContent() {
+		val catalog = buildCatalog()
+		filterCounts = catalog.counts(searchText)
+
+		val barTop = HEADER_H + 4
+		val chipWidths = IntArray(ModsCatalog.Filter.values().size) { i ->
+			val filter = ModsCatalog.Filter.values()[i]
+			chipWidth(filter, filterCounts[filter] ?: 0)
+		}
+		val bar = ModsFilterBarLayout.compute(cardX(), barTop, cardW(), chipWidths)
+		filterBar = bar
+		positionSearchBox(bar)
+
 		val buttonW = ImperiumFonts.width(font, folderButtonLabel, ImperiumFonts.BARLOW_SEMIBOLD) + BUTTON_PAD_X * 2
 		val countW = ImperiumFonts.width(font, problemText, ImperiumFonts.BARLOW)
-		val banner = ModsBannerLayout.compute(cardX(), CONTENT_START_Y, cardW(), buttonW, countW)
+		val banner = ModsBannerLayout.compute(cardX(), contentTop(), cardW(), buttonW, countW)
 		bannerLayout = banner
 
-		// Build cards below the banner; the banner is the first row of the scrollable grid.
-		val cardList = ArrayList<Card>(loadedMods.size)
+		val indexById = HashMap<String, Int>(loadedMods.size * 2)
+		for ((i, mod) in loadedMods.withIndex()) indexById[mod.id] = i
+
+		// Build cards for the filtered view; the banner is the first row of the scrollable grid.
+		val visible = catalog.filter(currentFilter, searchText)
+		val cardList = ArrayList<Card>(visible.size)
 		var y = banner.cardStartY
-		for ((index, mod) in loadedMods.withIndex()) {
+		for (entry in visible) {
+			val modIndex = indexById[entry.id] ?: continue
+			val mod = loadedMods[modIndex]
 			val rows = ArrayList<Row>(3)
 			rows.add(Row("Version: " + mod.version, null, Theme.OVERLAY_TEXT, 0, false))
 			rows.add(Row(mod.authors, null, Theme.TEXT_SECONDARY, 0, false))
 			rows.add(Row(modTagsLabel(mod), null, Theme.TEXT_SECONDARY, 0, false))
 			val stateLabel = if (mod.toggleable) "" else stateLabelFor(mod)
-			val card = Card(mod.name, rows, cardX(), y, cardW(), index, mod.toggleable, mod.targetEnabled, stateLabel, mod.pendingRestart)
+			val card = Card(mod.name, rows, cardX(), y, cardW(), modIndex, mod.toggleable, mod.targetEnabled, stateLabel, mod.pendingRestart)
 			cardList.add(card)
 			y += card.height + ModsBannerLayout.CARD_GAP
 		}
 		cards = cardList
+		if (activeControl != null && activeControl !in focusOrder()) {
+			activeControl = null
+		}
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
+	}
+
+	private fun buildCatalog(): ModsCatalog {
+		val modsById = HashMap<String, ModInfo>(loadedMods.size * 2)
+		for (mod in loadedMods) modsById[mod.id] = mod
+		return ModsCatalog(
+			loadedMods.map { ModCatalogEntry(it.id, it.name) },
+			isEnabled = { entry -> modsById[entry.id]?.targetEnabled ?: true },
+			isIncompatible = { false },
+		)
+	}
+
+	private fun chipWidth(filter: ModsCatalog.Filter, count: Int): Int {
+		val label = filterLabel(filter)
+		return CHIP_PAD_X * 2 +
+			ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD) +
+			CHIP_COUNT_GAP +
+			ImperiumFonts.width(font, count.toString(), ImperiumFonts.BARLOW_SEMIBOLD)
+	}
+
+	private fun filterLabel(filter: ModsCatalog.Filter): String = filterLabels[filter] ?: filter.name
+
+	private fun positionSearchBox(bar: ModsFilterBarLayout) {
+		val box = searchBox ?: return
+		val b = bar.searchBounds
+		box.setPosition(b[0] + SEARCH_TEXT_PAD, b[1] + (b[3] - 8) / 2)
+		box.setWidth(max(20, b[2] - SEARCH_TEXT_PAD * 2))
+	}
+
+	private fun selectFilter(filter: ModsCatalog.Filter) {
+		currentFilter = filter
+		scroll = 0.0
+		layoutContent()
+	}
+
+	// ── keyboard focus ──────────────────────────────────────────────────────────────────────
+
+	private fun focusOrder(): List<String> {
+		val order = ArrayList<String>(6 + cards.size)
+		order.add(CONTROL_BACK)
+		order.add(CONTROL_SEARCH)
+		for (filter in ModsCatalog.Filter.values()) order.add(chipControl(filter))
+		for (i in cards.indices) order.add(cardControl(i))
+		return order
+	}
+
+	private fun moveFocus(delta: Int) {
+		val order = focusOrder()
+		if (order.isEmpty()) return
+		val current = order.indexOf(activeControl)
+		val next = if (current < 0) {
+			if (delta > 0) 0 else order.lastIndex
+		} else {
+			Math.floorMod(current + delta, order.size)
+		}
+		setFocus(order[next])
+	}
+
+	private fun setFocus(control: String?) {
+		activeControl = control
+		val box = searchBox
+		val searchFocused = control == CONTROL_SEARCH && box != null
+		if (box != null) box.setFocused(searchFocused)
+		focused = if (searchFocused) box else null
+		if (control != null && control.startsWith(CARD_PREFIX)) {
+			val visibleIndex = control.removePrefix(CARD_PREFIX).toIntOrNull()
+			if (visibleIndex != null) ensureCardVisible(visibleIndex)
+		}
+	}
+
+	private fun applyFocus() {
+		if (activeControl == CONTROL_SEARCH) {
+			searchBox?.setFocused(true)
+			focused = searchBox
+		} else if (activeControl != null && activeControl !in focusOrder()) {
+			activeControl = null
+		}
+	}
+
+	private fun activateFocused(): Boolean {
+		val control = activeControl ?: return false
+		return when {
+			control == CONTROL_BACK -> {
+				onClose()
+				true
+			}
+			control == CONTROL_SEARCH -> {
+				setFocus(CONTROL_SEARCH)
+				true
+			}
+			control.startsWith(CHIP_PREFIX) -> {
+				val filter = runCatching {
+					ModsCatalog.Filter.valueOf(control.removePrefix(CHIP_PREFIX))
+				}.getOrNull() ?: return false
+				selectFilter(filter)
+				true
+			}
+			control.startsWith(CARD_PREFIX) -> {
+				val visibleIndex = control.removePrefix(CARD_PREFIX).toIntOrNull() ?: return false
+				val card = cards.getOrNull(visibleIndex) ?: return false
+				if (card.toggleable) toggleMod(card.index)
+				true
+			}
+			else -> false
+		}
+	}
+
+	private fun ensureCardVisible(visibleIndex: Int) {
+		val card = cards.getOrNull(visibleIndex) ?: return
+		val top = contentTop()
+		val bottom = height - FOOTER_H
+		val screenY = card.y - scroll.toInt()
+		val target = when {
+			screenY < top -> card.y - top
+			screenY + card.height > bottom -> card.y + card.height - bottom
+			else -> return
+		}
+		scroll = Mth.clamp(target.toDouble(), 0.0, maxScroll())
 	}
 
 	private fun modTagsLabel(mod: ModInfo): String {
@@ -538,13 +767,22 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 
 	// ── geometry ────────────────────────────────────────────────────────────────────────────
 
+	private fun chipControl(filter: ModsCatalog.Filter): String = CHIP_PREFIX + filter.name
+
+	private fun cardControl(visibleIndex: Int): String = CARD_PREFIX + visibleIndex
+
 	private fun cardX(): Int = (width - cardW()) / 2
 	private fun cardW(): Int = min(520, width - INSET * 2 - 8)
+
+	private fun contentTop(): Int {
+		val bar = filterBar ?: return HEADER_H + 4 + CONTENT_GAP
+		return bar.bottom + CONTENT_GAP
+	}
 
 	private fun contentHeight(): Int = bannerLayout?.contentHeight(lastCardBottom()) ?: 0
 
 	private fun maxScroll(): Double =
-		bannerLayout?.maxScroll(lastCardBottom(), height - HEADER_H - 4 - FOOTER_H) ?: 0.0
+		bannerLayout?.maxScroll(lastCardBottom(), (height - FOOTER_H) - contentTop()) ?: 0.0
 
 	private fun lastCardBottom(): Int? = cards.lastOrNull()?.let { it.y + it.height }
 
@@ -562,31 +800,45 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		val mx = event.x().toInt()
 		val my = event.y().toInt()
 		if (hit(backBounds, mx, my)) {
+			setFocus(CONTROL_BACK)
 			onClose()
 			return true
 		}
-		val top = HEADER_H + 4
+		val bar = filterBar
+		if (bar != null && hit(bar.searchBounds, mx, my)) {
+			setFocus(CONTROL_SEARCH)
+			return super.mouseClicked(event, doubleClick)
+		}
+		if (bar != null) {
+			for ((i, filter) in ModsCatalog.Filter.values().withIndex()) {
+				val bounds = bar.chipBoundsAt(i)
+				if (bounds.isNotEmpty() && hit(bounds, mx, my)) {
+					setFocus(chipControl(filter))
+					selectFilter(filter)
+					return true
+				}
+			}
+		}
+		val top = contentTop()
 		val bottom = height - FOOTER_H
 		if (my >= top && my < bottom) {
 			val banner = bannerLayout
 			if (banner != null && hit(banner.buttonBoundsAt(scroll.toInt()), mx, my)) {
+				setFocus(null)
 				openModsFolder()
 				return true
 			}
-			for (card in cards) {
-				if (!card.toggleable) continue
+			for ((visibleIndex, card) in cards.withIndex()) {
 				val y = card.y - scroll.toInt()
-				val bounds = card.toggleBounds
-				if (hit(bounds, mx, my)) {
-					toggleMod(card.index)
-					return true
+				if (mx < card.x || mx >= card.x + card.w || my < y || my >= y + card.height) continue
+				setFocus(cardControl(visibleIndex))
+				if (card.toggleable) {
+					val rightX = card.x + card.w - TOGGLE_W - 16
+					if (hit(card.toggleBounds, mx, my) || mx >= rightX) {
+						toggleMod(card.index)
+					}
 				}
-				// Also allow clicking the whole right-side area of the card for ergonomics.
-				val rightX = card.x + card.w - TOGGLE_W - 16
-				if (mx >= rightX && mx < card.x + card.w && my >= y && my < y + card.height) {
-					toggleMod(card.index)
-					return true
-				}
+				return true
 			}
 		}
 		// Clicking the problem count opens/closes the problem detail overlay (#235).
@@ -601,6 +853,7 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 				return true
 			}
 		}
+		setFocus(null)
 		return super.mouseClicked(event, doubleClick)
 	}
 
@@ -644,20 +897,8 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 			mod.toggleable, newTargetEnabled, mod.loadedNow, mod.builtin, actualJar, pending,
 		)
 		loadedMods = updated
-		// Rebuild cards to refresh labels/bounds.
-		val cardList = ArrayList<Card>(loadedMods.size)
-		var y = HEADER_H + 4 + CONTENT_GAP
-		for ((i, m) in loadedMods.withIndex()) {
-			val rows = ArrayList<Row>(3)
-			rows.add(Row("Version: " + m.version, null, Theme.OVERLAY_TEXT, 0, false))
-			rows.add(Row(m.authors, null, Theme.TEXT_SECONDARY, 0, false))
-			rows.add(Row(modTagsLabel(m), null, Theme.TEXT_SECONDARY, 0, false))
-			val stateLabel = if (m.toggleable) "" else stateLabelFor(m)
-			val card = Card(m.name, rows, cardX(), y, cardW(), i, m.toggleable, m.targetEnabled, stateLabel, m.pendingRestart)
-			cardList.add(card)
-			y += card.height + ModsBannerLayout.CARD_GAP
-		}
-		cards = cardList
+		// Rebuild cards to refresh labels, counts and bounds.
+		layoutContent()
 	}
 
 	override fun onFilesDrop(files: List<Path>) {
@@ -720,6 +961,17 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 			if (problemsOverlayOpen) { problemsOverlayOpen = false; return true }
 			onClose()
 			return true
+		}
+		if (event.key() == InputConstants.KEY_TAB) {
+			moveFocus(if (event.hasShiftDown()) -1 else 1)
+			return true
+		}
+		if (activeControl != CONTROL_SEARCH) {
+			when (event.key()) {
+				InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER, InputConstants.KEY_SPACE -> {
+					if (activateFocused()) return true
+				}
+			}
 		}
 		return super.keyPressed(event)
 	}
@@ -797,6 +1049,89 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		rebuild()
 	}
 
+	// ── search / filter / keyboard test hooks (issue #232) ──────────────────────────────────
+
+	@VisibleForTesting
+	fun visibleMods(): List<ModInfo> = cards.mapNotNull { loadedMods.getOrNull(it.index) }
+
+	@VisibleForTesting
+	fun visibleModCount(): Int = cards.size
+
+	@VisibleForTesting
+	fun visibleModIds(): List<String> = visibleMods().map { it.id }
+
+	@VisibleForTesting
+	fun visibleModNames(): List<String> = visibleMods().map { it.name }
+
+	@VisibleForTesting
+	fun activeFilter(): ModsCatalog.Filter = currentFilter
+
+	@VisibleForTesting
+	fun setActiveFilter(filter: ModsCatalog.Filter) {
+		setFocus(chipControl(filter))
+		selectFilter(filter)
+	}
+
+	@VisibleForTesting
+	fun searchQuery(): String = searchText
+
+	@VisibleForTesting
+	fun setSearchQuery(query: String) {
+		searchText = query
+		searchBox?.setValue(query)
+		scroll = 0.0
+		layoutContent()
+	}
+
+	@VisibleForTesting
+	fun chipCount(filter: ModsCatalog.Filter): Int = filterCounts[filter] ?: 0
+
+	@VisibleForTesting
+	fun chipCounts(): Map<ModsCatalog.Filter, Int> = filterCounts
+
+	@VisibleForTesting
+	fun chipBounds(filter: ModsCatalog.Filter): IntArray =
+		filterBar?.chipBoundsAt(filter.ordinal)?.clone() ?: IntArray(0)
+
+	@VisibleForTesting
+	fun chipCenter(filter: ModsCatalog.Filter): IntArray {
+		val b = chipBounds(filter)
+		if (b.size != 4) return IntArray(0)
+		return intArrayOf(b[0] + b[2] / 2, b[1] + b[3] / 2)
+	}
+
+	@VisibleForTesting
+	fun searchBounds(): IntArray = filterBar?.searchBounds?.clone() ?: IntArray(0)
+
+	@VisibleForTesting
+	fun searchCenter(): IntArray {
+		val b = searchBounds()
+		if (b.size != 4) return IntArray(0)
+		return intArrayOf(b[0] + b[2] / 2, b[1] + b[3] / 2)
+	}
+
+	@VisibleForTesting
+	fun cardBounds(visibleIndex: Int): IntArray {
+		val card = cards.getOrNull(visibleIndex) ?: return IntArray(0)
+		return intArrayOf(card.x, card.y - scroll.toInt(), card.w, card.height)
+	}
+
+	@VisibleForTesting
+	fun cardCenter(visibleIndex: Int): IntArray {
+		val b = cardBounds(visibleIndex)
+		if (b.size != 4) return IntArray(0)
+		return intArrayOf(b[0] + b[2] / 2, b[1] + b[3] / 2)
+	}
+
+	@VisibleForTesting
+	fun focusedControl(): String? = activeControl
+
+	@VisibleForTesting
+	fun keyboardFocusOrder(): List<String> = focusOrder()
+
+	@VisibleForTesting
+	fun stateTagStrings(): List<String> = listOf(stateCore, stateRendering, stateUtility, stateYourOwn, stateDisabled)
+
 	// ── model ───────────────────────────────────────────────────────────────────────────────
 
 	class ModInfo @JvmOverloads constructor(
@@ -851,12 +1186,19 @@ class ModsScreen @JvmOverloads constructor(private val parent: Screen?) :
 		private const val FOOTER_H = 10
 		private const val INSET = 12
 		private const val CONTENT_GAP = 8
-		private const val CONTENT_START_Y = HEADER_H + 4 + CONTENT_GAP
 		private const val BUTTON_PAD_X = 8
 		private const val TITLE_H = 14
 		private const val LINE_H = 12
 		private const val SCROLL_STEP = 24.0
 		private const val TOGGLE_W = 30
 		private const val TOGGLE_H = 16
+		private const val CHIP_PAD_X = 8
+		private const val CHIP_COUNT_GAP = 4
+		private const val SEARCH_TEXT_PAD = 10
+
+		private const val CONTROL_BACK = "back"
+		private const val CONTROL_SEARCH = "search"
+		private const val CHIP_PREFIX = "chip:"
+		private const val CARD_PREFIX = "card:"
 	}
 }
