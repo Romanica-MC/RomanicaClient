@@ -74,7 +74,12 @@ public class ImperiumProfilesGameTest implements FabricClientGameTest {
 			});
 			check(anyCurrent, "the active profile must be marked on the profiles page");
 
-			context.takeScreenshot("imperium-menu-profiles");
+			withGuiScale(context, 2, () -> {
+				context.waitTicks(3);
+				check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
+					"profiles page must remain open at GUI scale 2");
+				context.takeScreenshot("imperium-menu-profiles");
+			});
 			withGuiScale(context, 3, () -> {
 				context.waitTicks(3);
 				check(context.computeOnClient(mc -> menu(mc).isProfilesPageOpen()),
@@ -125,6 +130,16 @@ public class ImperiumProfilesGameTest implements FabricClientGameTest {
 			context.waitTicks(5);
 			int afterDup = context.computeOnClient(mc -> menu(mc).profileRowCountForTest());
 			check(afterDup == afterNew + 1, "duplicate must add one profile, got " + afterNew + " -> " + afterDup);
+			int storedAfterDup = context.computeOnClient(mc -> {
+				final int[] count = {0};
+				Profiles.getInstance().iterateAvailable(p -> {
+					count[0]++;
+					return kotlin.Unit.INSTANCE;
+				});
+				return count[0];
+			});
+			check(storedAfterDup == afterDup,
+				"duplicate must add the copy to Profiles.getInstance(), listed=" + afterDup + " stored=" + storedAfterDup);
 
 			// Delete with confirmation: delete the non-current duplicate.
 			int deleteIndex = context.computeOnClient(mc -> {
