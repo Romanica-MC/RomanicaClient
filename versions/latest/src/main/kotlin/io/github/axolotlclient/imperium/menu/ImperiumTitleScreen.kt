@@ -34,6 +34,7 @@ import io.github.axolotlclient.AxolotlClient
 import io.github.axolotlclient.AxolotlClientCommon
 import io.github.axolotlclient.imperium.changelog.ChangelogScreen
 import io.github.axolotlclient.imperium.changelog.ChangelogService
+import io.github.axolotlclient.imperium.mods.ModsScreen
 import io.github.axolotlclient.imperium.theme.ImperiumFonts
 import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import io.github.axolotlclient.imperium.theme.ImperiumIcons
@@ -44,9 +45,9 @@ import net.minecraft.client.gui.components.PlayerFaceExtractor
 import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import net.minecraft.client.gui.screens.ConnectScreen
 import net.minecraft.client.gui.screens.TitleScreen
-import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
+import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.gui.screens.options.OptionsScreen
-import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.multiplayer.ServerData
 import net.minecraft.client.multiplayer.resolver.ServerAddress
@@ -56,18 +57,19 @@ import net.minecraft.network.chat.Component
 import net.minecraft.util.Mth
 
 /**
- * The v3 title screen (docs/design/README.md, mockup 04) over a generated navy-gold backdrop:
- * an account switcher top-left (player name over the account type), a row of 40px icon circles
- * top-right (Modules, the client's settings, romanica.net, the store, Discord, the vanilla
- * menu), the emblem and wordmark centred, then the centre column in spec order: a 400x50 Play
- * Romanica button carrying the live player count from romanica.net/api/server/status (silent
- * when offline), Singleplayer and Multiplayer into the vanilla lists, and the Options/Quit row.
- * The vanilla-menu circle stays as an extra route; it is no longer the only way in.
+ * The v4 title screen (docs/design/romanica-ui.md, mockups/romanica/01-main-menu) over a
+ * generated navy-gold backdrop: an account switcher top-left (player name over the account
+ * type), a row of 40px icon circles top-right (Modules, the client's settings, romanica.net,
+ * the store, Discord, the vanilla menu), then the centre column in spec order: the emblem,
+ * the clean sans wordmark "Romanica Client" ("Client" in the accent token, no tracked-caps
+ * serif), the tracked uppercase tagline, a gold-gradient Play button, and an Options/Quit
+ * row. Singleplayer/Multiplayer are not on the v4 menu; the vanilla-menu circle stays as
+ * their route in.
  *
  * The backdrop is drawn in code by [TitleBackdrop] (no panorama or background image ships); the
  * vanilla panorama underneath is kept for the transparent edges and any future art swap.
  *
- * Sizes are the spec's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
+ * Sizes are the mockup's CSS measurements halved, like the menu shell. [TitleScreenMixin] swaps
  * every vanilla [TitleScreen] for this screen unless the player asked for the vanilla menu via
  * the last icon circle (a one-shot flag, so returning to the title restores this layout).
  */
@@ -79,6 +81,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 	// press fades (100 ms): the spec's 0.966 press scale on the hand-drawn buttons
 	private val pressT = HashMap<String, Float>()
 	private var pressedKey: String? = null
+	private var focusIndex: Int = -1
 	private var lastFrameMs = 0L
 
 	// the backdrop depends only on the window size, so it is generated once and reused
@@ -127,22 +130,38 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		) + HEAD + 5 + CHEVRON_W + 12
 
 	// Short windows (e.g. GUI scale 3 on a small framebuffer) compress the column:
-	// shorter buttons/gaps, and the emblem shrinks so the stack ends above the footer.
+	// smaller wordmark/buttons/gaps, and the emblem shrinks so the stack ends above the footer.
 	private fun tinyHeight(): Boolean = height < TINY_H
 
-	private fun buttonH(): Int = if (tinyHeight()) BUTTON_H_TINY else PLAY_H
+	/** The Play button: taller than the row buttons (the mockup's 56px vs 50px). */
+	private fun playH(): Int = if (tinyHeight()) PLAY_H_TINY else PLAY_H
 
-	private fun emblemGap(): Int = if (tinyHeight()) 2 else 6
+	/** The shared Options/Quit row height. */
+	private fun rowH(): Int = if (tinyHeight()) ROW_H_TINY else ROW_H
 
-	private fun wordmarkGap(): Int = if (tinyHeight()) 4 else 12
+	private fun emblemGap(): Int = if (tinyHeight()) 2 else 7
 
-	private fun buttonGap(): Int = if (tinyHeight()) 2 else 5
+	/** Gap between the Play button and the Options/Quit row (the mockup's row2 gap). */
+	private fun rowGap(): Int = if (tinyHeight()) 2 else 6
+
+	/** Gap between the wordmark block and the Play button (the mockup's actions margin). */
+	private fun actionsGap(): Int = if (tinyHeight()) 4 else 11
 
 	private fun stackMinTop(): Int = if (tinyHeight()) 20 else 26
 
-	/** Everything below the emblem: wordmark + Play/Singleplayer/Multiplayer/Options-Quit rows. */
+	/** The wordmark block: the headline plus the tracked tagline below it. */
+	private fun wordmarkH(): Int = h1H() + taglineGap() + TAGLINE_H
+
+	/** The wordmark headline's box: Barlow at 3x (the mockup's 58px), 2x when compressed. */
+	private fun h1H(): Int = if (tinyHeight()) 18 else 28
+
+	private fun taglineGap(): Int = if (tinyHeight()) 2 else 4
+
+	private fun wordmarkScale(): Float = if (tinyHeight()) 2f else 3f
+
+	/** Everything below the emblem: wordmark, Play, and the Options/Quit row. */
 	private fun stackBelowEmblem(): Int =
-		emblemGap() + WORDMARK_H + wordmarkGap() + buttonH() * 4 + buttonGap() * 3
+		emblemGap() + wordmarkH() + actionsGap() + playH() + rowGap() + rowH()
 
 	private fun emblemH(): Int {
 		val tier = if (height >= EMBLEM_FULL_MIN_H) EMBLEM_H else EMBLEM_H_COMPACT
@@ -162,19 +181,18 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	private fun wordmarkY(): Int = emblemY() + emblemH() + emblemGap()
 
-	private fun playY(): Int = wordmarkY() + WORDMARK_H + wordmarkGap()
+	private fun playY(): Int = wordmarkY() + wordmarkH() + actionsGap()
 
-	private fun singleY(): Int = playY() + buttonH() + buttonGap()
+	private fun rowY(): Int = playY() + playH() + rowGap()
 
-	private fun multiY(): Int = singleY() + buttonH() + buttonGap()
-
-	private fun rowY(): Int = multiY() + buttonH() + buttonGap()
+	/** Top of the footer text line: centred in the footer strip (the mockup's 46px strip). */
+	private fun footerTextY(): Int = height - FOOTER_H + 7
 
 	private fun playX(): Int = width / 2 - PLAY_W / 2
 
 	private fun optionX(): Int = width / 2 - PLAY_W / 2
 
-	private fun quitX(): Int = width / 2 + 5
+	private fun quitX(): Int = optionX() + ROW_BTN_W + ROW_GAP
 
 	/** x of the idx-th top-right circle (0 = leftmost of the row). */
 	private fun circleX(idx: Int): Int = width - INSET - CIRCLE_D - idx * (CIRCLE_D + CIRCLE_GAP)
@@ -196,59 +214,55 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		drawAccountSwitcher(graphics, mouseX, mouseY)
 		drawCircles(graphics, mouseX, mouseY)
 
-		// centre column: emblem, wordmark
+		// centre column: emblem (with a soft drop shadow), wordmark, tagline
 		val eh = emblemH()
-		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, emblemY(), 0f, 0f, eh, eh, 128, 128, 128, 128)
-		drawWordmark(graphics, width / 2, wordmarkY() + WORDMARK_H / 2)
+		val ey = emblemY()
+		// the mockup's drop-shadow(0 14px 34px rgba(0,0,0,.55)) around a round emblem: a
+		// translucent circle behind and below the sprite (two layers for softness)
+		val shadow = Theme.OVERLAY_SHADOW
+		Theme.roundRect(graphics, width / 2 - eh / 2 - 2, ey + 5, eh + 4, eh + 4, (shadow and 0x00FFFFFF) or ((((shadow ushr 24) * 30) / 100) shl 24), (eh + 4) / 2f)
+		Theme.roundRect(graphics, width / 2 - eh / 2, ey + 2, eh, eh, (shadow and 0x00FFFFFF) or ((((shadow ushr 24) * 55) / 100) shl 24), eh / 2f)
+		graphics.blit(RenderPipelines.GUI_TEXTURED, Theme.EMBLEM, width / 2 - eh / 2, ey, 0f, 0f, eh, eh, 128, 128, 128, 128)
+		drawWordmark(graphics, width / 2, wordmarkY())
+		drawTagline(graphics, width / 2, wordmarkY() + h1H() + taglineGap())
 
+		drawPlayButton(graphics, mouseX, mouseY)
 		drawBigButton(
-			graphics, mouseX, mouseY, playX(), playY(), PLAY_W, buttonH(), "play",
-			Component.translatable("imperium.title.play").string,
-			// the two-line play label does not fit the compressed tiny-height button
-			if (tinyHeight()) null else playerCountLine(), true
+			graphics, mouseX, mouseY, optionX(), rowY(), ROW_BTN_W, rowH(), "options",
+			Component.translatable("options.title").string
 		)
 		drawBigButton(
-			graphics, mouseX, mouseY, playX(), singleY(), PLAY_W, buttonH(), "singleplayer",
-			Component.translatable("imperium.title.singleplayer").string, null, false
-		)
-		drawBigButton(
-			graphics, mouseX, mouseY, playX(), multiY(), PLAY_W, buttonH(), "multiplayer",
-			Component.translatable("imperium.title.multiplayer").string, null, false
-		)
-		drawBigButton(
-			graphics, mouseX, mouseY, optionX(), rowY(), ROW_BTN_W, buttonH(), "options",
-			Component.translatable("options.title").string, null, false
-		)
-		drawBigButton(
-			graphics, mouseX, mouseY, quitX(), rowY(), ROW_BTN_W, buttonH(), "quit",
-			Component.translatable("menu.quit").string, null, false
+			graphics, mouseX, mouseY, quitX(), rowY(), ROW_BTN_W, rowH(), "quit",
+			Component.translatable("menu.quit").string
 		)
 
-		// footer: client version left, Mojang disclaimer centred; the version truncates to the
-		// left half so it never runs into the centred line on narrow windows
-		val copyright = Component.translatable("imperium.title.copyright").string
-		val copyrightW = ImperiumFonts.width(font, copyright)
+		// footer: client version left, the Mojang disclaimer centred, romanica.net right; the
+		// version truncates so it never runs into the centred line on narrow windows
+		val layout = footerLayout()
+		val textY = footerTextY()
 		graphics.text(
-			font, ImperiumFonts.label(whatsNewLayout().version), INSET, height - FOOTER_H,
-			Theme.OVERLAY_TEXT_SECONDARY, false
+			font, ImperiumFonts.label(layout.version), INSET, textY,
+			Theme.TEXT_TERTIARY, false
 		)
+		graphics.text(
+			font, ImperiumFonts.label(layout.disclaimer), layout.disclaimerX, textY,
+			Theme.TEXT_TERTIARY, false
+		)
+		layout.site?.let {
+			graphics.text(font, ImperiumFonts.label(it), layout.siteX, textY, Theme.TEXT_TERTIARY, false)
+		}
 
 		// "What's new" (issue #28): opens the client changelog, dot while unread. The entry
 		// claims up to half the left budget and the version truncates around it, so both
-		// stay on the line and never run into the centred copyright.
-		val layout = whatsNewLayout()
-		val t = fade("whatsnew", hit(layout.x - DOT_CLEARANCE, whatsNewY(), layout.w + DOT_CLEARANCE, FOOTER_H + 4, mouseX, mouseY))
+		// stay on the line and never run into the centred disclaimer.
+		val t = fade("whatsnew", hit(layout.whatsNewX - DOT_CLEARANCE, whatsNewY(), layout.whatsNewW + DOT_CLEARANCE, FOOTER_H + 4, mouseX, mouseY))
 		graphics.text(
-			font, ImperiumFonts.label(layout.text), layout.x, height - FOOTER_H,
-			lerpColor(Theme.OVERLAY_TEXT_SECONDARY, Theme.OVERLAY_TEXT, t), false
+			font, ImperiumFonts.label(layout.whatsNew), layout.whatsNewX, textY,
+			lerpColor(Theme.TEXT_TERTIARY, Theme.TEXT, t), false
 		)
 		if (ChangelogService.hasUnread()) {
-			graphics.fill(layout.x - DOT_CLEARANCE, height - FOOTER_H + 2, layout.x - DOT_CLEARANCE + 4, height - FOOTER_H + 6, Theme.TEXT_ACCENT)
+			graphics.fill(layout.whatsNewX - DOT_CLEARANCE, textY + 2, layout.whatsNewX - DOT_CLEARANCE + 4, textY + 6, Theme.TEXT_ACCENT)
 		}
-		graphics.text(
-			font, ImperiumFonts.label(copyright), width / 2 - copyrightW / 2, height - FOOTER_H,
-			Theme.OVERLAY_TEXT_SECONDARY, false
-		)
 	}
 
 	/**
@@ -269,7 +283,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			Theme.roundGradient(graphics, q.x, q.y, q.w, q.h, q.topLeft, q.bottomLeft, q.bottomRight, q.topRight, 0f)
 		}
 
-		val panel = TitleBackdrop.columnPanel(width, height, playY(), rowY() + buttonH(), PLAY_W, height - FOOTER_H)
+		val panel = TitleBackdrop.columnPanel(width, height, playY(), rowY() + rowH(), PLAY_W, height - FOOTER_H)
 		if (panel.w > 0 && panel.h > 0) {
 			Theme.roundGradient(
 				graphics, panel.x, panel.y, panel.w, panel.h,
@@ -313,16 +327,54 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		ImperiumIcons.draw(graphics, ImperiumIcons.Icon.CHEVRON, x + w - CHEVRON_W - 6, y + (ACCOUNT_H - ImperiumIcons.iconSize()) / 2, Theme.OVERLAY_TEXT_SECONDARY)
 	}
 
-	private fun drawWordmark(graphics: GuiGraphicsExtractor, cx: Int, cy: Int) {
-		// the Cinzel-style wordmark, approximated: tracked capitals at 2x (see the font note
-		// in docs/design - no new TTF binaries ship with the client)
-		val w = Theme.trackedWidth(font, "ROMANICA") * 2
+	/**
+	 * The v4 wordmark (mockup: "Romanica **Client**"): clean sans in Barlow SemiBold — the
+	 * heaviest weight we ship — with "Client" in the accent token. No tracked-caps serif.
+	 */
+	private fun drawWordmark(graphics: GuiGraphicsExtractor, cx: Int, y: Int) {
+		val first = "Romanica"
+		val second = "Client"
+		val w1 = ImperiumFonts.width(font, first, ImperiumFonts.BARLOW_SEMIBOLD)
+		val w2 = ImperiumFonts.width(font, second, ImperiumFonts.BARLOW_SEMIBOLD)
+		val spaceW = ImperiumFonts.width(font, " ", ImperiumFonts.BARLOW_SEMIBOLD)
+		val scale = wordmarkScale()
+		val total = ((w1 + spaceW + w2).toFloat()) * scale
 		val pose = graphics.pose()
 		pose.pushMatrix()
-		pose.translate((cx - w / 2).toFloat(), (cy - WORDMARK_H / 2).toFloat())
-		pose.scale(2f, 2f)
-		Theme.trackedCaps(graphics, font, "ROMANICA", 0, 0, Theme.TEXT_ACCENT, shadow = true)
+		pose.translate((cx - total / 2).toFloat(), y.toFloat())
+		pose.scale(scale, scale)
+		graphics.text(font, ImperiumFonts.semibold(first), 0, 0, Theme.TEXT, false)
+		graphics.text(font, ImperiumFonts.semibold(second), w1 + spaceW, 0, Theme.ACCENT, false)
 		pose.popMatrix()
+	}
+
+	/** The tracked uppercase tagline below the wordmark (the mockup's 0.44em letter-spacing). */
+	private fun drawTagline(graphics: GuiGraphicsExtractor, cx: Int, y: Int) {
+		val tagline = Component.translatable("imperium.title.tagline").string.uppercase()
+		val tracking = 3
+		val w = trackedBarlowWidth(font, tagline, tracking)
+		drawTrackedBarlow(graphics, tagline, cx - w / 2, y, Theme.TEXT_SECONDARY, tracking)
+	}
+
+	/** Letter-tracked text in the Barlow SemiBold metrics (per glyph, so tracking is exact). */
+	private fun drawTrackedBarlow(graphics: GuiGraphicsExtractor, text: String, x: Int, y: Int, color: Int, tracking: Int) {
+		var cx = x
+		for (c in text) {
+			val s = c.toString()
+			if (c != ' ') {
+				graphics.text(font, ImperiumFonts.semibold(s), cx, y, color, false)
+			}
+			cx += ImperiumFonts.width(font, s, ImperiumFonts.BARLOW_SEMIBOLD) + tracking
+		}
+	}
+
+	/** Width of [drawTrackedBarlow] output, for centring. */
+	private fun trackedBarlowWidth(font: net.minecraft.client.gui.Font, text: String, tracking: Int): Int {
+		var w = 0
+		for (c in text) {
+			w += ImperiumFonts.width(font, c.toString(), ImperiumFonts.BARLOW_SEMIBOLD) + tracking
+		}
+		return max(0, w - tracking)
 	}
 
 	private fun drawCircles(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
@@ -357,10 +409,50 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		}
 	}
 
-	/** The main button: primary fill for Play, ghost for Options/Quit; optional count line. */
+	/**
+	 * The Play button: the mockup's `.btn.primary` — vertical gold gradient fill, hairline
+	 * light border, dark text, hover glow; optionally the live player-count line under the
+	 * label (it does not fit the compressed tiny-height button).
+	 */
+	private fun drawPlayButton(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int) {
+		val x = playX()
+		val y = playY()
+		val h = playH()
+		val hovered = mouseX >= x && mouseX < x + PLAY_W && mouseY >= y && mouseY < y + h
+		val t = fade("play", hovered)
+		val scale = (1f + 0.033f * easeOut(t)) - 0.067f * easeOut(pressFade("play"))
+		val pose = graphics.pose()
+		pose.pushMatrix()
+		pose.translate((x + PLAY_W / 2).toFloat(), (y + h / 2).toFloat())
+		pose.scale(scale, scale)
+		pose.translate(-(x + PLAY_W / 2).toFloat(), -(y + h / 2).toFloat())
+		// hover glow just outside the fill (the mockup's gold box-shadow)
+		Theme.roundRect(graphics, x - 2, y - 2, PLAY_W + 4, h + 4, lerpColor(0x00000000.toInt(), Theme.OVERLAY_GLOW, t), (h + 4) / 2f)
+		Theme.roundGradient(
+			graphics, x, y, PLAY_W, h,
+			Theme.ACCENT_GRAD_TOP, Theme.ACCENT_GRAD_BOTTOM, Theme.ACCENT_GRAD_BOTTOM, Theme.ACCENT_GRAD_TOP,
+			PLAY_RADIUS_F
+		)
+		Theme.roundOutline(graphics, x, y, PLAY_W, h, lerpColor(Theme.BORDER_STRONG, Theme.ACCENT_HOT, t), PLAY_RADIUS_F)
+		val label = Component.translatable("imperium.title.play").string
+		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD)
+		val sub = if (tinyHeight()) null else playerCountLine()
+		if (sub == null) {
+			graphics.text(font, ImperiumFonts.semibold(label), x + PLAY_W / 2 - labelW / 2, y + (h - font.lineHeight + 1) / 2, Theme.TEXT_ON_ACCENT, false)
+		} else {
+			graphics.text(font, ImperiumFonts.semibold(label), x + PLAY_W / 2 - labelW / 2, y + 4, Theme.TEXT_ON_ACCENT, false)
+			graphics.text(font, ImperiumFonts.label(sub), x + PLAY_W / 2 - ImperiumFonts.width(font, sub) / 2, y + h - 11, Theme.TEXT_ON_ACCENT, false)
+		}
+		pose.popMatrix()
+	}
+
+	/**
+	 * A ghost row button (the mockup's `.btn`): translucent layer fill, hairline border,
+	 * white label. Only Options/Quit use it; Play draws its own gradient fill.
+	 */
 	private fun drawBigButton(
 		graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int,
-		x: Int, y: Int, w: Int, h: Int, id: String, label: String, sub: String?, accent: Boolean
+		x: Int, y: Int, w: Int, h: Int, id: String, label: String
 	) {
 		val hovered = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h
 		val t = fade(id, hovered)
@@ -370,22 +462,12 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		pose.translate((x + w / 2).toFloat(), (y + h / 2).toFloat())
 		pose.scale(scale, scale)
 		pose.translate(-(x + w / 2).toFloat(), -(y + h / 2).toFloat())
-		if (accent) {
-			// glow just outside the fill
-			Theme.roundRect(graphics, x - 2, y - 2, w + 4, h + 4, lerpColor(0x00000000.toInt(), Theme.OVERLAY_GLOW, t), (h + 4) / 2f)
-			Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.PRIMARY, Theme.PRIMARY_HOVER, t), h / 2f)
-			Theme.roundOutline(graphics, x, y, w, h, lerpColor(Theme.SECONDARY, Theme.ACCENT_SOFT, t), h / 2f)
-		} else {
-			Theme.roundRect(graphics, x, y, w, h, lerpColor(0x66000000.toInt(), Theme.PRIMARY_HOVER, t), h / 2f)
-			Theme.roundOutline(graphics, x, y, w, h, lerpColor(Theme.COMPONENT, Theme.ACCENT_SOFT, t), h / 2f)
-		}
+		// soft v4 shadow behind the control
+		Theme.roundRect(graphics, x, y + 1, w, h, Theme.withAlpha(Theme.OVERLAY_SHADOW, 0.3f), ROW_RADIUS_F)
+		Theme.roundRect(graphics, x, y, w, h, lerpColor(Theme.LAYER, Theme.LAYER_HOVER, t), ROW_RADIUS_F)
+		Theme.roundOutline(graphics, x, y, w, h, lerpColor(Theme.BORDER, Theme.BORDER_STRONG, t), ROW_RADIUS_F)
 		val labelW = ImperiumFonts.width(font, label, ImperiumFonts.BARLOW_SEMIBOLD)
-		if (sub == null) {
-			graphics.text(font, ImperiumFonts.semibold(label), x + w / 2 - labelW / 2, y + (h - font.lineHeight + 1) / 2, Theme.TEXT, false)
-		} else {
-			graphics.text(font, ImperiumFonts.semibold(label), x + w / 2 - labelW / 2, y + 3, Theme.TEXT, false)
-			graphics.text(font, ImperiumFonts.label(sub), x + w / 2 - ImperiumFonts.width(font, sub) / 2, y + h - 11, Theme.TEXT_SECONDARY, false)
-		}
+		graphics.text(font, ImperiumFonts.semibold(label), x + w / 2 - labelW / 2, y + (h - font.lineHeight + 1) / 2, Theme.TEXT, false)
 		pose.popMatrix()
 	}
 
@@ -397,7 +479,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		if (mx >= accountX() && mx < accountX() + accountW() && my >= accountY() && my < accountY() + ACCOUNT_H) {
 			pressedKey = "account"
-			minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			activate("account")
+			pressedKey = null
 			return true
 		}
 
@@ -407,53 +490,35 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val y = circleY()
 			if (mx >= x - 2 && mx < x + CIRCLE_D + 2 && my >= y - 2 && my < y + CIRCLE_D + 2) {
 				pressedKey = "circle$i"
-				when (action.third) {
-					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
-					Action.CLIENT -> minecraft!!.gui.setScreen(ImperiumMenuScreen.requestGeneralSettings(this))
-					Action.SITE -> openLink(SITE_URL)
-					Action.STORE -> StoreLinks.open(this, Auth.getInstance().getCurrent())
-					Action.DISCORD -> openLink(DISCORD_URL)
-					Action.VANILLA -> {
-						showVanillaMenu = true
-						minecraft!!.gui.setScreen(TitleScreen(false))
-					}
-				}
+				activate("circle$i")
+				pressedKey = null
 				return true
 			}
 		}
 
-		if (my >= playY() && my < playY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
+		if (my >= playY() && my < playY() + playH() && mx >= playX() && mx < playX() + PLAY_W) {
 			pressedKey = "play"
-			val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
-			ConnectScreen.startConnecting(
-				this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null
-			)
-			return true
-		}
-		if (my >= singleY() && my < singleY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
-			pressedKey = "singleplayer"
-			minecraft!!.gui.setScreen(SelectWorldScreen(this))
-			return true
-		}
-		if (my >= multiY() && my < multiY() + buttonH() && mx >= playX() && mx < playX() + PLAY_W) {
-			pressedKey = "multiplayer"
-			minecraft!!.gui.setScreen(JoinMultiplayerScreen(this))
+			activate("play")
+			pressedKey = null
 			return true
 		}
 		if (hit(whatsNewX() - 9, whatsNewY(), whatsNewW() + 9, FOOTER_H + 4, mx, my)) {
 			pressedKey = "whatsnew"
-			openWhatsNew()
+			activate("whatsnew")
+			pressedKey = null
 			return true
 		}
-		if (my >= rowY() && my < rowY() + buttonH()) {
+		if (my >= rowY() && my < rowY() + rowH()) {
 			if (mx >= optionX() && mx < optionX() + ROW_BTN_W) {
 				pressedKey = "options"
-				minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+				activate("options")
+				pressedKey = null
 				return true
 			}
 			if (mx >= quitX() && mx < quitX() + ROW_BTN_W) {
 				pressedKey = "quit"
-				minecraft!!.stop()
+				activate("quit")
+				pressedKey = null
 				return true
 			}
 		}
@@ -466,6 +531,55 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		return super.mouseReleased(event)
 	}
 
+	@JvmSuppressWildcards
+	private fun activate(key: String) {
+		when (key) {
+			"account" -> minecraft!!.gui.setScreen(io.github.axolotlclient.modules.auth.AccountsScreen(this))
+			"play" -> {
+				val server = ServerData("Romanica", SERVER_ADDRESS, ServerData.Type.OTHER)
+				ConnectScreen.startConnecting(this, minecraft!!, ServerAddress.parseString(SERVER_ADDRESS), server, false, null)
+			}
+			"whatsnew" -> openWhatsNew()
+			"options" -> minecraft!!.gui.setScreen(OptionsScreen(this, minecraft!!.options))
+			"quit" -> minecraft!!.stop()
+			else -> if (key.startsWith("circle")) {
+				val i = key.removePrefix("circle").toIntOrNull() ?: return
+				when (CIRCLE_ACTIONS[i].third) {
+					Action.MODULES -> minecraft!!.gui.setScreen(ImperiumMenuScreen(this))
+					Action.MODS -> minecraft!!.gui.setScreen(ModsScreen(this))
+					Action.SITE -> openLink(SITE_URL)
+					Action.DISCORD -> openLink(DISCORD_URL)
+					Action.VANILLA -> {
+						showVanillaMenu = true
+						minecraft!!.gui.setScreen(TitleScreen(false))
+					}
+				}
+			}
+		}
+	}
+
+	override fun keyPressed(event: KeyEvent): Boolean {
+		val focusables = mutableListOf("account")
+		for (i in CIRCLE_ACTIONS.indices) focusables.add("circle$i")
+		focusables += listOf("play", "options", "quit", "whatsnew")
+		when (event.key()) {
+			InputConstants.KEY_TAB -> {
+				val delta = if (event.hasShiftDown()) -1 else 1
+				focusIndex = if (focusIndex < 0) 0 else (focusIndex + delta).mod(focusables.size)
+				return true
+			}
+			InputConstants.KEY_RETURN, InputConstants.KEY_SPACE -> {
+				if (focusIndex in focusables.indices) {
+					pressedKey = focusables[focusIndex]
+					activate(focusables[focusIndex])
+					pressedKey = null
+					return true
+				}
+			}
+		}
+		return super.keyPressed(event)
+	}
+
 	private fun openLink(url: String) {
 		ConfirmLinkScreen.confirmLinkNow(this, URI.create(url))
 	}
@@ -475,16 +589,39 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	// ── gametest hooks (issue #59, like the What's new accessors below) ──────────────────────
 
-	fun playCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, playY() + buttonH() / 2)
+	fun playCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, playY() + playH() / 2)
 
-	fun singleplayerCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, singleY() + buttonH() / 2)
+	fun optionsCenter(): IntArray = intArrayOf(optionX() + ROW_BTN_W / 2, rowY() + rowH() / 2)
 
-	fun multiplayerCenter(): IntArray = intArrayOf(playX() + PLAY_W / 2, multiY() + buttonH() / 2)
-
-	fun optionsCenter(): IntArray = intArrayOf(optionX() + ROW_BTN_W / 2, rowY() + buttonH() / 2)
+	fun quitCenter(): IntArray = intArrayOf(quitX() + ROW_BTN_W / 2, rowY() + rowH() / 2)
 
 	/** Bottom edge of the centre column (Options/Quit row), for footer-clearance checks. */
-	fun titleStackBottom(): Int = rowY() + buttonH()
+	fun titleStackBottom(): Int = rowY() + rowH()
+
+	/** The tagline line drawn under the wordmark (the mockup's "Every feature. One install."). */
+	fun taglineText(): String = Component.translatable("imperium.title.tagline").string
+
+	/** The footer's left label (possibly truncated on narrow windows). */
+	fun footerVersionText(): String = footerLayout().version
+
+	/** The footer's centred Mojang disclaimer (possibly truncated on narrow windows). */
+	fun footerDisclaimerText(): String = footerLayout().disclaimer
+
+	/** The disclaimer's horizontal centre, for the centred-in-the-footer assertion. */
+	fun footerDisclaimerCenterX(): Int {
+		val layout = footerLayout()
+		return layout.disclaimerX + ImperiumFonts.width(font, layout.disclaimer) / 2
+	}
+
+	/** Footer strip height, for clearance assertions that must not drift from the layout. */
+	fun footerHeight(): Int = FOOTER_H
+
+	/** The vanilla-menu circle (last action, drawn leftmost), the route to Singleplayer/Multiplayer. */
+	fun vanillaCircleCenter(): IntArray {
+		val idx = CIRCLE_ACTIONS.indexOfFirst { it.third == Action.VANILLA }
+		val x = circleX(CIRCLE_ACTIONS.size - 1 - idx)
+		return intArrayOf(x + CIRCLE_D / 2, circleY() + CIRCLE_D / 2)
+	}
 
 	fun accountSubtitleText(): String = accountSubtitle()
 
@@ -492,31 +629,63 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 	// ── What's new (issue #28) ───────────────────────────────────────────────────────────────
 
-	fun whatsNewX(): Int = whatsNewLayout().x
+	fun whatsNewX(): Int = footerLayout().whatsNewX
 
-	fun whatsNewY(): Int = height - FOOTER_H - 2
+	fun whatsNewY(): Int = footerTextY()
 
-	fun whatsNewW(): Int = whatsNewLayout().w + DOT_CLEARANCE
+	fun whatsNewW(): Int = footerLayout().whatsNewW + DOT_CLEARANCE
 
 	/**
-	 * The footer's left half, laid out in one place so the drawn text and the click
-	 * region can never drift apart: the entry claims up to half the budget (after the
-	 * centred copyright), the version truncates around it, the dot hangs in the gap.
+	 * The footer, laid out in one place so the drawn text and the click regions can never
+	 * drift apart: the version and the What's new entry own the left edge, the Mojang
+	 * disclaimer is centred on the window within the span that remains, and romanica.net
+	 * sits on the right edge when the window is wide enough to keep it clear of the
+	 * disclaimer. The version truncates around the entry, the disclaimer around the two of them.
 	 */
-	private fun whatsNewLayout(): Layout {
-		val copyright = Component.translatable("imperium.title.copyright").string
-		val leftBudget = max(0, width / 2 - ImperiumFonts.width(font, copyright) / 2 - 8)
+	private fun footerLayout(): FooterLayout {
+		val siteLabel = Component.translatable("imperium.title.circle.site").string
+		val siteW = ImperiumFonts.width(font, siteLabel)
+		val disclaimerLabel = Component.translatable("imperium.title.disclaimer").string
+		val pad = 13
+		val gap = 8
+
+		// left group at natural size, capped at 45% of the window; the entry claims up to
+		// 30% and the version truncates around it
 		val whatsNewLabel = Component.translatable("imperium.changelog.whats_new").string
-		val labelW = min(ImperiumFonts.width(font, whatsNewLabel), leftBudget / 2)
-		val text = ImperiumFonts.truncate(font, whatsNewLabel, labelW)
-		val version = ImperiumFonts.truncate(
-			font, "Romanica Client " + AxolotlClientCommon.VERSION,
-			max(0, leftBudget - labelW - 10 - DOT_CLEARANCE)
+		val whatsNewW = min(ImperiumFonts.width(font, whatsNewLabel), width * 30 / 100)
+		val whatsNew = ImperiumFonts.truncate(font, whatsNewLabel, whatsNewW)
+		val whatsNewFitW = ImperiumFonts.width(font, whatsNew)
+		val versionW = min(
+			ImperiumFonts.width(font, "Romanica Client " + AxolotlClientCommon.VERSION),
+			max(0, width * 45 / 100 - whatsNewFitW - 10 - DOT_CLEARANCE)
 		)
-		return Layout(version, INSET + ImperiumFonts.width(font, version) + 10, text, ImperiumFonts.width(font, text))
+		val version = ImperiumFonts.truncate(
+			font, "Romanica Client " + AxolotlClientCommon.VERSION, versionW
+		)
+		val leftW = ImperiumFonts.width(font, version) + 10 + whatsNewFitW
+
+		// the middle span between the left group and (when it fits) the romanica.net label
+		// bounds the disclaimer; it is centred on the window (clamped so it never slides
+		// under the left group or over the site label) and truncates before anything else
+		val siteShown = width >= 640
+		val siteX = width - pad - siteW
+		val spanX = INSET + leftW + gap
+		val spanEnd = if (siteShown) siteX - gap else width - pad
+		val spanW = max(0, spanEnd - spanX)
+		val disclaimer = ImperiumFonts.truncate(font, disclaimerLabel, spanW)
+		val disW = ImperiumFonts.width(font, disclaimer)
+		var disX = width / 2 - disW / 2
+		if (disX < spanX) disX = spanX
+		if (disX + disW > spanEnd) disX = max(spanX, spanEnd - disW)
+
+		return FooterLayout(version, INSET + ImperiumFonts.width(font, version) + 10, whatsNew, whatsNewFitW, disclaimer, disX, if (siteShown) siteLabel else null, siteX)
 	}
 
-	private class Layout(val version: String, val x: Int, val text: String, val w: Int)
+	private class FooterLayout(
+		val version: String, val whatsNewX: Int, val whatsNew: String, val whatsNewW: Int,
+		val disclaimer: String, val disclaimerX: Int,
+		val site: String?, val siteX: Int
+	)
 
 	/**
 	 * Loaded changelog opens the in-client view; anything else (offline, slow, the
@@ -563,12 +732,10 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			val x = circleX(CIRCLE_ACTIONS.size - 1 - i)
 			targets["circle$i"] = hit(x, circleY(), CIRCLE_D, CIRCLE_D)
 		}
-		targets["play"] = hit(playX(), playY(), PLAY_W, buttonH())
-		targets["singleplayer"] = hit(playX(), singleY(), PLAY_W, buttonH())
-		targets["multiplayer"] = hit(playX(), multiY(), PLAY_W, buttonH())
+		targets["play"] = hit(playX(), playY(), PLAY_W, playH())
 		targets["whatsnew"] = hit(whatsNewX(), whatsNewY(), whatsNewW(), FOOTER_H + 4, mouseX, mouseY)
-		targets["options"] = hit(optionX(), rowY(), ROW_BTN_W, buttonH())
-		targets["quit"] = hit(quitX(), rowY(), ROW_BTN_W, buttonH())
+		targets["options"] = hit(optionX(), rowY(), ROW_BTN_W, rowH())
+		targets["quit"] = hit(quitX(), rowY(), ROW_BTN_W, rowH())
 		for ((id, hovered) in targets) {
 			val t = hoverT[id] ?: 0f
 			val target = if (hovered) 1f else 0f
@@ -605,7 +772,7 @@ class ImperiumTitleScreen : TitleScreen(false) {
 			((fg + (tg - fg) * t).toInt() shl 8) or (fb + (tb - fb) * t).toInt()
 	}
 
-	private enum class Action { MODULES, CLIENT, SITE, STORE, DISCORD, VANILLA }
+	private enum class Action { MODULES, MODS, SITE, DISCORD, VANILLA }
 
 	companion object {
 		private const val INSET = 10
@@ -615,20 +782,29 @@ class ImperiumTitleScreen : TitleScreen(false) {
 		private const val ACCOUNT_H = 22
 		private const val HEAD = 18
 		private const val CHEVRON_W = 12
-		private const val CIRCLE_D = 20
+		private const val CIRCLE_D = 22
 		private const val CIRCLE_GAP = 5
-		private const val EMBLEM_H = 125
-		private const val EMBLEM_H_COMPACT = 90
-		// full emblem only when the taller (four-row) column fits it comfortably
+		// the mockup's 172px emblem, halved; compact below ~720p windows
+		private const val EMBLEM_H = 86
+		private const val EMBLEM_H_COMPACT = 64
+		// full emblem only when the taller column fits it comfortably
 		private const val EMBLEM_FULL_MIN_H = 340
 		private const val EMBLEM_MIN = 10
 		private const val TINY_H = 240
-		private const val BUTTON_H_TINY = 20
-		private const val WORDMARK_H = 18
-		private const val PLAY_W = 200
-		private const val PLAY_H = 25
-		private const val ROW_BTN_W = 97
-		private const val FOOTER_H = 14
+		private const val TAGLINE_H = 9
+		// the mockup's 420px actions column, halved; Play (56px) taller than the row (50px)
+		private const val PLAY_W = 210
+		private const val PLAY_H = 28
+		private const val PLAY_H_TINY = 20
+		private const val ROW_H = 25
+		private const val ROW_H_TINY = 18
+		private const val ROW_GAP = 6
+		private const val ROW_BTN_W = (PLAY_W - ROW_GAP) / 2
+		// v4 radii, halved from the mockup (Play 14px, controls 12px)
+		private const val PLAY_RADIUS_F = 7f
+		private const val ROW_RADIUS_F = 6f
+		// the mockup's 46px footer strip, halved
+		private const val FOOTER_H = 23
 
 		/** Gap the unread dot hangs in, left of the "What's new" label. */
 		private const val DOT_CLEARANCE = 7
@@ -643,9 +819,8 @@ class ImperiumTitleScreen : TitleScreen(false) {
 
 		private val CIRCLE_ACTIONS = listOf(
 			Triple("imperium.title.circle.modules", ImperiumIcons.Icon.ALL, Action.MODULES),
-			Triple("imperium.title.circle.client", ImperiumIcons.Icon.AUTOMATION, Action.CLIENT),
+			Triple("imperium.title.circle.mods", ImperiumIcons.Icon.BLOCK, Action.MODS),
 			Triple("imperium.title.circle.site", ImperiumIcons.Icon.WORLD, Action.SITE),
-			Triple("imperium.title.circle.store", ImperiumIcons.Icon.STORE, Action.STORE),
 			Triple("imperium.title.circle.discord", ImperiumIcons.Icon.CHAT, Action.DISCORD),
 			Triple("imperium.title.circle.vanilla", ImperiumIcons.Icon.MENU, Action.VANILLA)
 		)

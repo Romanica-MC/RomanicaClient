@@ -51,7 +51,7 @@ class ImperiumIconsTest {
 		val expected = setOf(
 			"ALL", "HUD", "RENDER", "CHAT", "WORLD", "UTILITY", "AUTOMATION",
 			"SERVER", "PERSON", "POWER", "PIN", "BLOCK", "SEARCH", "BOLT",
-			"RESET", "BACK", "STORE", "MENU", "CHEVRON", "SHIELD"
+			"RESET", "BACK", "STORE", "MENU", "CHEVRON", "SHIELD", "COSMETICS"
 		)
 		assertEquals(expected, names)
 	}
