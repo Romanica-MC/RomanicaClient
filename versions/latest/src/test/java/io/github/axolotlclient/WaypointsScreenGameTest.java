@@ -35,7 +35,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -266,10 +266,10 @@ public class WaypointsScreenGameTest implements FabricClientGameTest {
 		int[] pos = context.computeOnClient(mc -> {
 			Screen screen = mc.gui.screen();
 			for (GuiEventListener child : screen.children()) {
-				if (child instanceof Button button) {
-					String msg = button.getMessage().getString();
+				if (child instanceof AbstractWidget widget) {
+					String msg = widget.getMessage().getString();
 					if (msg.equals(labelPrefix) || msg.startsWith(labelPrefix)) {
-						return new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2};
+						return new int[]{widget.getX() + widget.getWidth() / 2, widget.getY() + widget.getHeight() / 2};
 					}
 				}
 			}
