@@ -469,6 +469,28 @@ abstract class AxolotlClientConfigCommon {
     @JvmField
     val minimal = BooleanOption("minimal", false)
 
+    // issue #190 (entity rendering and collision optimizations): hologram/mob visibility and
+    // distance limits, mob name-tag hiding, display-name caching, the Dinnerbone/Grumm
+    // upside-down check and client-side entity collision skipping.
+    @JvmField
+    val hideHolograms = BooleanOption("hide_holograms", false)
+    @JvmField
+    val hologramRenderDistance = IntegerOption("hologram_render_distance", 0, 0, 128)
+    @JvmField
+    val optimizeHolograms = BooleanOption("optimize_holograms", false)
+    @JvmField
+    val hideMobs = BooleanOption("hide_mobs", false)
+    @JvmField
+    val mobRenderDistance = IntegerOption("mob_render_distance", 0, 0, 128)
+    @JvmField
+    val hideMobNametags = BooleanOption("hide_mob_nametags", false)
+    @JvmField
+    val disableUpsideDownChecks = BooleanOption("disable_upside_down_checks", false)
+    @JvmField
+    val optimizeDisplayName = BooleanOption("optimize_display_name", false)
+    @JvmField
+    val optimizeEntityCollisions = BooleanOption("optimize_entity_collisions", false)
+
     @JvmField
     val compactChat = BooleanOption("compact_chat", false)
 
@@ -794,6 +816,11 @@ abstract class AxolotlClientConfigCommon {
         performance.add(hudFrameLimit, textRenderDistance)
         performance.add(disableTntExpansion, optimizeSpawners, disableEnchantTableBooks)
         performance.add(hideTnt, hideSand, minimal)
+        performance.add(
+            hideHolograms, hologramRenderDistance, optimizeHolograms,
+            hideMobs, mobRenderDistance, hideMobNametags, disableUpsideDownChecks,
+            optimizeDisplayName, optimizeEntityCollisions
+        )
         config.add(performance)
 
         hidden.add(creditsBGM, someNiceBackground, noAltIcons, changelogLastSeenId)

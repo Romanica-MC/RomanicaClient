@@ -24,9 +24,13 @@ package io.github.axolotlclient.util
 
 import io.github.axolotlclient.AxolotlClient
 import net.minecraft.client.Minecraft
+import net.minecraft.world.entity.Display
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LightningBolt
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.vehicle.minecart.MinecartHopper
 import net.minecraft.world.item.Items
 
@@ -60,16 +64,47 @@ object PerformanceHides {
         if (AxolotlClient.config().hideHoppers.get() && isHopper(entity)) {
             return true
         }
-        if (AxolotlClient.config().hideDistantEntities.get()) {
-            val limit = AxolotlClient.config().entityRenderDistance.get()
-            val dx = entity.x - camX
-            val dz = entity.z - camZ
+        val config = AxolotlClient.config()
+        val dx = entity.x - camX
+        val dz = entity.z - camZ
+        if (config.hideDistantEntities.get()) {
+            val limit = config.entityRenderDistance.get()
             if (dx * dx + dz * dz > limit * limit) {
+                return true
+            }
+        }
+        if (isHologram(entity)) {
+            if (config.hideHolograms.get()) {
+                PerformanceStats.hologramHidden()
+                return true
+            }
+            if (EntityOptimizations.beyondDistance(dx, dz, config.hologramRenderDistance.get())) {
+                PerformanceStats.hologramDistanceHidden()
+                return true
+            }
+        }
+        if (isMob(entity)) {
+            if (config.hideMobs.get()) {
+                PerformanceStats.mobHidden()
+                return true
+            }
+            if (EntityOptimizations.beyondDistance(dx, dz, config.mobRenderDistance.get())) {
+                PerformanceStats.mobDistanceHidden()
                 return true
             }
         }
         return false
     }
+
+    private fun isHologram(entity: Entity): Boolean =
+        EntityOptimizations.isHologram(
+            entity is ArmorStand,
+            entity is ArmorStand && entity.customName != null,
+            entity is Display
+        )
+
+    private fun isMob(entity: Entity): Boolean =
+        EntityOptimizations.isMob(entity is LivingEntity, entity is Player, entity is ArmorStand)
 
     /**
      * Entities that must keep rendering regardless of the toggles: whatever the camera is
