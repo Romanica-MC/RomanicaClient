@@ -58,6 +58,8 @@ object ImperiumTheme {
 	@JvmField
 	var LAYER: Int = 0
 	@JvmField
+	var LAYER_HOVER: Int = 0
+	@JvmField
 	var PANEL_BASE: Int = 0
 	@JvmField
 	var PANEL: Int = 0
@@ -113,6 +115,10 @@ object ImperiumTheme {
 	var TEXT_DISABLED: Int = 0
 	@JvmField
 	var TEXT_ACCENT: Int = 0
+
+	/** Dark text drawn on gold gradient fills (the mockup's `.btn.primary` colour). */
+	@JvmField
+	var TEXT_ON_ACCENT: Int = 0
 
 	// overlay controls (title screen, HUD editor)
 	@JvmField
@@ -186,6 +192,7 @@ object ImperiumTheme {
 		ACCENT_HOT = t("imp-accent-hot", ACCENT_HOT)
 		SURFACE = t("color-surface", SURFACE)
 		LAYER = t("color-layer", LAYER)
+		LAYER_HOVER = t("color-layer-hover", LAYER_HOVER)
 		PANEL_BASE = t("color-panel-base", PANEL_BASE)
 		PANEL_RAISED = t("color-panel-raised-base", PANEL_RAISED)
 		FIELD = t("color-field-base", FIELD)
@@ -204,6 +211,7 @@ object ImperiumTheme {
 		TEXT_TERTIARY = t("color-text-tertiary", TEXT_TERTIARY)
 		TEXT_DISABLED = t("color-text-disabled", TEXT_DISABLED)
 		TEXT_ACCENT = t("color-text-accent", TEXT_ACCENT)
+		TEXT_ON_ACCENT = t("color-text-on-accent", TEXT_ON_ACCENT)
 		OVERLAY_TEXT = t("color-overlay-text", OVERLAY_TEXT)
 		OVERLAY_TEXT_SECONDARY = t("color-overlay-text-secondary", OVERLAY_TEXT_SECONDARY)
 		OVERLAY_CONTROL = t("color-overlay-control", OVERLAY_CONTROL)
@@ -260,6 +268,13 @@ object ImperiumTheme {
 	val EMBLEM: Identifier = Identifier.fromNamespaceAndPath("imperiumclient", "icon.png")
 
 	// ── drawing helpers ─────────────────────────────────────────────────────────────────────
+
+	/** [color] with its alpha scaled by [fraction] (0..1), for soft shadows from a theme token. */
+	@JvmStatic
+	fun withAlpha(color: Int, fraction: Float): Int {
+		val alpha = (((color ushr 24) and 0xFF) * fraction.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
+		return (alpha shl 24) or (color and 0x00FFFFFF)
+	}
 
 	/** Fills a rounded rectangle with smooth corners (bridge renderer, not fill-built). */
 	@JvmStatic

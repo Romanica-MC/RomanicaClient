@@ -88,6 +88,8 @@ public class HudEditorGameTest implements FabricClientGameTest {
 
 			hoverChrome(context, scale);
 
+			toolbarControls(context, scale);
+
 			contextMenu(context, scale);
 		}
 	}
@@ -412,6 +414,160 @@ public class HudEditorGameTest implements FabricClientGameTest {
 		check(expected.equals(hovered),
 			"hovering an unselected element at GUI scale " + label + " should draw its outline and name tag: expected "
 				+ expected + ", got " + hovered);
+	}
+
+	/**
+	 * Toolbar controls (issue #275): the Add element picker creates/selects a custom HUD entry and
+	 * re-enables hidden entries, the −/+ scale stepper steps by 0.1, clamps at 0.1 and shows the
+	 * real scale, and the mouse wheel scales the selected element.
+	 */
+	private void toolbarControls(ClientGameTestContext context, double scale) {
+		// Park the element so the stepper start scale is deterministic.
+		context.runOnClient(mc -> {
+			HudEntry fps = fpsHud();
+			fps.clearBoundsDependencies();
+			fps.setPos((int) (mc.getWindow().getGuiScaledWidth() * 0.3), (int) (mc.getWindow().getGuiScaledHeight() * 0.3));
+			fps.setScale(1f);
+			fps.onBoundsUpdate();
+		});
+		context.waitTicks(2);
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).selectedEntryId()) != null,
+			"an element should be selected for the stepper checks");
+
+		check("1.0\u00d7".equals(context.computeOnClient(mc -> editor(mc).displayedScale())),
+			"the stepper label should show the selected element's real scale, got "
+				+ context.computeOnClient(mc -> editor(mc).displayedScale()));
+		int undoBefore = context.computeOnClient(mc -> editor(mc).undoDepth());
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).stepperButtonCenter("plus")));
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.1f) < 0.001f,
+			"the + button should scale by 0.1, got " + context.computeOnClient(mc -> fpsHud().getScale()));
+		check("1.1\u00d7".equals(context.computeOnClient(mc -> editor(mc).displayedScale())),
+			"the label should follow the scale, got " + context.computeOnClient(mc -> editor(mc).displayedScale()));
+		check(context.computeOnClient(mc -> editor(mc).undoDepth()) == undoBefore + 1,
+			"a stepper click should record one undo entry");
+		undo(context);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.0f) < 0.001f,
+			"undo should restore the scale after a stepper click");
+
+		// The − button clamps at 0.1.
+		context.runOnClient(mc -> {
+			fpsHud().setScale(0.15f);
+			fpsHud().onBoundsUpdate();
+		});
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).stepperButtonCenter("minus")));
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 0.1f) < 0.001f,
+			"the \u2212 button should clamp at 0.1, got " + context.computeOnClient(mc -> fpsHud().getScale()));
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).stepperButtonCenter("minus")));
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 0.1f) < 0.001f,
+			"the \u2212 button should stay clamped at 0.1");
+		check("0.1\u00d7".equals(context.computeOnClient(mc -> editor(mc).displayedScale())),
+			"the label should show the clamped scale, got " + context.computeOnClient(mc -> editor(mc).displayedScale()));
+
+		// Wheel over the editor scales the selected element up and down.
+		context.runOnClient(mc -> {
+			fpsHud().setScale(1f);
+			fpsHud().onBoundsUpdate();
+		});
+		context.waitTicks(2);
+		int[] centre = context.computeOnClient(mc -> new int[]{
+			mc.getWindow().getGuiScaledWidth() / 2, mc.getWindow().getGuiScaledHeight() / 2
+		});
+		context.getInput().setCursorPos(centre[0] * scale, centre[1] * scale);
+		context.getInput().scroll(1.0D);
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.1f) < 0.001f,
+			"scrolling up should scale the selected element by 0.1, got "
+				+ context.computeOnClient(mc -> fpsHud().getScale()));
+		context.getInput().scroll(-1.0D);
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.0f) < 0.001f,
+			"scrolling down should scale the selected element back by 0.1, got "
+				+ context.computeOnClient(mc -> fpsHud().getScale()));
+
+		// Nothing selected: the stepper is disabled and the wheel must not scale anything.
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(2);
+		check(!context.computeOnClient(mc -> editor(mc).isStepperEnabled()),
+			"the scale stepper should be disabled with nothing selected");
+		context.getInput().scroll(1.0D);
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.0f) < 0.001f,
+			"scrolling with nothing selected must not scale the element");
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).stepperButtonCenter("plus")));
+		context.waitTicks(2);
+		check(Math.abs(context.computeOnClient(mc -> fpsHud().getScale()) - 1.0f) < 0.001f,
+			"clicking a disabled stepper must not scale anything");
+
+		// Add element opens the picker; clicking outside or pressing Escape dismisses it.
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).chipCenter("add")));
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> editor(mc).isPickerOpen()), "the Add element chip should open the picker");
+		context.takeScreenshot("hud-editor-v2-picker");
+		clickGui(context, scale, new int[]{2, 2});
+		context.waitTicks(2);
+		check(!context.computeOnClient(mc -> editor(mc).isPickerOpen()), "clicking outside should dismiss the picker");
+
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).chipCenter("add")));
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		context.waitTicks(2);
+		check(!context.computeOnClient(mc -> editor(mc).isPickerOpen()), "Escape should dismiss the picker");
+
+		// The custom text row creates a CustomHudEntry, enables it and selects it.
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).chipCenter("add")));
+		context.waitTicks(2);
+		int[] customRow = context.computeOnClient(mc -> editor(mc).pickerCustomRowCenter());
+		check(customRow != null, "the picker should offer a custom text row");
+		clickGui(context, scale, customRow);
+		context.waitTicks(2);
+		check(!context.computeOnClient(mc -> editor(mc).isPickerOpen()),
+			"adding a custom text element should close the picker");
+		String customId = context.computeOnClient(mc -> editor(mc).selectedEntryId());
+		check(customId != null && customId.contains("custom_hud/"),
+			"the new custom element should be selected, got " + customId);
+		check(context.computeOnClient(mc -> HudManager.getInstance().getEntries().stream()
+				.anyMatch(e -> e.getId().toString().equals(customId) && e.isEnabled())),
+			"the new custom element should be registered and enabled");
+
+		// A disabled HUD entry is listed in the picker and re-enabled by clicking its row.
+		context.runOnClient(mc -> {
+			boolean anyHidden = HudManager.getInstance().getEntries().stream()
+				.anyMatch(e -> !e.isEnabled() && e.movable());
+			if (!anyHidden) {
+				HudManager.getInstance().getEntries().stream().filter(HudEntry::movable).findFirst().orElseThrow()
+					.setEnabled(false);
+			}
+		});
+		context.waitTicks(2);
+		clickGui(context, scale, context.computeOnClient(mc -> editor(mc).chipCenter("add")));
+		context.waitTicks(2);
+		java.util.List<String> rowIds = context.computeOnClient(mc -> editor(mc).pickerRowIds());
+		check(!rowIds.isEmpty(), "the picker should list disabled HUD entries");
+		String hiddenId = rowIds.get(0);
+		int[] hiddenRow = context.computeOnClient(mc -> editor(mc).pickerEntryRowCenter(hiddenId));
+		check(hiddenRow != null, "the hidden entry " + hiddenId + " should have a clickable row");
+		clickGui(context, scale, hiddenRow);
+		context.waitTicks(2);
+		check(!context.computeOnClient(mc -> editor(mc).isPickerOpen()),
+			"picking a hidden entry should close the picker");
+		check(hiddenId.equals(context.computeOnClient(mc -> editor(mc).selectedEntryId())),
+			"the re-enabled entry should be selected, expected " + hiddenId + " got "
+				+ context.computeOnClient(mc -> editor(mc).selectedEntryId()));
+		check(context.computeOnClient(mc -> HudManager.getInstance().getEntries().stream()
+				.anyMatch(e -> e.getId().toString().equals(hiddenId) && e.isEnabled())),
+			"the picked hidden entry should be enabled");
+
+		// Leave the FPS HUD selected for the context-menu step.
+		clickGui(context, scale, fpsCenter(context));
+		context.waitTicks(2);
+		String selected = context.computeOnClient(mc -> editor(mc).selectedEntryId());
+		check(selected != null && selected.endsWith("fpshud"),
+			"the FPS element should be selectable before the context menu step, got " + selected);
 	}
 
 	/** Context menu: anchor picker, reset, settings through the menu, done chip. */

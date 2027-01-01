@@ -96,16 +96,17 @@ class ArmorHud : TextHudEntry(20, 100, true) {
 
     override fun render(ctx: AxoRenderContext, delta: Float) {
         val player = client.`br$getPlayer`() ?: return
-        if (hideIfEmpty.get() && Stream.concat(
-                if (mainHandItemPosition.get() == MainHandItemPosition.DISABLED) {
-                    Stream.empty()
-                } else {
-                    Stream.of(player.`br$getInventory`().`br$getMainHand`())
-                },
-                player.`br$getInventory`().`br$getArmor`().stream()
-            ).allMatch { it.`br$isEmpty`() }
-        ) {
-            return
+        if (hideIfEmpty.get()) {
+            var allEmpty = true
+            if (mainHandItemPosition.get() != MainHandItemPosition.DISABLED) {
+                if (!player.`br$getInventory`().`br$getMainHand`().`br$isEmpty`()) allEmpty = false
+            }
+            if (allEmpty) {
+                for (s in player.`br$getInventory`().`br$getArmor`()) {
+                    if (!s.`br$isEmpty`()) { allEmpty = false; break }
+                }
+            }
+            if (allEmpty) return
         }
         super.render(ctx, delta)
     }
@@ -186,8 +187,16 @@ class ArmorHud : TextHudEntry(20, 100, true) {
         val order = this.order.get()
         if (order.xAxis) {
             var labelWidth = if (format != DurabilityFormat.NONE || displayName.get()) {
-                (if (mhPos == MainHandItemPosition.DISABLED) armor.stream() else Stream.concat(Stream.of(mainHand), armor.stream()))
-                    .mapToInt { stack -> xAxisLabelWidth(context, stack, format) }.max().orElse(0)
+                var maxW = 0
+                if (mhPos != MainHandItemPosition.DISABLED) {
+                    val w = xAxisLabelWidth(context, mainHand, format)
+                    if (w > maxW) maxW = w
+                }
+                for (stack in armor) {
+                    val w = xAxisLabelWidth(context, stack, format)
+                    if (w > maxW) maxW = w
+                }
+                maxW
             } else {
                 0
             }
@@ -257,26 +266,37 @@ class ArmorHud : TextHudEntry(20, 100, true) {
             }
         } else {
             var labelWidth = if (format != DurabilityFormat.NONE) {
-                (if (mhPos == MainHandItemPosition.DISABLED) armor.stream() else Stream.concat(Stream.of(mainHand), armor.stream()))
-                    .mapToInt { stack ->
-                        if (format == DurabilityFormat.NUMBER_AND_MAX) {
-                            val text1 = (stack.`br$getMaxDamage`() - stack.`br$getDamage`()).toString()
-                            val text2 = "/" + stack.`br$getMaxDamage`()
-                            val t1W = context.`br$getFont`().`br$getWidth`(text1)
-                            val t2W = context.`br$getFont`().`br$getWidth`(text2)
-                            maxOf(t1W, t2W)
-                        } else if (format == DurabilityFormat.BARS) {
-                            BAR_WIDTH
-                        } else {
-                            context.`br$getFont`().`br$getWidth`(durabilityText(stack, format))
-                        }
-                    }.map { i -> i + 2 }.max().orElse(0)
+                var maxW = 0
+                fun consider(stack: AxoItemStack) {
+                    val w = if (format == DurabilityFormat.NUMBER_AND_MAX) {
+                        val text1 = (stack.`br$getMaxDamage`() - stack.`br$getDamage`()).toString()
+                        val text2 = "/" + stack.`br$getMaxDamage`()
+                        val t1W = context.`br$getFont`().`br$getWidth`(text1)
+                        val t2W = context.`br$getFont`().`br$getWidth`(text2)
+                        maxOf(t1W, t2W)
+                    } else if (format == DurabilityFormat.BARS) {
+                        BAR_WIDTH
+                    } else {
+                        context.`br$getFont`().`br$getWidth`(durabilityText(stack, format))
+                    } + 2
+                    if (w > maxW) maxW = w
+                }
+                if (mhPos != MainHandItemPosition.DISABLED) consider(mainHand)
+                for (stack in armor) consider(stack)
+                maxW
             } else {
                 0
             }
             if (displayName.get()) {
-                val nameWidth = (if (mhPos == MainHandItemPosition.DISABLED) armor.stream() else Stream.concat(Stream.of(mainHand), armor.stream()))
-                    .mapToInt { stack -> context.`br$getFont`().`br$getWidth`(stack.`br$getHoverName`()) }.max().orElse(0)
+                var nameWidth = 0
+                if (mhPos != MainHandItemPosition.DISABLED) {
+                    val w = context.`br$getFont`().`br$getWidth`(mainHand.`br$getHoverName`())
+                    if (w > nameWidth) nameWidth = w
+                }
+                for (stack in armor) {
+                    val w = context.`br$getFont`().`br$getWidth`(stack.`br$getHoverName`())
+                    if (w > nameWidth) nameWidth = w
+                }
                 labelWidth = maxOf(labelWidth, nameWidth + 2)
             }
             run {
