@@ -159,11 +159,11 @@ class ImperiumColorPickerScreen(
 		private const val PILL_H = 18
 		private const val PILL_W = 90
 
-		// Brand ramp plus the neutrals a token is likely to be set to.
+		// The Romanica UI v4 token ramp, so swatches only suggest palette tokens.
 		private val PRESETS = listOf(
-			0xFFCCAF83.toInt(), 0xFFFCEEBF.toInt(), 0xFFF4F1EA.toInt(), 0xFFFFFFFF.toInt(),
-			0xFF5BD06E.toInt(), 0xFFE2603A.toInt(), 0xFF8E96A6.toInt(), 0xFF5A6678.toInt(),
-			0xFF2A3C66.toInt(), 0xFF24365F.toInt(), 0xFF182647.toInt(), 0xFF0B1526.toInt()
-		)
+			"imp-accent", "imp-accent-hot", "imp-accent-deep", "imp-accent-grad-top",
+			"color-text", "color-success", "color-error", "color-component-base",
+			"color-component-bg", "color-surface", "color-panel-raised-base", "color-field-base"
+		).map { ThemeTokens.DEFAULTS.getValue(it) }
 	}
 }

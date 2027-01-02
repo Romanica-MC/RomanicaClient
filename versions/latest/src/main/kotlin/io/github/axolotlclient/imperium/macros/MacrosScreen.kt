@@ -204,7 +204,7 @@ class MacrosScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private fun drawRow(graphics: GuiGraphicsExtractor, row: Row, mouseX: Int, mouseY: Int) {
 		val rb = row.rowBounds
 		val hover = mouseX >= rb[0] && mouseX < rb[0] + rb[2] && mouseY >= rb[1] && mouseY < rb[1] + rb[3]
-		Theme.roundRect(graphics, rb[0], rb[1], rb[2], rb[3], if (hover) 0x22D4AF37 else 0x14FFFFFF, 6f)
+		Theme.roundRect(graphics, rb[0], rb[1], rb[2], rb[3], if (hover) Theme.ROW_HOVER_BG else Theme.ROW_BG, 6f)
 
 		// Keybind button
 		val listening = listeningSlot == row.slot
@@ -213,7 +213,7 @@ class MacrosScreen @JvmOverloads constructor(private val parent: Screen?) :
 
 		// Action box background
 		val ab = row.actionBox
-		Theme.roundRect(graphics, ab.x - 3, ab.y - 3, ab.width + 6, ab.height + 6, 0x33000000, 4f)
+		Theme.roundRect(graphics, ab.x - 3, ab.y - 3, ab.width + 6, ab.height + 6, Theme.FIELD, 4f)
 
 		// Enabled toggle
 		val enabled = macros.enabledOption(row.slot).get()
@@ -228,9 +228,9 @@ class MacrosScreen @JvmOverloads constructor(private val parent: Screen?) :
 	private fun drawPill(graphics: GuiGraphicsExtractor, b: IntArray, label: String, mouseX: Int, mouseY: Int, disabled: Boolean) {
 		val hover = !disabled && mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]
 		val bg = when {
-			disabled -> 0x221A1410
-			hover -> 0x44D4AF37
-			else -> 0x331A1410
+			disabled -> Theme.FIELD
+			hover -> Theme.PRIMARY_HOVER
+			else -> Theme.LAYER
 		}
 		Theme.roundRect(graphics, b[0], b[1], b[2], b[3], bg, 9f)
 		val color = if (disabled) Theme.TEXT_SECONDARY else if (hover) Theme.TEXT_ACCENT else Theme.OVERLAY_TEXT
@@ -244,15 +244,15 @@ class MacrosScreen @JvmOverloads constructor(private val parent: Screen?) :
 	) {
 		val hover = mouseX >= b[0] && mouseX < b[0] + b[2] && mouseY >= b[1] && mouseY < b[1] + b[3]
 		val bg = when {
-			active -> 0x55B58A2A
-			hover && danger -> 0x55A04040
-			hover -> 0x33D4AF37
-			else -> 0x331A1410
+			active -> Theme.PRIMARY
+			hover && danger -> Theme.withAlpha(Theme.ERROR, 0.35f)
+			hover -> Theme.PRIMARY_HOVER
+			else -> Theme.LAYER
 		}
 		Theme.roundRect(graphics, b[0], b[1], b[2], b[3], bg, 6f)
 		val color = when {
 			active -> Theme.TEXT_ACCENT
-			danger && hover -> 0xFFFFAAAA.toInt()
+			danger && hover -> Theme.BLOCKED_TAG
 			else -> Theme.OVERLAY_TEXT
 		}
 		val maxW = max(0, b[2] - 8)
