@@ -354,5 +354,18 @@
 	"rankhud": "Rang-HUD",
 	"rankhud.rank": "Rang: %s",
 	"rankhud.rank_up.title": "Rangaufstieg!",
-	"rankhud.rank_up": "Du bist jetzt %s."
+	"rankhud.rank_up": "Du bist jetzt %s.",
+	"waypoints.filter_this_world": "Diese Welt",
+	"waypoints.filter_all": "Alle",
+	"waypoints.edit": "Bearbeiten",
+	"waypoints.edit.title": "Wegpunkt bearbeiten",
+	"waypoints.no_world": "Betrete eine Welt, um Wegpunkte zu verwalten",
+	"waypoints.color": "Farbe",
+	"waypoints.coordinates": "Koordinaten (X / Y / Z)",
+	"waypoints.dimension": "Dimension",
+	"waypoints.use_current_position": "Aktuelle Position verwenden",
+	"waypoints.enabled_state": "Aktiviert: %s",
+	"waypoints.x": "X",
+	"waypoints.y": "Y",
+	"waypoints.z": "Z"
 }
