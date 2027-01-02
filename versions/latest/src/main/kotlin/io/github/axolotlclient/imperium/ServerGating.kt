@@ -66,8 +66,11 @@ object ServerGating {
 	/** QoL tier id (W5): the quick-phrases keybind macros (chat-send path only). */
 	const val QUICK_PHRASES = "quick_phrases"
 
+	/** QoL tier id (W5): user-defined keybind macros (chat/command path). */
+	const val MACROS = "macros"
+
 	/** Every QoL id: allowed by default, blocked only on an explicit server deny. */
-	val QOL_IDS: Set<String> = setOf(AUTO_EAT, AUTO_TOOL, AUTO_ARMOR, AUTO_RECONNECT, QUICK_PHRASES)
+	val QOL_IDS: Set<String> = setOf(AUTO_EAT, AUTO_TOOL, AUTO_ARMOR, AUTO_RECONNECT, QUICK_PHRASES, MACROS)
 
 	/** Opt-in tier id (#10): other-player dots on the minimap; locked unless allowed. */
 	const val MINIMAP_PLAYERS = "minimap_players"
