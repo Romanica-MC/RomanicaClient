@@ -467,6 +467,8 @@
 	"imperium.social.hint": "Soziale Funktionen sind bald verfügbar, sobald die Romanica Social API existiert.",
 	"imperium.toast.enabled": "Aktiviert",
 	"imperium.toast.disabled": "Deaktiviert",
+	"imperium.grant.toast.title": "Dein Kauf ist angekommen",
+	"imperium.grant.toast.body": "%s — öffne Konto, um es anzusehen",
 	"imperium.mods.tag.core": "Core",
 	"imperium.mods.tag.rendering": "Rendering",
 	"imperium.mods.tag.utility": "Utility",

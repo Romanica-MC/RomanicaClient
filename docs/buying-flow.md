@@ -195,11 +195,15 @@ plugin owns any future push channel.
   (`RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/emotes/EmoteDispatcher.kt:26-29`),
   and the shell is described in
   `docs/media-and-emotes.md:28-44`.
-- The only live data channels are legion, boosts and cooldowns:
+- The live data channels are legion, boosts, cooldowns and a proposed grant channel:
   `RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/ImperiumChannels.kt:76-91`
   (registration), `:107-114`
-  (reset on disconnect). No grant, receipt, order or cosmetics channel is registered.
-- No purchase or grant toast. The only Imperium status toasts are the emote self-toast
+  (reset on disconnect). `imperiumclient:grant` is registered client-side
+  (see [`docs/purchase-grants.md`](purchase-grants.md)) but the plugin does not emit it yet;
+  no receipt/order/cosmetics channel is registered.
+- A purchase-grant toast exists for the proposed `imperiumclient:grant` payload
+  (`PurchaseGrantReceiver`), but it can only fire once the plugin sends the channel. The other
+  Imperium status toasts are the emote self-toast
   (`RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/emotes/LocalEmoteDispatcher.kt:48-53`)
   and high-detail texture messages
   (`RomanicaClient versions/latest/src/main/kotlin/io/github/axolotlclient/imperium/textures/HighDetailTextures.kt:137,142`).
@@ -211,7 +215,10 @@ plugin owns any future push channel.
 
 - A grant/receipt channel receiver plus a toast or HUD line. This is what would make the
   storefront's "confirmation message in-game" promise
-  (`romanica-frontend src/app/store/page.tsx:1697`) true.
+  (`romanica-frontend src/app/store/page.tsx:1697`) true. The client half is implemented
+  defensively in `PurchaseGrantReceiver` / `imperiumclient:grant` (proposed payload, de-duped,
+  reset on disconnect) — see [`docs/purchase-grants.md`](purchase-grants.md) — but it is held
+  until the plugin defines and emits the grant channel (cross-repo).
 - Any UI for cosmetics or balances. `fetchCosmetics` and `fetchBalances` have no
   callers: a repo-wide search for `fetchCosmetics(` / `fetchBalances(` returns only the
   declarations at
