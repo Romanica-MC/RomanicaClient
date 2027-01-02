@@ -32,7 +32,8 @@ enum class MenuCategory {
 	WORLD,
 	UTILITY,
 	AUTOMATION,
-	SERVER;
+	SERVER,
+	LEGION;
 
 	fun translationKey(): String = "imperium.menu.category." + name.lowercase(Locale.ROOT)
 

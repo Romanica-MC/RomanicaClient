@@ -1422,13 +1422,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		}
 		graphics.disableScissor()
 
-		// footer pills: edit hud / profiles / all settings / account / store
+		// footer pills: edit hud / profiles / all settings / account / store / legion
 		val actions = arrayOf(
 			Component.translatable("imperium.menu.edit_hud").string to Theme.GLYPH_HUD,
 			Component.translatable("imperium.menu.profiles").string to Theme.GLYPH_PERSON,
 			Component.translatable("imperium.menu.all_settings").string to Theme.GLYPH_GEAR,
 			Component.translatable("imperium.menu.account").string to Theme.GLYPH_PERSON,
-			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE
+			Component.translatable("imperium.menu.store").string to Theme.GLYPH_STORE,
+			Component.translatable("imperium.menu.legion").string to Theme.GLYPH_PERSON
 		)
 		if (footerCompact) {
 			val y = height - V3_PAD - V3_PILL_COMPACT
@@ -1888,6 +1889,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		MenuCategory.UTILITY -> Theme.GLYPH_UTILITY
 		MenuCategory.AUTOMATION -> Theme.GLYPH_AUTOMATION
 		MenuCategory.SERVER -> Theme.GLYPH_SERVER
+		MenuCategory.LEGION -> Theme.GLYPH_LEGION
 	}
 
 	// input
@@ -2008,6 +2010,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							2 -> openGeneralSettings()
 							3 -> minecraft!!.gui.setScreen(AccountScreen(this))
 							4 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
+							5 -> minecraft!!.gui.setScreen(LegionScreen(this))
 						}
 						return true
 					}

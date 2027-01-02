@@ -355,4 +355,14 @@
 	"rankhud.rank": "Rango: %s",
 	"rankhud.rank_up.title": "¡Subiste de rango!",
 	"rankhud.rank_up": "Ahora eres %s."
+	"imperium.legion.title": "Legión",
+	"imperium.legion.empty": "No en una legión",
+	"imperium.legion.name": "Nombre: %s",
+	"imperium.legion.level": "Nivel: %d",
+	"imperium.legion.online_total": "%d en línea / %d total",
+	"imperium.legion.power": "Poder: %d",
+	"imperium.legion.members": "Miembros conocidos:",
+	"imperium.legion.member": "%s",
+	"imperium.legion.more_members": "y %d más",
+	"imperium.legion.back": "Atrás"
 }
