@@ -155,6 +155,13 @@ committed under `docs/benchmarks/`, and which options are deliberately not frame
   leave on the next chunk rebuild).
 - TNT/falling-block minimal rendering (issue #192): `hide_tnt`, `hide_sand` (all falling
   blocks) and `minimal` (a plain flat-coloured cube via custom geometry; visual only).
+- Game improvements (issue #9, #4 section 9): `no_fog`, `render_advancements`, `render_toasts`,
+  `disable_font_shadows` and `disable_open_gl_errors` in the `performance` category.
+  `no_fog` pushes every fog boundary to a sentinel distance at the tail of
+  `FogRenderer.setupFog`; the toast toggles filter `ToastManager.addToast`;
+  `disable_font_shadows` clears the drop-shadow flag in both `Font.prepareText` overloads;
+  `disable_open_gl_errors` silences the `GlDebug.printDebugLog` log writer. The rules live
+  in `PerformanceLayer` and are pinned by `PerformanceLayerTest`.
 - Lazy chunk loading. **Open:** chunk-mesh work — 26.3 exposes no per-block visibility
   predicate that avoids forcing chunk rebuilds.
 

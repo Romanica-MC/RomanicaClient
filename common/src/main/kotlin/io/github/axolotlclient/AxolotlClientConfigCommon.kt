@@ -520,6 +520,20 @@ abstract class AxolotlClientConfigCommon {
     val hideLava = BooleanOption("hide_lava", false) { onFarmingRenderHidesChanged() }
     // --- end GitHub issue #191 ---
 
+    // GitHub issue #9: the remaining performance-layer options (the game-improvements
+    // list of #4 section 9). All five gate render-side hooks only; nothing changes world
+    // state, gameplay or physics.
+    @JvmField
+    val noFog = BooleanOption("no_fog", false)
+    @JvmField
+    val renderAdvancements = BooleanOption("render_advancements", true)
+    @JvmField
+    val renderToasts = BooleanOption("render_toasts", true)
+    @JvmField
+    val disableOpenGlErrors = BooleanOption("disable_open_gl_errors", false)
+    @JvmField
+    val disableFontShadows = BooleanOption("disable_font_shadows", false)
+
     @JvmField
     val compactChat = BooleanOption("compact_chat", false)
 
@@ -854,6 +868,7 @@ abstract class AxolotlClientConfigCommon {
             hideSignText, hideOffScreenSignText, disableSignTextGlow, disableSignTextOutline, signRenderDistance,
             optimizeChests, hideWater, hideLava
         )
+        performance.add(noFog, renderAdvancements, renderToasts, disableOpenGlErrors, disableFontShadows)
         config.add(performance)
 
         hidden.add(creditsBGM, someNiceBackground, noAltIcons, changelogLastSeenId)
