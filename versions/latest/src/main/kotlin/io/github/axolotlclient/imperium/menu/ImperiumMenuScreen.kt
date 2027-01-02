@@ -38,6 +38,7 @@ import io.github.axolotlclient.bridge.render.AxoRenderContext
 import io.github.axolotlclient.bridge.util.AxoI18n
 import io.github.axolotlclient.config.screen.ProfilesScreen
 import io.github.axolotlclient.imperium.AfkAcknowledgement
+import io.github.axolotlclient.imperium.profiles.ImperiumProfilesScreen
 import io.github.axolotlclient.imperium.AfkAcknowledgementScreen
 import io.github.axolotlclient.imperium.ServerGating
 import io.github.axolotlclient.imperium.account.AccountScreen
@@ -223,9 +224,10 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 		editHudButton = ImperiumButton(
 			buttonX, buttonY, 80, 20, Component.translatable("imperium.menu.edit_hud")
 		) { minecraft!!.gui.setScreen(ImperiumHudEditScreen(this)) }
+		// Profiles button now opens inline profiles screen
 		profilesButton = ImperiumButton(
 			buttonX + 84, buttonY, 80, 20, Component.translatable("imperium.menu.profiles")
-		) { minecraft!!.gui.setScreen(ProfilesScreen(this)) }
+		) { minecraft!!.gui.setScreen(ImperiumProfilesScreen(this)) }
 		allSettingsButton = ImperiumButton(
 			buttonX + 168, buttonY, 90, 20, Component.translatable("imperium.menu.all_settings")
 		) { openGeneralSettings() }
@@ -1980,7 +1982,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 							return true
 						}
 						1 -> {
-							minecraft!!.gui.setScreen(ProfilesScreen(this))
+							minecraft!!.gui.setScreen(ImperiumProfilesScreen(this))
 							return true
 						}
 						2 -> {
@@ -2004,7 +2006,7 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 						pressedKey = "pill:$i"
 						when (i) {
 							0 -> minecraft!!.gui.setScreen(ImperiumHudEditScreen(this))
-							1 -> minecraft!!.gui.setScreen(ProfilesScreen(this))
+							1 -> minecraft!!.gui.setScreen(ImperiumProfilesScreen(this))
 							2 -> openGeneralSettings()
 							3 -> minecraft!!.gui.setScreen(AccountScreen(this))
 							4 -> StoreLinks.open(this, Auth.getInstance().getCurrent())
