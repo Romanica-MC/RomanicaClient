@@ -62,6 +62,9 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     private var placeholder: PackWidget? = null
     private val cache = PackDisplayCache<Identifier, String>()
 
+    // Cache (issue #219): skip rebuild when the selected pack id signature is unchanged.
+    private var cachedSignature: String? = null
+
     override fun renderComponent(context: AxoRenderContext, f: Float) {
         val graphics = context as GuiGraphicsExtractor
 
@@ -92,6 +95,7 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
 
     private fun visibleSelectedPacks(): List<Pack> {
         val selected = mc.getResourcePackRepository().getSelectedPacks()
+        cachedSignature = selected.map { it.location().title().string }.sorted().joinToString(",")
         return selected.stream()
             .filter { p ->
                 !(p.location().title().contents is TranslatableContents && (p.location().title().contents as TranslatableContents).key.matches(FABRIC_MOD_PACK_REGEX))
@@ -221,6 +225,12 @@ class PackDisplayHud : TextHudEntry(120, 18, true) {
     override fun getId(): Identifier = ID
 
     fun update() {
+        val selected = mc.getResourcePackRepository().getSelectedPacks()
+        val signature = selected.map { it.location().title().string }.sorted().joinToString(",")
+        if (signature == cachedSignature && widgets.isNotEmpty()) {
+            return
+        }
+        cachedSignature = signature
         rebuildIfChanged()
     }
 
