@@ -150,7 +150,7 @@ class ThemeStore(private val dir: Path) {
             m["color-track"] = 0x99B0B8C8.toInt()
             m["color-text"] = 0xFF1A2333.toInt()
             m["color-text-secondary"] = 0xCC2A3344.toInt()
-            m["color-text-tertiary"] = 0xB83A4455.toInt()
+            m["color-text-tertiary"] = 0xC03A4455.toInt()
             m["color-text-disabled"] = 0xBF5A6478.toInt()
             m["color-text-accent"] = 0xFF6B5A3A.toInt()
             m["color-overlay-text"] = 0xFF1A2333.toInt()

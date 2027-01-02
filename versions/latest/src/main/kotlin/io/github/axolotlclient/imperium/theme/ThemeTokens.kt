@@ -89,7 +89,7 @@ object ThemeTokens {
         "color-text-accent" to 0xFFEFD9A4.toInt(),
         "color-text" to 0xFFF2F5FB.toInt(),
         "color-text-secondary" to 0xB8E2E8F4.toInt(),
-        "color-text-tertiary" to 0x80E2E8F4.toInt(),
+        "color-text-tertiary" to 0x90E2E8F4.toInt(),
         "color-text-disabled" to 0x73E2E8F4.toInt(),
         "color-overlay-text" to 0xFFFFFFFF.toInt(),
         "color-overlay-text-secondary" to 0xC7DFE5EE.toInt(),

@@ -168,7 +168,7 @@ class ThemeSystemTest {
         assertEquals(0xFFEFD9A4.toInt(), ThemeTokens.DEFAULTS["color-text-accent"])
         assertEquals(0xFFF2F5FB.toInt(), ThemeTokens.DEFAULTS["color-text"])
         assertEquals(0xB8E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-secondary"])
-        assertEquals(0x80E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-tertiary"])
+        assertEquals(0x90E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-tertiary"])
         assertEquals(0x73E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-disabled"])
         assertEquals(0xFFFFFFFF.toInt(), ThemeTokens.DEFAULTS["color-overlay-text"])
         assertEquals(0xC7DFE5EE.toInt(), ThemeTokens.DEFAULTS["color-overlay-text-secondary"])
