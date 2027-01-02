@@ -144,6 +144,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	private var pressedKey: String? = null
 	private var lastFrameMs = 0L
 
+	// Keyboard cursor (issue #148): one focus zone at a time; cleared on mouse movement.
+	private enum class FocusZone { NONE, SIDEBAR, CARDS }
+	private var focusZone = FocusZone.NONE
+	private var focusedSidebar = -1
+	private var focusedCard = -1
+
 	// The inline settings panel. While open, the card grid is not drawn and the search box
 	// is parked (removed from the widget tree) so nothing steals input or peeks out from
 	// under the panel; closing restores it and saves the config.
@@ -486,6 +492,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	@VisibleForTesting
 	fun visibleEntries(): List<MenuEntry> = visible
+
+	/** Index of the keyboard-focused sidebar category, or -1 when the keyboard cursor is not on the sidebar. */
+	@VisibleForTesting
+	fun focusedSidebarIndex(): Int = focusedSidebar
+
+	/** Index of the keyboard-focused card in the filtered list, or -1 when the keyboard cursor is not on a card. */
+	@VisibleForTesting
+	fun focusedCardIndex(): Int = focusedCard
 
 	/** Grid geometry for layout tests (issue #44): column count, content/card widths, card origins. */
 	@VisibleForTesting
