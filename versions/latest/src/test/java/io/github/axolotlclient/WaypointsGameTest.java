@@ -24,6 +24,7 @@ package io.github.axolotlclient;
 
 import java.util.List;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import io.github.axolotlclient.modules.waypoints.Waypoint;
 import io.github.axolotlclient.modules.waypoints.WaypointEditScreen;
 import io.github.axolotlclient.modules.waypoints.WaypointManager;
@@ -32,6 +33,10 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * The waypoints screen row redesign (#140): each row shows a colour swatch, name, coordinates and
@@ -53,6 +58,7 @@ public class WaypointsGameTest implements FabricClientGameTest {
 				seedWaypoints(context);
 				openScreen(context);
 				assertRows(context);
+				filterChips(context);
 				toggleVisibility(context);
 				editActionOpensEditor(context);
 				deleteAction(context);
@@ -70,6 +76,7 @@ public class WaypointsGameTest implements FabricClientGameTest {
 			WaypointManager mgr = WaypointManager.getInstance();
 			mgr.add(new Waypoint("Base", 100.0, 64.0, -200.0, "minecraft:overworld", 0xFF55FF55, true, false));
 			mgr.add(new Waypoint("Mine", -32.0, 16.0, 48.0, "minecraft:overworld", 0xFFFFAA00, true, false));
+			mgr.add(new Waypoint("Nether Base", 8.0, 64.0, 8.0, "minecraft:the_nether", 0xFFFF5555, true, false));
 		});
 	}
 
@@ -81,7 +88,11 @@ public class WaypointsGameTest implements FabricClientGameTest {
 
 	private void assertRows(ClientGameTestContext context) {
 		List<WaypointsScreen.WaypointEntry> entries = context.computeOnClient(mc -> screen(mc).waypointEntries());
-		check(entries.size() == 2, "expected 2 waypoint rows, got " + entries.size());
+		check(entries.size() == 2, "expected 2 waypoint rows in This world, got " + entries.size());
+		for (WaypointsScreen.WaypointEntry entry : entries) {
+			check(!"Nether Base".equals(entry.getWaypoint().name()),
+				"This world must hide the waypoint from another dimension, got " + entry.getWaypoint().name());
+		}
 
 		WaypointsScreen.WaypointEntry first = entries.get(0);
 		check("Base".equals(first.getWaypoint().name()), "first row name should be Base, got " + first.getWaypoint().name());
@@ -96,6 +107,28 @@ public class WaypointsGameTest implements FabricClientGameTest {
 		WaypointsScreen.WaypointEntry second = entries.get(1);
 		check("Mine".equals(second.getWaypoint().name()), "second row name should be Mine, got " + second.getWaypoint().name());
 		check("-32 / 16 / 48".equals(second.coordsText()), "second row coords should match, got " + second.coordsText());
+	}
+
+	/** #130 filter chips: All lists the other dimension's waypoint, This world hides it again. */
+	private void filterChips(ClientGameTestContext context) {
+		clickWidgetByLabel(context, Component.translatable("waypoints.filter.all").getString());
+		context.waitTicks(3);
+		List<WaypointsScreen.WaypointEntry> all = context.computeOnClient(mc -> screen(mc).waypointEntries());
+		check(all.size() == 3, "All should list every waypoint, got " + all.size());
+		boolean hasNether = false;
+		for (WaypointsScreen.WaypointEntry entry : all) {
+			if ("Nether Base".equals(entry.getWaypoint().name())) hasNether = true;
+		}
+		check(hasNether, "All should include the waypoint from another dimension");
+
+		clickWidgetByLabel(context, Component.translatable("waypoints.filter.this_world").getString());
+		context.waitTicks(3);
+		List<WaypointsScreen.WaypointEntry> thisWorld = context.computeOnClient(mc -> screen(mc).waypointEntries());
+		check(thisWorld.size() == 2, "This world should hide the other dimension again, got " + thisWorld.size());
+		for (WaypointsScreen.WaypointEntry entry : thisWorld) {
+			check(!"Nether Base".equals(entry.getWaypoint().name()),
+				"This world must hide the waypoint from another dimension after switching back");
+		}
 	}
 
 	private void toggleVisibility(ClientGameTestContext context) {
@@ -201,6 +234,21 @@ public class WaypointsGameTest implements FabricClientGameTest {
 				mc.gui.screen().resize(mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
 			}
 		});
+	}
+
+	private static void clickWidgetByLabel(ClientGameTestContext context, String label) {
+		int[] pos = context.computeOnClient(mc -> {
+			Screen screen = mc.gui.screen();
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof AbstractWidget widget && label.equals(widget.getMessage().getString())) {
+					return new int[]{widget.getX() + widget.getWidth() / 2, widget.getY() + widget.getHeight() / 2};
+				}
+			}
+			throw new AssertionError("widget not found: " + label + " on " + screen);
+		});
+		double scale = context.computeOnClient(mc -> mc.getWindow().getGuiScale());
+		context.getInput().setCursorPos(pos[0] * scale, pos[1] * scale);
+		context.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
 	}
 
 	private static WaypointsScreen screen(Minecraft mc) {

@@ -23,9 +23,11 @@
 package io.github.axolotlclient.modules.waypoints
 
 import io.github.axolotlclient.modules.hud.gui.hud.simple.WaypointsHud
+import io.github.axolotlclient.imperium.menu.ImperiumButton
+import io.github.axolotlclient.imperium.theme.ImperiumFonts
+import io.github.axolotlclient.imperium.theme.ImperiumTheme as Theme
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.MouseButtonEvent
@@ -49,8 +51,8 @@ class WaypointEditScreen(
     private lateinit var yBox: EditBox
     private lateinit var zBox: EditBox
     private lateinit var dimensionBox: EditBox
-    private lateinit var enabledButton: Button
-    private lateinit var doneButton: Button
+    private lateinit var enabledButton: ImperiumButton
+    private lateinit var doneButton: ImperiumButton
 
     private var selectedColor: Int = existing?.color ?: WaypointManager.getInstance().nextColor()
     private var enabled: Boolean = existing?.enabled ?: true
@@ -88,12 +90,12 @@ class WaypointEditScreen(
 
         // Use current position
         addRenderableWidget(
-            Button.builder(Component.translatable("waypoints.form.use_current")) {
-                val player = Minecraft.getInstance().player ?: return@builder
+            ImperiumButton(left, y, formWidth, 20, Component.translatable("waypoints.form.use_current")) {
+                val player = Minecraft.getInstance().player ?: return@ImperiumButton
                 xBox.value = formatCoord(player.x)
                 yBox.value = formatCoord(player.y)
                 zBox.value = formatCoord(player.z)
-            }.bounds(left, y, formWidth, 20).build()
+            }
         )
         y += 24
 
@@ -116,20 +118,19 @@ class WaypointEditScreen(
 
         // Enabled toggle
         enabledButton = addRenderableWidget(
-            Button.builder(enabledLabel()) { toggleEnabled() }
-                .bounds(left, y, formWidth, 20).build()
+            ImperiumButton(left, y, formWidth, 20, enabledLabel()) { toggleEnabled() }
         )
         y += 24
 
         // Footer
         val footerY = height - 28
         addRenderableWidget(
-            Button.builder(CommonComponents.GUI_CANCEL) { minecraft.gui.setScreen(parent) }
-                .bounds(width / 2 - 155, footerY, 150, 20).build()
+            ImperiumButton(width / 2 - 155, footerY, 150, 20, CommonComponents.GUI_CANCEL) {
+                minecraft.gui.setScreen(parent)
+            }
         )
         doneButton = addRenderableWidget(
-            Button.builder(CommonComponents.GUI_DONE) { submit() }
-                .bounds(width / 2 + 5, footerY, 150, 20).build()
+            ImperiumButton(width / 2 + 5, footerY, 150, 20, CommonComponents.GUI_DONE) { submit() }
         )
 
         val responder = { _: String -> updateDoneState() }
@@ -223,31 +224,41 @@ class WaypointEditScreen(
 
         val formWidth = 240
         val left = width / 2 - formWidth / 2
-        graphics.centeredText(font, title, width / 2, 20, -1)
+        val titleText = title.string
+        graphics.text(
+            font,
+            ImperiumFonts.semibold(titleText),
+            width / 2 - ImperiumFonts.width(font, titleText, ImperiumFonts.BARLOW_SEMIBOLD) / 2,
+            20,
+            Theme.OVERLAY_TEXT,
+            false
+        )
 
         // Field labels
+        val labelColor = Theme.TEXT_SECONDARY
         val nameY = nameBox.y - 10
-        graphics.text(font, Component.translatable("waypoints.add.name"), left, nameY, 0xFFA0A0A0.toInt())
+        graphics.text(font, Component.translatable("waypoints.add.name"), left, nameY, labelColor)
 
         val coordY = xBox.y - 10
         val gap = 4
         val fieldW = (formWidth - gap * 2) / 3
-        graphics.text(font, Component.translatable("waypoints.form.x"), left, coordY, 0xFFA0A0A0.toInt())
-        graphics.text(font, Component.translatable("waypoints.form.y"), left + fieldW + gap, coordY, 0xFFA0A0A0.toInt())
-        graphics.text(font, Component.translatable("waypoints.form.z"), left + (fieldW + gap) * 2, coordY, 0xFFA0A0A0.toInt())
+        graphics.text(font, Component.translatable("waypoints.form.x"), left, coordY, labelColor)
+        graphics.text(font, Component.translatable("waypoints.form.y"), left + fieldW + gap, coordY, labelColor)
+        graphics.text(font, Component.translatable("waypoints.form.z"), left + (fieldW + gap) * 2, coordY, labelColor)
 
         val dimY = dimensionBox.y - 10
-        graphics.text(font, Component.translatable("waypoints.form.dimension"), left, dimY, 0xFFA0A0A0.toInt())
+        graphics.text(font, Component.translatable("waypoints.form.dimension"), left, dimY, labelColor)
 
         // Color label + swatches
         if (swatchRects.isNotEmpty()) {
             val labelY = swatchRects[0].y - 10
-            graphics.text(font, Component.translatable("waypoints.form.color"), left, labelY, 0xFFA0A0A0.toInt())
+            graphics.text(font, Component.translatable("waypoints.form.color"), left, labelY, labelColor)
             for (swatch in swatchRects) {
-                val border = if (swatch.color == selectedColor) 0xFFFFFFFF.toInt() else 0xFF000000.toInt()
+                val selected = swatch.color == selectedColor
+                val border = if (selected) Theme.ACCENT_HOT else Theme.BORDER
                 graphics.fill(swatch.x - 1, swatch.y - 1, swatch.x + swatch.size + 1, swatch.y + swatch.size + 1, border)
                 graphics.fill(swatch.x, swatch.y, swatch.x + swatch.size, swatch.y + swatch.size, 0xFF000000.toInt() or swatch.color)
-                if (swatch.color == selectedColor) {
+                if (selected) {
                     // inner highlight to make selection obvious
                     graphics.fill(swatch.x + 2, swatch.y + 2, swatch.x + swatch.size - 2, swatch.y + swatch.size - 2, 0xFF000000.toInt() or swatch.color)
                 }

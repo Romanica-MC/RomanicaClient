@@ -132,11 +132,11 @@ class WaypointsScreen @JvmOverloads constructor(private val parent: Screen?, pri
 		val selected = l.selected?.waypoint
 		l.clearEntriesPublic()
 		l.populate(filter)
-		// best-effort reselect by identity
+		// best-effort reselect by waypoint id (edits replace the stored instance)
 		if (selected != null) {
 			for (i in 0 until l.itemCountPublic()) {
 				val entry = l.entryAtPublic(i)
-				if (entry.waypoint === selected) {
+				if (entry.waypoint.id == selected.id) {
 					l.setSelected(entry)
 					break
 				}
@@ -196,7 +196,7 @@ class WaypointsScreen @JvmOverloads constructor(private val parent: Screen?, pri
 			false
 		)
 		if (!hasWorld) {
-			graphics.centeredText(font, Component.translatable("waypoints.no_world").string, width / 2, height / 2, 0xFFAAAAAA.toInt())
+			graphics.centeredText(font, Component.translatable("waypoints.no_world").string, width / 2, height / 2, Theme.TEXT_SECONDARY)
 		}
 	}
 
@@ -264,11 +264,11 @@ class WaypointsScreen @JvmOverloads constructor(private val parent: Screen?, pri
 			val visX = editX - gap - visW
 
 			drawAction(graphics, visLabel, visX, buttonsY, visW, hovered && isOver(mouseX, mouseY, visX, buttonsY, visW, ACTION_H),
-				if (waypoint.enabled) 0xFF55AA55.toInt() else 0xFF777777.toInt())
+				if (waypoint.enabled) Theme.SUCCESS else Theme.TEXT_DISABLED)
 			drawAction(graphics, editLabel, editX, buttonsY, editW, hovered && isOver(mouseX, mouseY, editX, buttonsY, editW, ACTION_H),
-				0xFFAAAAAA.toInt())
+				Theme.TEXT_SECONDARY)
 			drawAction(graphics, deleteLabel, deleteX, buttonsY, deleteW, hovered && isOver(mouseX, mouseY, deleteX, buttonsY, deleteW, ACTION_H),
-				0xFFFF7777.toInt())
+				Theme.ERROR)
 
 			val nameX = x + 14
 			val nameColor = if (waypoint.enabled) waypoint.color else dimColor(waypoint.color)
@@ -280,7 +280,7 @@ class WaypointsScreen @JvmOverloads constructor(private val parent: Screen?, pri
 			val distanceText = distanceLabel()
 			val details = "$coords  ($dimension)  ·  $distanceText"
 			val maxDetailsW = (right - nameX).coerceAtLeast(20)
-			graphics.text(client.font, trimToWidth(details, maxDetailsW), nameX, y + 14, 0xFFAAAAAA.toInt())
+			graphics.text(client.font, trimToWidth(details, maxDetailsW), nameX, y + 14, Theme.TEXT_TERTIARY)
 		}
 
 		override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
