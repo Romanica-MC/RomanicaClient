@@ -143,6 +143,12 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	/** The hand-drawn control currently held by the mouse (its press fade runs to 1). */
 	private var pressedKey: String? = null
 	private var lastFrameMs = 0L
+	// Keyboard navigation state
+	private var keyboardFocused: Boolean = false
+	private var keyboardSidebarFocus: Int = 0  // index into MenuCategory.entries
+	private var keyboardCardFocus: Int = 0    // index into visible entries
+	private var keyboardMouseX: Int = 0
+	private var keyboardMouseY: Int = 0
 
 	// The inline settings panel. While open, the card grid is not drawn and the search box
 	// is parked (removed from the widget tree) so nothing steals input or peeks out from
@@ -1410,6 +1416,13 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			val glyph = glyphFor(c)
 			val iconX = V3_PAD + 10
 			val iconY = y + (navItemH - Theme.glyphHeight(glyph)) / 2
+			val isKeyboardFocused = keyboardFocused && keyboardSidebarFocus == i
+			// Draw 2px ACCENT_HOT focus ring when keyboard-focused
+			if (isKeyboardFocused) {
+				graphics.`br$outlineRectRoundVarying`(
+					V3_PAD - 2f, y - 2f, V3_SIDEBAR_W + 4f, y + navItemH + 4f,
+					Theme.ACCENT_HOT, 0f, 0f, 0f, 0f, 2f
+				)
 			Theme.drawGlyph(graphics, glyph, iconX, iconY, if (selected) Theme.TEXT else Theme.TEXT_SECONDARY)
 			val label = Component.translatable(c.translationKey()).string
 			val labelX = iconX + 13
@@ -1583,6 +1596,14 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 			if (y + cardH() < contentY() || y > contentY() + contentH()) continue
 			val t = hoverFade(entry.id())
 			val scale = controlScale(min(1f, t * 2), pressFade("card:${entry.id()}"))
+			val isKeyboardFocused = keyboardFocused && keyboardCardFocus == i
+			// Draw 2px ACCENT_HOT focus ring when keyboard-focused
+			if (isKeyboardFocused) {
+				graphics.`br$outlineRectRoundVarying`(
+					x - 2f, y - 2f, cardW() + 4f, cardH() + 4f,
+					Theme.ACCENT_HOT, V3_CARD_R, V3_CARD_R, V3_CARD_R, V3_CARD_R, 2f
+				)
+			}
 			val pose = graphics.pose()
 			pose.pushMatrix()
 			pose.translate((x + cardW() / 2).toFloat(), (y + cardH() / 2).toFloat())
@@ -2143,6 +2164,68 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {
+		// Handle keyboard navigation when keyboard focus is active
+		if (keyboardFocused && settingsEntry == null) {
+			return when (event.key) {
+				InputConstants.KEY_ESCAPE -> {
+					keyboardFocused = false
+					true
+				}
+				InputConstants.KEY_UP -> {
+					keyboardSidebarFocus = (keyboardSidebarFocus - 1 + MenuCategory.entries.size) % MenuCategory.entries.size
+					keyboardCardFocus = 0
+					refilter()
+					true
+				}
+				InputConstants.KEY_DOWN -> {
+					keyboardSidebarFocus = (keyboardSidebarFocus + 1) % MenuCategory.entries.size
+					keyboardCardFocus = 0
+					refilter()
+					true
+				}
+				InputConstants.KEY_LEFT -> {
+					if (keyboardSidebarFocus > 0) {
+						keyboardSidebarFocus--
+					}
+					keyboardCardFocus = 0
+					refilter()
+					true
+				}
+				InputConstants.KEY_RIGHT -> {
+					keyboardSidebarFocus = (keyboardSidebarFocus + 1) % MenuCategory.entries.size
+					keyboardCardFocus = 0
+					refilter()
+					true
+				}
+				InputConstants.KEY_ENTER -> {
+					// Toggle card or open settings
+					val focusedEntry = visible[keyboardCardFocus]
+					if (focusedEntry.hasToggle()) {
+						focusedEntry.toggle()
+						keyboardFocused = false
+						true
+					} else {
+						openSettings(keyboardCardFocus)
+						keyboardFocused = false
+						true
+					}
+				}
+				InputConstants.KEY_SPACE -> {
+					// Toggle the focused card
+					val focusedEntry = visible[keyboardCardFocus]
+					if (focusedEntry.hasToggle()) {
+						focusedEntry.toggle()
+						keyboardFocused = false
+						true
+					} else {
+						openSettings(keyboardCardFocus)
+						keyboardFocused = false
+						true
+					}
+				}
+				else -> super.keyPressed(event)
+			}
+		}
 		// The first Escape closes the settings panel; only the second closes the menu.
 		if (settingsEntry != null && event.isEscape) {
 			closeSettingsPanel()
@@ -2153,6 +2236,11 @@ class ImperiumMenuScreen(private val parent: Screen?) :
 
 	override fun onClose() {
 		minecraft!!.gui.setScreen(parent)
+	}
+
+	// Called when the mouse moves; clears keyboard navigation focus
+	override fun mouseMoved(mouseX: Double, mouseY: Double) {
+		keyboardFocused = false
 	}
 
 	override fun isPauseScreen(): Boolean = false
