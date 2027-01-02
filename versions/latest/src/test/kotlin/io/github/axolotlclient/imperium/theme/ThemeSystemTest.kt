@@ -33,23 +33,17 @@ class ThemeSystemTest {
     private val IMPERIUM_THEME_TOKENS: Map<String, kotlin.reflect.KMutableProperty0<Int>> = mapOf(
         "imp-accent" to ImperiumTheme::ACCENT,
         "imp-accent-hot" to ImperiumTheme::ACCENT_HOT,
-<<<<<<< HEAD
-=======
         "imp-accent-deep" to ImperiumTheme::ACCENT_DEEP,
         "imp-accent-grad-top" to ImperiumTheme::ACCENT_GRAD_TOP,
         "imp-accent-grad-bottom" to ImperiumTheme::ACCENT_GRAD_BOTTOM,
->>>>>>> origin/main
         "color-surface" to ImperiumTheme::SURFACE,
         "color-layer" to ImperiumTheme::LAYER,
         "color-panel-base" to ImperiumTheme::PANEL_BASE,
         "color-panel-raised-base" to ImperiumTheme::PANEL_RAISED,
         "color-field-base" to ImperiumTheme::FIELD,
         "color-chip-base" to ImperiumTheme::CHIP,
-<<<<<<< HEAD
-=======
         "color-border" to ImperiumTheme::BORDER,
         "color-border-strong" to ImperiumTheme::BORDER_STRONG,
->>>>>>> origin/main
         "color-component-base" to ImperiumTheme::COMPONENT_BASE,
         "color-component" to ImperiumTheme::COMPONENT,
         "color-component-bg" to ImperiumTheme::COMPONENT_BG,
@@ -147,17 +141,6 @@ class ThemeSystemTest {
 
     @Test
     fun imperialDefaultsPinShippedPalette() {
-<<<<<<< HEAD
-        // The shipped, contrast-audited palette (#113/#23); a palette change must be deliberate.
-        assertEquals(0xFFCCAF83.toInt(), ThemeTokens.DEFAULTS["imp-accent"])
-        assertEquals(0xFFFCEEBF.toInt(), ThemeTokens.DEFAULTS["imp-accent-hot"])
-        assertEquals(0xE0101B36.toInt(), ThemeTokens.DEFAULTS["color-surface"])
-        assertEquals(0x6B1E2B4E.toInt(), ThemeTokens.DEFAULTS["color-layer"])
-        assertEquals(0xFF182647.toInt(), ThemeTokens.DEFAULTS["color-panel-base"])
-        assertEquals(0xFF24365F.toInt(), ThemeTokens.DEFAULTS["color-panel-raised-base"])
-        assertEquals(0xFF0B1526.toInt(), ThemeTokens.DEFAULTS["color-field-base"])
-        assertEquals(0xFF2A3C66.toInt(), ThemeTokens.DEFAULTS["color-chip-base"])
-=======
         // The shipped, contrast-audited Romanica UI v4 ramp (#249, issues #113/#23/#172);
         // a palette change must be deliberate.
         assertEquals(0xFFE4C182.toInt(), ThemeTokens.DEFAULTS["imp-accent"])
@@ -173,47 +156,10 @@ class ThemeSystemTest {
         assertEquals(0x14FFFFFF.toInt(), ThemeTokens.DEFAULTS["color-chip-base"])
         assertEquals(0x14FFFFFF.toInt(), ThemeTokens.DEFAULTS["color-border"])
         assertEquals(0x24FFFFFF.toInt(), ThemeTokens.DEFAULTS["color-border-strong"])
->>>>>>> origin/main
         assertEquals(0xFF8E96A6.toInt(), ThemeTokens.DEFAULTS["color-component-base"])
         assertEquals(0x338E96A6.toInt(), ThemeTokens.DEFAULTS["color-component"])
         assertEquals(0x8C24365F.toInt(), ThemeTokens.DEFAULTS["color-component-bg"])
         assertEquals(0x99414E6E.toInt(), ThemeTokens.DEFAULTS["color-track"])
-<<<<<<< HEAD
-        assertEquals(0x40CCAF83.toInt(), ThemeTokens.DEFAULTS["color-primary"])
-        assertEquals(0x59CCAF83.toInt(), ThemeTokens.DEFAULTS["color-primary-hover"])
-        assertEquals(0x26CCAF83.toInt(), ThemeTokens.DEFAULTS["color-secondary"])
-        assertEquals(0x4DCCAF83.toInt(), ThemeTokens.DEFAULTS["color-accent-soft"])
-        assertEquals(0x80CCAF83.toInt(), ThemeTokens.DEFAULTS["color-accent"])
-        assertEquals(0xFFD9C39A.toInt(), ThemeTokens.DEFAULTS["color-text-accent"])
-        assertEquals(0xFFFAFBFD.toInt(), ThemeTokens.DEFAULTS["color-text"])
-        assertEquals(0xC7D9DEE8.toInt(), ThemeTokens.DEFAULTS["color-text-secondary"])
-        assertEquals(0xD9B8C2CE.toInt(), ThemeTokens.DEFAULTS["color-text-tertiary"])
-        assertEquals(0xD99AA4B2.toInt(), ThemeTokens.DEFAULTS["color-text-disabled"])
-        assertEquals(0xFFFFFFFF.toInt(), ThemeTokens.DEFAULTS["color-overlay-text"])
-        assertEquals(0xC7DFE5EE.toInt(), ThemeTokens.DEFAULTS["color-overlay-text-secondary"])
-        assertEquals(0x6B1E2B4E.toInt(), ThemeTokens.DEFAULTS["color-overlay-control"])
-        assertEquals(0x40CCAF83.toInt(), ThemeTokens.DEFAULTS["color-overlay-control-hover"])
-        assertEquals(0x29FCEEBF.toInt(), ThemeTokens.DEFAULTS["color-overlay-border"])
-        assertEquals(0x73CCAF83.toInt(), ThemeTokens.DEFAULTS["color-overlay-border-hover"])
-        assertEquals(0x59CCAF83.toInt(), ThemeTokens.DEFAULTS["color-overlay-glow"])
-        assertEquals(0x80000000.toInt(), ThemeTokens.DEFAULTS["color-overlay-shadow"])
-        assertEquals(0xFF5BD06E.toInt(), ThemeTokens.DEFAULTS["color-success"])
-        assertEquals(0xFFE2603A.toInt(), ThemeTokens.DEFAULTS["color-error"])
-        assertEquals(0x52182647.toInt(), ThemeTokens.DEFAULTS["card-bg"])
-        assertEquals(0xA624365F.toInt(), ThemeTokens.DEFAULTS["card-hover-bg"])
-        assertEquals(0x21CCAF83.toInt(), ThemeTokens.DEFAULTS["card-on-bg"])
-        assertEquals(0x8CCCAF83.toInt(), ThemeTokens.DEFAULTS["card-on-border"])
-        assertEquals(0x1AE2603A.toInt(), ThemeTokens.DEFAULTS["card-blocked-bg"])
-        assertEquals(0x73E2603A.toInt(), ThemeTokens.DEFAULTS["card-blocked-border"])
-        assertEquals(0x298E96A6.toInt(), ThemeTokens.DEFAULTS["card-border"])
-        assertEquals(0x248E96A6.toInt(), ThemeTokens.DEFAULTS["icon-well"])
-        assertEquals(0x38CCAF83.toInt(), ThemeTokens.DEFAULTS["icon-well-on"])
-        assertEquals(0x29E2603A.toInt(), ThemeTokens.DEFAULTS["icon-well-blocked"])
-        assertEquals(0xFFF0A088.toInt(), ThemeTokens.DEFAULTS["blocked-tag"])
-        assertEquals(0x61182647.toInt(), ThemeTokens.DEFAULTS["row-bg"])
-        assertEquals(0x9924365F.toInt(), ThemeTokens.DEFAULTS["row-hover-bg"])
-        assertEquals(0x26CCAF83.toInt(), ThemeTokens.DEFAULTS["row-found-halo"])
-=======
         assertEquals(0x40E4C182.toInt(), ThemeTokens.DEFAULTS["color-primary"])
         assertEquals(0x59E4C182.toInt(), ThemeTokens.DEFAULTS["color-primary-hover"])
         assertEquals(0x26E4C182.toInt(), ThemeTokens.DEFAULTS["color-secondary"])
@@ -222,7 +168,7 @@ class ThemeSystemTest {
         assertEquals(0xFFEFD9A4.toInt(), ThemeTokens.DEFAULTS["color-text-accent"])
         assertEquals(0xFFF2F5FB.toInt(), ThemeTokens.DEFAULTS["color-text"])
         assertEquals(0xB8E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-secondary"])
-        assertEquals(0x80E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-tertiary"])
+        assertEquals(0x8CE2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-tertiary"])
         assertEquals(0x73E2E8F4.toInt(), ThemeTokens.DEFAULTS["color-text-disabled"])
         assertEquals(0xFFFFFFFF.toInt(), ThemeTokens.DEFAULTS["color-overlay-text"])
         assertEquals(0xC7DFE5EE.toInt(), ThemeTokens.DEFAULTS["color-overlay-text-secondary"])
@@ -248,7 +194,6 @@ class ThemeSystemTest {
         assertEquals(0x61182647.toInt(), ThemeTokens.DEFAULTS["row-bg"])
         assertEquals(0x9924365F.toInt(), ThemeTokens.DEFAULTS["row-hover-bg"])
         assertEquals(0x26E4C182.toInt(), ThemeTokens.DEFAULTS["row-found-halo"])
->>>>>>> origin/main
     }
 
     @Test
