@@ -600,6 +600,9 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 				context.waitTicks(2);
 				int card = context.computeOnClient(mc -> menu(mc).focusedCardIndex());
 				check(card >= 0, "Right should move card focus at GUI scale " + s + ", got " + card);
+				if (s == 2 || s == 3) {
+					context.takeScreenshot("imperium-menu-card-focus-scale" + s);
+				}
 			});
 		}
 		// Restore default scale layout (withGuiScale restores, but be explicit).
@@ -630,6 +633,26 @@ public class ImperiumMenuGameTest implements FabricClientGameTest {
 		context.waitTicks(2);
 		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) == -1,
 			"mouse movement should clear the keyboard cursor");
+
+		// Left from the first card column returns the keyboard cursor to the sidebar.
+		context.runOnClient(mc -> {
+			var m = menu(mc);
+			m.setSearchQuery("");
+			m.clearGridScrollForTest();
+			m.setCategoryForTest(MenuCategory.ALL);
+			m.clearKeyboardFocusForTest();
+		});
+		context.waitTicks(2);
+		context.getInput().pressKey(InputConstants.KEY_RIGHT);
+		context.waitTicks(1);
+		context.getInput().pressKey(InputConstants.KEY_LEFT);
+		context.waitTicks(1);
+		context.getInput().pressKey(InputConstants.KEY_LEFT);
+		context.waitTicks(2);
+		check(context.computeOnClient(mc -> menu(mc).focusedCardIndex()) == -1,
+			"Left from the first card column should leave the grid");
+		check(context.computeOnClient(mc -> menu(mc).focusedSidebarIndex()) >= 0,
+			"Left from the first card column should focus the sidebar");
 
 		// Legacy themes keep/gain the same navigation (issue #150).
 		for (MenuTheme theme : new MenuTheme[]{MenuTheme.CARVED, MenuTheme.CLASSIC}) {

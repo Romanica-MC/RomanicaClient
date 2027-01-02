@@ -394,10 +394,12 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 		val row = focusedCard / columns()
 		val cardTopInContent = listTopInset() + row * (cardH() + cardGap())
 		val cardBottomInContent = cardTopInContent + cardH()
-		if (cardTopInContent < scroll) {
-			scroll = cardTopInContent.toDouble()
-		} else if (cardBottomInContent > scroll + contentH()) {
-			scroll = (cardBottomInContent - contentH()).toDouble()
+		// Leave room for the outer focus ring so the grid scissor never clips it (#149).
+		val ringPad = ButtonVisualState.FOCUS_RING_WIDTH
+		if (cardTopInContent - ringPad < scroll) {
+			scroll = (cardTopInContent - ringPad).coerceAtLeast(0).toDouble()
+		} else if (cardBottomInContent + ringPad > scroll + contentH()) {
+			scroll = (cardBottomInContent + ringPad - contentH()).toDouble()
 		}
 		scroll = Mth.clamp(scroll, 0.0, maxScroll())
 	}
@@ -423,6 +425,14 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 			navScroll = (bottom - viewBottom).toDouble()
 		}
 		navScroll = Mth.clamp(navScroll, 0.0, maxNavScroll())
+	}
+
+	/** Moves the keyboard cursor from the first card column back to the sidebar (#148). */
+	private fun focusSidebarFromGrid() {
+		focusedCard = -1
+		focusedNav = navIndex(category)
+		focusZone = FocusZone.NAV
+		ensureFocusedNavVisible()
 	}
 
 	private fun moveCardFocus(dx: Int, dy: Int) {
@@ -3683,6 +3693,11 @@ class ImperiumMenuScreen @JvmOverloads constructor(
 				// keyboard nav has started yet, and the user is editing text, keep left/right
 				// for caret movement.
 				if (searchFocused && focusZone == FocusZone.NONE && search.value.isNotEmpty()) return false
+				if (focusZone == FocusZone.NAV) return true
+				if (focusZone == FocusZone.GRID && focusedCard in visible.indices && focusedCard % columns() == 0) {
+					focusSidebarFromGrid()
+					return true
+				}
 				moveCardFocus(-1, 0)
 				return true
 			}
